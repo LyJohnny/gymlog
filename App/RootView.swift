@@ -16,6 +16,10 @@ struct RootView: View {
         Group {
             if importer.isRunning {
                 ImportProgressView(progress: importer.progress)
+            } else if let error = importer.error {
+                ImportFailedView(message: error) {
+                    Task { await importer.runIfNeeded(container: context.container) }
+                }
             } else {
                 TabView(selection: $tab) {
                     Tab("Profile", systemImage: "person.fill", value: .profile) { ProfileView() }
@@ -45,6 +49,7 @@ struct RootView: View {
             case "measure": tab = .measure
             default: break
             }
+            WorkoutDebug.resetTemplate(context: context)
             WorkoutDebug.apply(session: session, context: context, tab: $tab)
             #endif
         }

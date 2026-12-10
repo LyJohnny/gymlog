@@ -328,7 +328,8 @@ struct SetRow: View {
                 Text(shown ?? placeholder ?? "")
                     .font(.system(size: 17, weight: .semibold))
                     .monospacedDigit()
-                    .foregroundStyle(shown == nil ? Theme.textDim : Theme.text)
+                    // Strong shows template/previous values in white too: a pre-filled set looks ready to check.
+                    .foregroundStyle(Theme.text)
                     .frame(width: SetColumns.pill, height: 28)
                 if let rpe {
                     Text("@\(Fmt.plain(rpe))").font(.system(size: 9, weight: .bold)).foregroundStyle(Theme.accent).padding(2)

@@ -94,11 +94,18 @@ public enum QuickSet {
                                nextSetText: next.map { setText(for: $0, in: context) } ?? "")
     }
 
-    /// Saves the seconds since `timer` started on the set that owns it (what skipping or checking the next set does).
+    /// Saves the rest taken under `timer` on the set that owns it (what skipping or checking the next set does).
     public static func recordRestTaken(_ timer: RestTimerState?, in context: ModelContext, now: Date = Date()) {
         guard let timer, let owner = timer.setID, let workout = activeWorkout(in: context),
               let set = workout.entries.lazy.flatMap(\.sets).first(where: { $0.id == owner }) else { return }
-        set.restTakenSeconds = max(0, Int(now.timeIntervalSince(timer.startedAt)))
+        set.restTakenSeconds = restTaken(timer, now: now)
+    }
+
+    /// Seconds of rest taken: the planned total once the timer has run out (same as the relaunch path, so a Done tapped
+    /// long after the rest ended does not count the idle time as rest), otherwise the time since it started.
+    public static func restTaken(_ timer: RestTimerState, now: Date) -> Int {
+        if !timer.isPaused, timer.isFinished(at: now) { return Int(timer.total) }
+        return max(0, Int(now.timeIntervalSince(timer.startedAt)))
     }
 
     /// Checks the set `setID` of the active workout and saves. Idempotent: an already-checked set is left alone.

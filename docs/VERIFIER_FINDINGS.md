@@ -22,3 +22,15 @@ Probes: `/private/tmp/claude-501/s/827152192193/scratchpad/verifier/` (temporary
 
 ## Not checked
 - Anything on a real device: race timing, notification banner, Live Activity on the lock screen, watch transport, clock changes.
+
+# Round 2 (2026-12-10)
+
+| # | Sev | Finding | Fix | Status |
+|---|---|---|---|---|
+| R2-1 | P1 | Template update on finish matched sets by position after unfinished sets were deleted and renumbered: skip set 1, complete 2-4 at 95, Discard -> template 95x7, 95x7, 95x6, 90x6 (opener lost, values shifted). Same after deleting a middle set and via watch Finish | Sets and exercise entries remember their template origin (`SetEntry.templateSetIndex`, `WorkoutExercise.templateExerciseIndex`, optional = lightweight migration; existing simulator store opened fine). One merge, `TemplateMerge.mergeIntoTemplate`, used by the automatic path, "Update Values", "Finish it and start new" and watch Finish (all go through `WorkoutSession.finish`). Old rewrite-to-today's-sets path deleted | fixed (polish). Tests `TemplateMergeTests` (14): `skippedFirstSetKeepsOpener` (the repro, ends 80x10, 95x7, 95x7, 95x6), `deletedMiddleSetLeavesItsTemplateSet`, `addedSetIsAppended`, `addedExerciseIsAppendedAndUncheckedOnesAreNot`, `nothingCompletedChangesNothing`, `sameValuesReportNoChange`, `setTypeAndRestAreCopied`, `timedSetsCopySeconds`, `replacedExerciseDoesNotOverwriteTheOriginal`, `legacyWorkoutWithoutOriginsIsLeftAlone`, `performAgainMapsLegacyWorkoutsToTheTemplate`. Mutation (positional match) fails 4 of them |
+| R2-2 | P2 | "Template updated" / "Update Template?" shown whenever the workout differed from the template, even when nothing would change | Summary flag and prompt come from a dry run of the same merge (`apply: false`) | fixed (polish) |
+| R2-3 | P2 | `testA_MainLoop` depended on values earlier runs left in the template; `staticTexts["9"]` matched any "9"; `testTemplateNeverShrinks` only counted rows | DEBUG `-gymlogResetTemplate <name>` restores a template to 80x10, 90x9, 90x8, 90x8; testA asserts exact placeholders and reads set 2 through `detailSet-0-1`; testTemplateNeverShrinks finishes normally with set 1 skipped and asserts values `80x10, 95x9, 90x8, 90x8`, then the start-new row count | fixed (polish) |
+| R2-4 | P3 | Lock-screen Done after the rest already expired recorded the idle time as rest | `QuickSet.restTaken` returns the planned total once the timer has run out (same as the relaunch path) | fixed (polish). Test `expiredRestRecordsPlannedTotal` |
+| R2-5 | P3 | A failed first-launch import was invisible (`FirstLaunchImport.error` never shown) | `ImportFailedView` with the error and a Retry button (import is idempotent) | fixed (polish), not exercised in the simulator (no way to force the error without a test hook) |
+
+Known limit: a workout started before origins existed (in progress during the upgrade) is not merged into its template at all, rather than guessed at.

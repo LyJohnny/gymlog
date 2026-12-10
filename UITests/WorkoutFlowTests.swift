@@ -3,7 +3,7 @@ import XCTest
 final class WorkoutFlowTests: GymLogUITestCase {
     /// (a) Johnny's main loop: template -> sets -> rest timer -> finish -> Start/History -> Perform Again -> cancel.
     func testA_MainLoop() {
-        launch()
+        launch(extra: ["-gymlogResetTemplate", "Chest Press Machine"])
         let card = templateCard("Chest Press Machine")
         shot("a", "01-start")
         card.tap()
@@ -12,8 +12,10 @@ final class WorkoutFlowTests: GymLogUITestCase {
         wait(app.buttons["check-0-0"])
         XCTAssert(app.buttons["check-0-3"].exists)
         XCTAssertFalse(app.buttons["check-0-4"].exists)
-        XCTAssertNotEqual(value("weight-0-0"), "empty")
-        XCTAssertNotEqual(value("reps-0-0"), "empty")
+        // Placeholders are the reset template's values (80x10, 90x9, 90x8, 90x8).
+        XCTAssertEqual(value("weight-0-0"), "80")
+        XCTAssertEqual(value("reps-0-0"), "10")
+        XCTAssertEqual(value("reps-0-3"), "8")
         shot("a", "02-active")
 
         // Check set 1: row done, rest bar counts down, timer panel up.
@@ -33,12 +35,12 @@ final class WorkoutFlowTests: GymLogUITestCase {
         // Set 2 reps = 9 on the keypad, Next, check it.
         app.buttons["reps-0-1"].tap()
         wait(app.buttons["key-9"])
-        app.buttons["key-9"].tap()
-        XCTAssertEqual(value("reps-0-1"), "9")
+        app.buttons["key-7"].tap()
+        XCTAssertEqual(value("reps-0-1"), "7")
         shot("a", "04-keypad")
         app.buttons["key-next"].tap()
         app.buttons["check-0-1"].tap()
-        XCTAssertEqual(value("reps-0-1"), "9")
+        XCTAssertEqual(value("reps-0-1"), "7")
         let before = seconds(wait(el("restBar"), 3).value as? String ?? "")
         app.buttons["timer-plus15"].tap()
         let after = seconds(el("restBar").value as? String ?? "")
@@ -110,13 +112,13 @@ final class WorkoutFlowTests: GymLogUITestCase {
         shot("a", "12-history")
         historyCard.tap()
         let again = wait(app.buttons["Perform Again"])
-        XCTAssert(app.staticTexts["9"].exists || app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'x 9'")).firstMatch.exists,
-                  "set 2 with 9 reps not in detail")
+        let set2 = wait(app.staticTexts["detailSet-0-1"])
+        XCTAssertEqual(set2.label, "90 lb × 7", "set 2 in detail")
         shot("a", "13-detail")
         scrollTo(again)
         again.tap()
         wait(app.buttons["finishButton"])
-        XCTAssertEqual(value("reps-0-1"), "9")
+        XCTAssertEqual(value("reps-0-1"), "7")
         shot("a", "14-perform-again")
         cancelActiveWorkoutViaUI()
         XCTAssertFalse(app.buttons["miniBar"].exists)

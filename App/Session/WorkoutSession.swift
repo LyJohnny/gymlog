@@ -14,9 +14,9 @@ final class WorkoutSession {
         let prCount: Int
         /// 1-based count of finished workouts including this one ("your 1,350th workout").
         let workoutNumber: Int
-        /// Sets/values differ from the template the workout was started from.
-        let differsFromTemplate: Bool
-        /// The template was updated automatically (AppSettings.alwaysUpdateTemplate).
+        /// Merging the completed sets into the template would change it (TemplateMerge.mergeIntoTemplate dry run).
+        let wouldUpdateTemplate: Bool
+        /// The template was updated automatically (AppSettings.alwaysUpdateTemplate) and the merge changed something.
         let templateUpdated: Bool
         var id: PersistentIdentifier { workout.persistentModelID }
     }
@@ -104,13 +104,7 @@ final class WorkoutSession {
         if let activeWorkout { isExpanded = true; return activeWorkout }
         let workout = Workout(name: template.name, startedAt: Workout.wholeSecond(now), templateID: template.id)
         context.insert(workout)
-        for te in template.sortedExercises {
-            let entry = WorkoutExercise(order: te.order, exercise: te.exercise, notes: te.notes)
-            workout.entries.append(entry)
-            for ts in te.sortedSets {
-                entry.sets.append(SetEntry(order: ts.order, type: ts.type, seconds: ts.seconds, restSeconds: ts.restSeconds))
-            }
-        }
+        TemplateMerge.populate(workout, from: template)
         begin(workout)
         return workout
     }
@@ -144,14 +138,7 @@ final class WorkoutSession {
         if let activeWorkout { isExpanded = true; return activeWorkout }
         let workout = Workout(name: past.name, startedAt: Workout.wholeSecond(now), templateID: past.templateID)
         context.insert(workout)
-        for (i, old) in past.sortedEntries.enumerated() {
-            let entry = WorkoutExercise(order: i, exercise: old.exercise, notes: old.notes)
-            workout.entries.append(entry)
-            for (j, s) in old.sortedSets.enumerated() {
-                entry.sets.append(SetEntry(order: j, type: s.type, weight: s.weight, reps: s.reps, distance: s.distance,
-                                           seconds: s.seconds, restSeconds: s.restSeconds))
-            }
-        }
+        TemplateMerge.populate(workout, repeating: past, template: template(for: past))
         begin(workout)
         return workout
     }
@@ -358,24 +345,18 @@ final class WorkoutSession {
         let end = plannedEnd ?? now
         recordRestTaken(now: now)
         setTimer(nil)
-        for entry in workout.entries {
-            let placeholders = placeholders(for: entry)
-            for (i, set) in entry.sortedSets.enumerated() where !set.isCompleted {
-                if discardUnfinished {
-                    entry.sets.removeAll { $0.id == set.id }
-                    context.delete(set)
-                } else {
+        if !discardUnfinished {
+            for entry in workout.entries {
+                let placeholders = placeholders(for: entry)
+                for (i, set) in entry.sortedSets.enumerated() where !set.isCompleted {
                     if set.weight == nil { set.weight = placeholders[i].weight }
                     if set.reps == nil { set.reps = placeholders[i].reps }
                     set.completedAt = end
                 }
             }
-            for (i, s) in entry.sortedSets.enumerated() { s.order = i }
         }
-        for entry in workout.entries where entry.sets.isEmpty {
-            workout.entries.removeAll { $0 === entry }
-            context.delete(entry)
-        }
+        // Discarding keeps each set's template origin, so the merge below never shifts values onto the wrong set.
+        TemplateMerge.discardUnfinished(workout, in: context)
         guard !workout.entries.isEmpty else { cancel(); return nil }
         workout.endedAt = max(end, workout.startedAt)
         activeWorkout = nil
@@ -385,14 +366,17 @@ final class WorkoutSession {
         save()
         try? Stats.recomputePRs(for: workout.entries.compactMap(\.exercise), in: context)
 
-        let differs = template.map { differs(workout, from: $0) } ?? false
-        // Never silently on "Finish it and start new" (present == false), and never shrinking the template.
-        let autoUpdate = differs && settings.alwaysUpdateTemplate && present
-        if autoUpdate, let template { mergeCompletedSets(of: workout, into: template) }
+        // One merge for every finish path (sheet, "Finish it and start new", watch): by origin, never removing anything.
+        let wouldUpdate = template.map { TemplateMerge.mergeIntoTemplate(workout, into: $0, apply: false) } ?? false
+        let autoUpdate = wouldUpdate && settings.alwaysUpdateTemplate
+        if autoUpdate, let template {
+            TemplateMerge.mergeIntoTemplate(workout, into: template)
+            save()
+        }
         let number = (try? context.fetchCount(FetchDescriptor<Workout>(predicate: #Predicate { $0.endedAt != nil }))) ?? 0
         let summary = FinishSummary(workout: workout, duration: workout.duration(), volume: Stats.volume(workout),
                                     prCount: Stats.prCount(workout), workoutNumber: number,
-                                    differsFromTemplate: differs, templateUpdated: autoUpdate)
+                                    wouldUpdateTemplate: wouldUpdate, templateUpdated: autoUpdate)
         if present { presentedSummary = summary } else { isExpanded = false }
         return summary
     }
@@ -414,43 +398,10 @@ final class WorkoutSession {
         isExpanded = false
     }
 
-    /// Rewrites the workout's template (exercises, set values, rests) from the workout ("Update Values").
+    /// "Update Values" on the summary prompt: the same origin-based merge as the automatic path.
     func updateTemplateFromWorkout(_ workout: Workout) {
         guard let template = template(for: workout) else { return }
-        for te in template.exercises { context.delete(te) }
-        template.exercises.removeAll()
-        for entry in workout.sortedEntries {
-            let te = TemplateExercise(order: entry.order, exercise: entry.exercise, notes: entry.notes)
-            template.exercises.append(te)
-            for s in entry.sortedSets {
-                te.sets.append(TemplateSet(order: s.order, type: s.type, weight: s.weight, reps: s.reps,
-                                           seconds: s.seconds, restSeconds: s.restSeconds))
-            }
-        }
-        save()
-    }
-
-    /// The "always update template values" path: copies weight, reps, type and rest of each completed set onto the
-    /// template set at the same position, appends template sets only for completed sets beyond the template, and
-    /// leaves every other template set and exercise as it was.
-    private func mergeCompletedSets(of workout: Workout, into template: WorkoutTemplate) {
-        var used = Set<PersistentIdentifier>()
-        for entry in workout.sortedEntries {
-            guard let te = template.sortedExercises.first(where: {
-                !used.contains($0.persistentModelID) && $0.exercise?.persistentModelID == entry.exercise?.persistentModelID
-            }) else { continue }
-            used.insert(te.persistentModelID)
-            let tSets = te.sortedSets
-            for (i, s) in entry.sortedSets.enumerated() where s.isCompleted {
-                if i < tSets.count {
-                    let t = tSets[i]
-                    t.weight = s.weight; t.reps = s.reps; t.type = s.type; t.restSeconds = s.restSeconds
-                } else {
-                    te.sets.append(TemplateSet(order: (te.sets.map(\.order).max() ?? -1) + 1, type: s.type, weight: s.weight,
-                                               reps: s.reps, seconds: s.seconds, restSeconds: s.restSeconds))
-                }
-            }
-        }
+        TemplateMerge.mergeIntoTemplate(workout, into: template)
         save()
     }
 
@@ -611,16 +562,6 @@ final class WorkoutSession {
         var d = FetchDescriptor<WorkoutTemplate>(predicate: #Predicate { $0.id == id })
         d.fetchLimit = 1
         return try? context.fetch(d).first
-    }
-
-    private func differs(_ workout: Workout, from template: WorkoutTemplate) -> Bool {
-        let w = workout.sortedEntries.map { e in
-            (e.exercise?.name, e.sortedSets.map { SetValues(type: $0.type, weight: $0.weight, reps: $0.reps, restSeconds: $0.restSeconds) })
-        }
-        let t = template.sortedExercises.map { e in
-            (e.exercise?.name, e.sortedSets.map { SetValues(type: $0.type, weight: $0.weight, reps: $0.reps, restSeconds: $0.restSeconds) })
-        }
-        return WorkoutLogic.differs(w, from: t)
     }
 
     private func save() {

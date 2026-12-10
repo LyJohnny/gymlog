@@ -56,7 +56,7 @@ final class HistoryTemplateTests: GymLogUITestCase {
         reps.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 4) + "12")
         shot("d", "03-edit")
         app.navigationBars.buttons["Save"].tap()
-        XCTAssert(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'x 12'")).firstMatch.waitForExistence(timeout: 3), "edited set not shown")
+        XCTAssert(app.staticTexts.matching(NSPredicate(format: "label CONTAINS '× 12'")).firstMatch.waitForExistence(timeout: 3), "edited set not shown")
         shot("d", "04-edited")
         app.navigationBars.buttons.element(boundBy: 0).tap() // back
 
@@ -104,7 +104,7 @@ final class HistoryTemplateTests: GymLogUITestCase {
         launch()
         wait(app.buttons["startEmpty"], 240)
         deleteLeftoverTemplates()
-        app.buttons["Template"].firstMatch.tap()
+        app.buttons["New template"].firstMatch.tap()
         let name = wait(app.textFields["Template name"])
         name.tap()
         name.typeText("UITest Tpl")
@@ -189,12 +189,31 @@ final class HistoryTemplateTests: GymLogUITestCase {
 
     /// Verifier row 2: "Finish it and start new" after one checked set must not shrink the template.
     func testTemplateNeverShrinks() {
-        launch()
+        launch(extra: ["-gymlogResetTemplate", "Leg Extensions"])
+        // Normal Finish with the first set skipped: the template keeps its opener and gets set 2's new weight.
         templateCard("Leg Extensions").tap()
-        wait(app.buttons["check-0-0"])
-        var count = 0
-        while app.buttons["check-0-\(count)"].exists { count += 1 }
-        XCTAssertGreaterThan(count, 1)
+        wait(app.buttons["check-0-3"])
+        XCTAssertFalse(app.buttons["check-0-4"].exists)
+        app.buttons["weight-0-1"].tap()
+        for k in ["key-9", "key-5"] { app.buttons[k].tap() }
+        app.buttons["key-hide"].tap()
+        for i in 1...3 {
+            app.buttons["check-0-\(i)"].tap()
+            if app.buttons["timer-skip"].waitForExistence(timeout: 2) { app.buttons["timer-skip"].tap() }
+        }
+        app.buttons["finishButton"].tap()
+        wait(app.buttons["Discard Unfinished Sets"]).tap()
+        wait(app.buttons["summaryDone"]).tap()
+        if app.alerts.buttons["Update Values"].waitForExistence(timeout: 1) { app.alerts.buttons["Update Values"].tap() }
+        XCTAssert(waitGone(app.buttons["summaryDone"]))
+
+        templateCard("Leg Extensions").tap()
+        wait(app.buttons["check-0-3"])
+        XCTAssertFalse(app.buttons["check-0-4"].exists, "template grew")
+        let shown = (0..<4).map { "\(value("weight-0-\($0)"))x\(value("reps-0-\($0)"))" }
+        XCTAssertEqual(shown, ["80x10", "95x9", "90x8", "90x8"], "template values after a skipped first set")
+
+        // "Finish It and Start New" with one set done never drops the other sets.
         app.buttons["check-0-0"].tap()
         minimiseSheet()
         wait(app.buttons["miniBar"])
@@ -206,7 +225,7 @@ final class HistoryTemplateTests: GymLogUITestCase {
         wait(app.buttons["check-0-0"])
         var after = 0
         while app.buttons["check-0-\(after)"].exists { after += 1 }
-        XCTAssertEqual(after, count, "template shrank from \(count) to \(after) sets")
+        XCTAssertEqual(after, 4, "template shrank to \(after) sets")
         cancelActiveWorkoutViaUI()
     }
 }

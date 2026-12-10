@@ -22,6 +22,7 @@ final class FirstLaunchImport {
             return
         }
         isRunning = true
+        error = nil
         defer { isRunning = false }
         do {
             summary = try await BundledImport.runIfNeeded(text, container: container, defaults: defaults) { value in
@@ -31,6 +32,26 @@ final class FirstLaunchImport {
         } catch {
             self.error = error.localizedDescription
         }
+    }
+}
+
+/// The first import failed: say why and offer Retry (the import is idempotent, so retrying never duplicates).
+struct ImportFailedView: View {
+    let message: String
+    let retry: () -> Void
+
+    var body: some View {
+        VStack(spacing: 14) {
+            Image(systemName: "exclamationmark.triangle.fill").font(.system(size: 40)).foregroundStyle(Theme.danger)
+            Text("Couldn't import your workouts").font(.title2.bold()).multilineTextAlignment(.center)
+            Text(message).font(.system(size: 15)).foregroundStyle(Theme.textDim).multilineTextAlignment(.center)
+            Button("Retry", action: retry)
+                .buttonStyle(.primary(.accent, fullWidth: false))
+                .accessibilityIdentifier("importRetry")
+        }
+        .padding(32)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Theme.bg)
     }
 }
 

@@ -151,6 +151,9 @@ public final class WorkoutExercise {
 
     @Relationship(deleteRule: .cascade, inverse: \SetEntry.workoutExercise)
     public var sets: [SetEntry] = []
+    /// Position of the template exercise this entry was started from (index into the template's sorted exercises);
+    /// nil for exercises added during the workout.
+    public var templateExerciseIndex: Int?
 
     public init(order: Int, exercise: Exercise?, notes: String = "") {
         self.order = order
@@ -180,6 +183,9 @@ public final class SetEntry {
     public var isVolumePR: Bool = false
     public var isRepPR: Bool = false
     public var workoutExercise: WorkoutExercise?
+    /// Position of the template set this set was started from (index into the template exercise's sorted sets);
+    /// nil for sets added during the workout. Used to merge values back into the template by origin, not position.
+    public var templateSetIndex: Int?
 
     public init(order: Int, type: SetType = .normal, weight: Double? = nil, reps: Int? = nil, distance: Double? = nil,
                 seconds: Double? = nil, rpe: Double? = nil, completedAt: Date? = nil, restSeconds: Int = 0,

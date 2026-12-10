@@ -132,7 +132,7 @@ struct WorkoutDetailView: View {
             }
             HStack {
                 Text("Set").frame(width: 28)
-                Text("Weight x Reps").frame(maxWidth: .infinity, alignment: .leading)
+                Text("Weight × Reps").frame(maxWidth: .infinity, alignment: .leading)
                 Text("1RM").frame(width: 50, alignment: .trailing)
                 Text("Rest").frame(width: 84, alignment: .trailing)
             }
@@ -154,6 +154,7 @@ struct WorkoutDetailView: View {
                     .font(.system(size: 15, weight: .semibold))
                     .foregroundStyle(set.isCompleted ? Theme.text : Theme.textDim)
                     .frame(maxWidth: .infinity, alignment: .leading)
+                    .accessibilityIdentifier("detailSet-\(set.workoutExercise?.order ?? 0)-\(set.order)")
                 Text(Stats.oneRepMax(weight: set.weight ?? 0, reps: set.reps ?? 0)
                         .flatMap { $0 > 0 && set.type != .warmup ? Fmt.weight($0.rounded()) : nil } ?? "-")
                     .frame(width: 50, alignment: .trailing)
@@ -169,7 +170,7 @@ struct WorkoutDetailView: View {
 
     private func setText(_ set: SetEntry) -> String {
         if set.reps == nil, let s = set.seconds, s > 0 { return Fmt.clock(s) }
-        return Fmt.set(weight: set.weight, reps: set.reps)
+        return Fmt.set(weight: set.weight, reps: set.reps).timesSign
     }
 
     /// "1:32 / 1:40" (taken / planned), just the planned time, or "-".

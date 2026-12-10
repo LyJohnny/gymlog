@@ -31,8 +31,15 @@ struct ExercisesView: View {
         }
     }
 
+    /// Exercises he has actually done, most performed first (137 of the 158 library entries were never used, so A-Z
+    /// alone buries his 21 machines among "-" rows).
+    private var used: [Exercise] {
+        filtered.filter { (counts[$0.name] ?? 0) > 0 }
+            .sorted { (counts[$0.name] ?? 0, $1.name) > (counts[$1.name] ?? 0, $0.name) }
+    }
+
     private var sections: [(letter: String, items: [Exercise])] {
-        let groups = Dictionary(grouping: filtered) { e -> String in
+        let groups = Dictionary(grouping: filtered.filter { (counts[$0.name] ?? 0) == 0 }) { e -> String in
             let first = e.name.prefix(1).uppercased()
             return first.rangeOfCharacter(from: .letters) == nil ? "#" : first
         }
@@ -50,7 +57,7 @@ struct ExercisesView: View {
                         .foregroundStyle(Theme.textDim)
                         .listRowBackground(Theme.bg)
                 }
-                ForEach(sections, id: \.letter) { section in
+                ForEach([(letter: "Used (\(used.count))", items: used)].filter { !$0.items.isEmpty } + sections, id: \.letter) { section in
                     Section {
                         ForEach(section.items) { exercise in
                             NavigationLink(value: exercise) { row(exercise) }

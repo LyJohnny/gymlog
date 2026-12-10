@@ -316,8 +316,8 @@ private struct AdjustTimesSheet: View {
     }
 }
 
-/// "Rest Complete!" card: a centred dark card over a dimmed screen, like Strong. Tap anywhere (or wait 2.5 s) to dismiss,
-/// so it never blocks the set rows for long.
+/// "Rest Complete!" card: a centred dark card over a dimmed screen, like Strong. Gone after 2.5 s or a tap on the card;
+/// taps elsewhere go straight through to the rows underneath.
 struct ToastOverlay: View {
     @Environment(WorkoutSession.self) private var session
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -325,9 +325,10 @@ struct ToastOverlay: View {
     var body: some View {
         ZStack {
             if let toast = session.toast {
+                // The dim layer lets taps through: checking the next set or tapping + Add Set works straight away.
                 Color.black.opacity(0.45)
                     .ignoresSafeArea()
-                    .onTapGesture { session.dismissToast() }
+                    .allowsHitTesting(false)
                     .transition(.opacity)
                 VStack(spacing: 10) {
                     Image(systemName: "timer")
@@ -339,7 +340,7 @@ struct ToastOverlay: View {
                         .font(.system(size: 20, weight: .bold))
                         .foregroundStyle(Theme.text)
                     if let detail = toast.detail {
-                        Text(detail)
+                        Text(detail.timesSign)
                             .font(.system(size: 15))
                             .foregroundStyle(Theme.textDim)
                             .multilineTextAlignment(.center)

@@ -84,6 +84,23 @@ private func active(_ ctx: ModelContext, _ ex: Exercise, count: Int, templateID:
         #expect(QuickSet.nextUnchecked(in: w) == nil)
     }
 
+    /// Done from the lock screen long after the rest ran out records the planned rest, not the idle time.
+    @Test func expiredRestRecordsPlannedTotal() throws {
+        let ctx = try makeContext()
+        let ex = Exercise(name: "Leg Curl", category: .machine, bodyPart: .legs)
+        ctx.insert(ex)
+        let w = active(ctx, ex, count: 3)
+        let sets = w.sortedEntries[0].sortedSets
+        try ctx.save()
+        let t0 = at("2026-12-09 19:05:00")
+        guard case .completed(let timer?) = try QuickSet.complete(setID: sets[0].id, in: ctx, currentTimer: nil, now: t0) else {
+            Issue.record("no timer"); return
+        }
+        _ = try QuickSet.complete(setID: sets[1].id, in: ctx, currentTimer: timer, now: t0.addingTimeInterval(600))
+        #expect(sets[0].restTakenSeconds == 90)
+        #expect(QuickSet.restTaken(timer, now: t0.addingTimeInterval(40)) == 40)
+    }
+
     @Test func templateValuesWinOverHistory() throws {
         let ctx = try makeContext()
         let ex = Exercise(name: "Chest Press (Machine)", category: .machine, bodyPart: .chest)

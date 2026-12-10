@@ -67,7 +67,7 @@ struct HistoryView: View {
             ScrollViewReader { proxy in
                 ScrollView {
                     let months = months
-                    LazyVStack(alignment: .leading, spacing: 10, pinnedViews: [.sectionHeaders]) {
+                    LazyVStack(alignment: .leading, spacing: 14, pinnedViews: [.sectionHeaders]) {
                         if months.isEmpty { emptyState }
                         ForEach(months) { month in
                             Section {
@@ -77,15 +77,15 @@ struct HistoryView: View {
                                 }
                             } header: {
                                 Text(HistoryFmt.monthHeader(month.date))
-                                    .font(.system(size: 13, weight: .semibold))
-                                    .foregroundStyle(Theme.textDim)
+                                    .font(.system(size: 14))
+                                    .foregroundStyle(Theme.textDim.opacity(0.8))
                                     .frame(maxWidth: .infinity, alignment: .leading)
                                     .padding(.vertical, 6)
                                     .background(Theme.bg)
                             }
                         }
                     }
-                    .padding(.horizontal, 16)
+                    .padding(.horizontal, 20)
                     .padding(.bottom, 24)
                 }
                 .onChange(of: scrollTarget) { _, target in
@@ -112,7 +112,12 @@ struct HistoryView: View {
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("Calendar") { showCalendar = true }
+                        .font(.system(size: 17))
+                        .buttonStyle(.plain)
+                        .foregroundStyle(Theme.accent)
+                        .frame(minWidth: 44, minHeight: 44)
                 }
+                .sharedBackgroundVisibility(.hidden)
             }
             .sheet(isPresented: $showCalendar) {
                 HistoryCalendarView(workouts: workouts) { day in

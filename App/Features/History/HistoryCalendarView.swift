@@ -33,8 +33,14 @@ struct HistoryCalendarView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
-                    Button("Close", systemImage: "xmark") { dismiss() }
+                    Button { dismiss() } label: {
+                        Image(systemName: "xmark").font(.system(size: 17, weight: .semibold)).foregroundStyle(Theme.text)
+                            .frame(width: 44, height: 44).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Close")
                 }
+                .sharedBackgroundVisibility(.hidden)
             }
         }
     }
@@ -42,7 +48,7 @@ struct HistoryCalendarView: View {
     private var weekdayHeader: some View {
         LazyVGrid(columns: columns) {
             ForEach(Array(["M", "T", "W", "T", "F", "S", "S"].enumerated()), id: \.offset) { _, d in
-                Text(d).font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.textDim)
+                Text(d).font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.text)
             }
         }
         .padding(.horizontal, 12)
@@ -87,11 +93,12 @@ struct HistoryCalendarView: View {
     @ViewBuilder
     private func dayCell(_ day: Int, date: Date, trained: Bool, isToday: Bool, isFuture: Bool) -> some View {
         let label = ZStack {
+            // Strong: workout days are black discs, today is a white disc with dark digits.
             if trained { Circle().fill(Color.black).frame(width: 34, height: 34) }
-            if isToday { Circle().stroke(Theme.text, lineWidth: 1.5).frame(width: 34, height: 34) }
+            if isToday { Circle().fill(Theme.text).frame(width: 34, height: 34) }
             Text("\(day)")
                 .font(.system(size: 15, weight: trained || isToday ? .semibold : .regular))
-                .foregroundStyle(isFuture ? Theme.textDim.opacity(0.5) : Theme.text)
+                .foregroundStyle(isToday ? Theme.bg : isFuture ? Theme.textDim.opacity(0.5) : Theme.text)
             if trained {
                 Image(systemName: "checkmark.circle.fill")
                     .font(.system(size: 12, weight: .bold))

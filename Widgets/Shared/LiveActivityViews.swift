@@ -6,12 +6,12 @@ import SwiftUI
 
 /// Spec colours for widget/Live Activity code (the app's `Theme` is not in the extension).
 enum WidgetColors {
-    static let bg = Color(red: 0x1E / 255, green: 0x23 / 255, blue: 0x29 / 255)
-    static let field = Color(red: 0x15 / 255, green: 0x19 / 255, blue: 0x1D / 255)
-    static let border = Color(red: 0x2C / 255, green: 0x33 / 255, blue: 0x3B / 255)
-    static let textDim = Color(red: 0x8B / 255, green: 0x94 / 255, blue: 0x9E / 255)
+    static let bg = Color(red: 0x25 / 255, green: 0x2A / 255, blue: 0x30 / 255)
+    static let field = Color(red: 0x1E / 255, green: 0x21 / 255, blue: 0x25 / 255)
+    static let border = Color(red: 0x35 / 255, green: 0x3B / 255, blue: 0x42 / 255)
+    static let textDim = Color(red: 0x8A / 255, green: 0x8F / 255, blue: 0x94 / 255)
     static let accent = Color(red: 0x2D / 255, green: 0x9C / 255, blue: 0xF0 / 255)
-    static let accentTint = Color(red: 0x1D / 255, green: 0x3A / 255, blue: 0x56 / 255)
+    static let accentTint = Color(red: 0x29 / 255, green: 0x4D / 255, blue: 0x6D / 255)
     static let good = Color(red: 0x30 / 255, green: 0xD1 / 255, blue: 0x58 / 255)
 }
 
@@ -96,27 +96,16 @@ struct ActivityButton: View {
     }
 }
 
-/// Countdown centred on a tinted bar with the accent progress line along its bottom edge, emptying toward the left.
-/// (A system linear ProgressView is the only bar that animates in a Live Activity, and it ignores height/scale here.)
+/// Strong's tall rest bar: an accent fill emptying toward the left inside a tinted track, countdown centred on top.
+/// A system linear ProgressView is the only bar that animates in a Live Activity; it is drawn as a thin line, so it is
+/// stretched to the bar's height (anchored at the bottom: if a renderer ignored the stretch it would still read as the
+/// old progress line along the bottom edge) and clipped to the rounded bar.
 struct ActivityRestBar: View {
     let rest: WorkoutActivityState.Rest
     var height: CGFloat = 24
 
     var body: some View {
-        ZStack(alignment: .bottom) {
-            Group {
-                if let left = rest.pausedRemaining {
-                    Text("\(Fmt.clock(left)) paused")
-                } else {
-                    Text(timerInterval: rest.startedAt...rest.endsAt, countsDown: true)
-                }
-            }
-            .font(.subheadline.monospacedDigit().bold())
-            .foregroundStyle(.white)
-            .multilineTextAlignment(.center)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .padding(.bottom, 4)
-
+        ZStack {
             Group {
                 if let left = rest.pausedRemaining {
                     ProgressView(value: rest.total > 0 ? left / rest.total : 0)
@@ -126,11 +115,24 @@ struct ActivityRestBar: View {
             }
             .progressViewStyle(.linear)
             .tint(WidgetColors.accent)
-            .padding(.horizontal, 6)
-            .padding(.bottom, 3)
+            .scaleEffect(x: 1.04, y: height / 3, anchor: .center)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+            Group {
+                if let left = rest.pausedRemaining {
+                    Text("\(Fmt.clock(left)) paused")
+                } else {
+                    Text(timerInterval: rest.startedAt...rest.endsAt, countsDown: true)
+                }
+            }
+            .font(.system(size: 17, weight: .semibold).monospacedDigit())
+            .foregroundStyle(.white)
+            .multilineTextAlignment(.center)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .frame(height: height)
-        .background(WidgetColors.accentTint, in: RoundedRectangle(cornerRadius: 6))
+        .background(WidgetColors.accentTint)
+        .clipShape(RoundedRectangle(cornerRadius: 8))
     }
 }
 

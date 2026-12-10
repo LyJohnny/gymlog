@@ -54,7 +54,8 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.johnnyly.gymlog
         TARGETED_DEVICE_FAMILY: "1"
-        ASSETCATALOG_COMPILER_APPICON_NAME: ""
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
   GymLogWidgets:
     type: app-extension
     platform: iOS
@@ -100,7 +101,7 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.johnnyly.gymlog.watchkitapp
         TARGETED_DEVICE_FAMILY: "4"
-        ASSETCATALOG_COMPILER_APPICON_NAME: ""
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
   GymLogUITests:
     type: bundle.ui-testing
     platform: iOS

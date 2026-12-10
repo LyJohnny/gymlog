@@ -7,6 +7,7 @@ struct FinishSummaryView: View {
     @Environment(WorkoutSession.self) private var session
     let summary: WorkoutSession.FinishSummary
     @State private var askUpdate = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var workout: Workout { summary.workout }
     private var prSets: [(String, SetEntry)] {
@@ -17,25 +18,43 @@ struct FinishSummaryView: View {
         VStack(spacing: 0) {
             HStack {
                 Button { session.dismissSummary() } label: {
-                    Image(systemName: "xmark").font(.system(size: 17, weight: .semibold)).frame(width: 44, height: 44)
+                    Image(systemName: "xmark").font(.system(size: 17, weight: .bold))
+                        .foregroundStyle(Theme.text)
+                        .frame(width: 32, height: 24)
+                        .background(Theme.field, in: RoundedRectangle(cornerRadius: 6))
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
                 }
                 .accessibilityLabel("Close")
                 Spacer()
+                ShareLink(item: shareText) {
+                    Image(systemName: "square.and.arrow.up").font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(Theme.accent)
+                        .frame(width: 32, height: 24)
+                        .background(Theme.accentTint, in: RoundedRectangle(cornerRadius: 6))
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .accessibilityLabel("Share workout")
             }
-            .padding(.horizontal, 8)
+            .padding(.horizontal, 10)
             .padding(.top, 10)
             ScrollView {
                 VStack(spacing: 18) {
-                    HStack(alignment: .bottom, spacing: 6) {
-                        star(26); star(40).offset(y: -8); star(26)
+                    HStack(alignment: .center, spacing: 18) {
+                        star(28).rotationEffect(.degrees(-12)).offset(y: 10)
+                        star(46)
+                        star(28).rotationEffect(.degrees(12)).offset(y: 10)
                     }
-                    .padding(.top, 8)
-                    VStack(spacing: 6) {
-                        Text("Great Job!").font(.system(size: 26, weight: .bold))
+                    .padding(.top, 4)
+                    VStack(spacing: 10) {
+                        Text("Great Job!").font(.system(size: 24, weight: .bold))
                         Text("You completed your \(Fmt.ordinal(summary.workoutNumber)) workout!")
-                            .font(.system(size: 15)).foregroundStyle(Theme.textDim)
+                            .font(.system(size: 16)).foregroundStyle(Theme.textDim)
+                            .multilineTextAlignment(.center)
                     }
                     card
+                        .padding(.top, 110)
                     if summary.templateUpdated {
                         Label("Template updated with today's values", systemImage: "checkmark.circle")
                             .font(.system(size: 14)).foregroundStyle(Theme.textDim)
@@ -50,7 +69,8 @@ struct FinishSummaryView: View {
                 .padding(16)
         }
         .background(Theme.bg)
-        .onAppear { askUpdate = summary.differsFromTemplate && !summary.templateUpdated }
+        .background { if !reduceMotion { FallingStars() } }
+        .onAppear { askUpdate = summary.wouldUpdateTemplate && !summary.templateUpdated }
         .alert("Update Template", isPresented: $askUpdate) {
             Button("Update Values") { session.updateTemplateFromWorkout(workout) }
             Button("Keep Original", role: .cancel) {}
@@ -60,37 +80,17 @@ struct FinishSummaryView: View {
     }
 
     private func star(_ size: CGFloat) -> some View {
-        Image(systemName: "star.fill").font(.system(size: size)).foregroundStyle(.yellow)
+        Image(systemName: "star.fill").font(.system(size: size)).foregroundStyle(Color(hex: 0xFBC22D))
     }
 
-    private var card: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(workout.name).font(.system(size: 16, weight: .semibold))
-            Text(workout.startedAt.formatted(.dateTime.weekday(.wide).month(.abbreviated).day()))
-                .font(.system(size: 14)).foregroundStyle(Theme.textDim)
-            HStack(spacing: 16) {
-                Label(Fmt.duration(summary.duration), systemImage: "clock.fill")
-                Label("\(Fmt.weight(summary.volume)) lb", systemImage: "scalemass.fill")
-                Label("\(summary.prCount) PR\(summary.prCount == 1 ? "" : "s")", systemImage: "trophy.fill")
-            }
-            .font(.system(size: 14)).foregroundStyle(Theme.text)
-            Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 4) {
-                GridRow {
-                    Text("Exercise").font(.system(size: 14, weight: .semibold))
-                    Text("Best Set").font(.system(size: 14, weight: .semibold))
-                }
-                ForEach(workout.sortedEntries) { entry in
-                    GridRow {
-                        Text("\(entry.sets.count) x \(entry.exercise?.name ?? "")").lineLimit(1)
-                        Text(Stats.bestSet(entry.sets).map { Fmt.set(weight: $0.weight, reps: $0.reps) } ?? "-")
-                    }
-                    .font(.system(size: 14)).foregroundStyle(Theme.textDim)
-                }
-            }
-            .padding(.top, 4)
+    /// The same card as History (Strong reuses its history card here).
+    private var card: some View { WorkoutCard(workout: workout) }
+
+    private var shareText: String {
+        let lines = workout.sortedEntries.map { e in
+            "\(e.exercise?.name ?? "Exercise"): " + e.sortedSets.map { Fmt.set(weight: $0.weight, reps: $0.reps) }.joined(separator: ", ")
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .cardStyle()
+        return ([workout.name, HistoryFmt.cardDate(workout.startedAt)] + lines).joined(separator: "\n")
     }
 
     private var prList: some View {
@@ -118,5 +118,51 @@ struct FinishSummaryView: View {
         if set.isVolumePR { kinds.append("Max volume") }
         if set.isRepPR { kinds.append("Most reps at this weight") }
         return kinds.joined(separator: " · ")
+    }
+}
+
+/// Strong's celebration: grey stars drifting down behind the summary for a few seconds. Not shown with Reduce Motion.
+private struct FallingStars: View {
+    private struct Star { let x, size, speed, phase, spin: Double; let bright: Bool }
+    private let stars: [Star] = (0..<26).map { i in
+        var g = SeededRandom(seed: UInt64(i + 1))
+        return Star(x: g.next(), size: 10 + g.next() * 14, speed: 0.10 + g.next() * 0.12, phase: g.next(),
+                    spin: (g.next() - 0.5) * 120, bright: g.next() > 0.8)
+    }
+    @State private var start = Date()
+    private let duration: Double = 6
+
+    var body: some View {
+        TimelineView(.animation(paused: Date().timeIntervalSince(start) > duration)) { context in
+            let t = context.date.timeIntervalSince(start)
+            let fade = max(0, min(1, (duration - t) / 1.5))
+            Canvas { ctx, size in
+                guard fade > 0, let symbol = ctx.resolveSymbol(id: 0) else { return }
+                for s in stars {
+                    let y = ((s.phase + t * s.speed).truncatingRemainder(dividingBy: 1.1) - 0.05) * size.height
+                    var c = ctx
+                    c.opacity = (s.bright ? 0.75 : 0.35) * fade
+                    c.translateBy(x: s.x * size.width, y: y)
+                    c.rotate(by: .degrees(s.spin * t))
+                    c.scaleBy(x: s.size / 20, y: s.size / 20)
+                    c.draw(symbol, at: .zero)
+                }
+            } symbols: {
+                Image(systemName: "star.fill").font(.system(size: 20)).foregroundStyle(Color(white: 0.75)).tag(0)
+            }
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+        .ignoresSafeArea()
+    }
+}
+
+/// Small deterministic generator so the star field looks the same on every render.
+private struct SeededRandom {
+    var state: UInt64
+    init(seed: UInt64) { state = seed &* 0x9E3779B97F4A7C15 }
+    mutating func next() -> Double {
+        state ^= state << 13; state ^= state >> 7; state ^= state << 17
+        return Double(state % 10_000) / 10_000
     }
 }
