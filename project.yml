@@ -25,6 +25,8 @@ targets:
     platform: iOS
     sources:
       - App
+      # Live Activity attributes, lock-screen intents and widget faces, shared with GymLogWidgets.
+      - Widgets/Shared
       - path: data/strong_workouts.csv
         buildPhase: resources
     dependencies:
@@ -35,6 +37,8 @@ targets:
       path: App/GymLog.entitlements
       properties:
         com.apple.security.application-groups: [group.com.johnnyly.gymlog]
+        # "Rest complete" breaks through Focus (interruptionLevel .timeSensitive).
+        com.apple.developer.usernotifications.time-sensitive: true
     info:
       path: App/Info.plist
       properties:
