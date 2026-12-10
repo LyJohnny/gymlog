@@ -20,8 +20,16 @@
 	<string>1.0</string>
 	<key>CFBundleVersion</key>
 	<string>1</string>
+	<key>NSHealthShareUsageDescription</key>
+	<string>GymLog shows your heart rate during a workout.</string>
+	<key>NSHealthUpdateUsageDescription</key>
+	<string>GymLog saves your workouts with heart rate to Apple Health.</string>
 	<key>WKApplication</key>
 	<true/>
+	<key>WKBackgroundModes</key>
+	<array>
+		<string>workout-processing</string>
+	</array>
 	<key>WKCompanionAppBundleIdentifier</key>
 	<string>com.johnnyly.gymlog</string>
 </dict>

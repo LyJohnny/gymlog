@@ -81,12 +81,21 @@ targets:
     sources: [Watch]
     dependencies:
       - package: GymCore
+    entitlements:
+      path: Watch/GymLogWatch.entitlements
+      properties:
+        # HKWorkoutSession keeps the app in front during a workout and gives heart rate.
+        com.apple.developer.healthkit: true
     info:
       path: Watch/Info.plist
       properties:
         CFBundleDisplayName: GymLog
         WKApplication: true
+        # Installs with the iPhone app (bundle id must stay <phone id>.watchkitapp).
         WKCompanionAppBundleIdentifier: com.johnnyly.gymlog
+        WKBackgroundModes: [workout-processing]
+        NSHealthShareUsageDescription: GymLog shows your heart rate during a workout.
+        NSHealthUpdateUsageDescription: GymLog saves your workouts with heart rate to Apple Health.
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.johnnyly.gymlog.watchkitapp
