@@ -14,20 +14,30 @@ notifies him, a Live Activity, widgets and a watch app. Then a few things Strong
 
 ## Visual style (match the recordings in docs/reference)
 
-Dark only. Flat, dense, no gradients.
+Dark only. Flat, dense, no gradients. Strong's layout, "Graphite blue" look (restyle 2026-12-10). Tokens live in
+`App/Theme.swift`; widgets (`WidgetColors`) and the watch (`WatchTheme`) copy the same values.
 
 | Token | Value | Use |
 |---|---|---|
-| bg | #1E2329 | screen background |
-| card | #1E2329 with 1px border #2C333B, radius 10 | template cards, history cards |
-| field | #15191D | number pills in set rows, keypad background |
-| text | #FFFFFF | primary |
-| textDim | #8B949E | secondary, "Previous" column, captions |
-| accent | #2D9CF0 | links, exercise names, primary buttons, rest bar |
-| accentTint | #1D3A56 | "Add Exercises" background, small "..." chips (text accent) |
-| good | #30D158 | Finish button, completed check, done rest line |
-| goodRow | #1F3A2B | completed set row background |
-| danger | #FF453A on #3A2226 | Cancel Workout |
+| bg | #0E1116 | screen background |
+| card | #171C23, radius 14 continuous, no border | template/history/paused cards, each exercise in a workout, chart cards |
+| cardBorder | #232A33 | hairline only where needed (header rule, keypad top edge, toast) |
+| field | #222933, radius 8 (pills) / 10 (fields, buttons) | number pills, inset fields, keypad keys, quiet icon buttons |
+| text | #F2F5F8 | primary (15.6:1 on card) |
+| textDim | #8792A0 | secondary, "Previous" column, captions (6.0 bg / 5.4 card / 4.6 field / 4.5 goodRow) |
+| accent | #3EA6FF | links, exercise names, primary buttons, rest bar |
+| onAccent | #06121F | text on solid accent (7.3:1; white would be 2.6:1) |
+| accentTint | #123152 | quiet buttons ("Add Exercises", "..." chips), rest line under an unchecked set, rest-bar track |
+| good | #34D17A | Finish button, completed check, done rest time |
+| onGood | #06210F | text/icon on solid good (8.6:1) |
+| goodRow | #12301F | whole completed set row (and its rest line) |
+| danger | #FF5A52 on #3A1A1C | Cancel/Delete Workout (5.1:1) |
+| gold | #FFC233 on #352B16 | PRs, trophies, finish stars |
+
+Shared styles (Theme.swift): `cardStyle()`, `insetField()`, `PrimaryButtonStyle` (`.primary` accent / `.good` /
+`.danger` / `.tint` quiet), `.pressable` (pressed shrink+dim for custom-drawn buttons), `ChipLabel`.
+Type: 26 bold screen/sheet titles, 17 semibold section and exercise titles, 15 body, 13 dim captions; changing
+numbers use monospaced digits.
 
 Font: system (SF), bold titles. Set-row numbers are semibold 15-16 pt. Tab bar: 5 tabs,
 Profile / History / Start Workout (+, centre, default) / Exercises / Measure.
