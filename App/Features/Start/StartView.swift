@@ -20,6 +20,8 @@ struct StartView: View {
     @State private var renameDraft = ""
     @State private var deleting: WorkoutTemplate?
     @State private var pendingStart: PendingStart?
+    /// "Finish It and Start New" finished a workout whose template would change: ask before starting the next one.
+    @State private var pendingUpdate: PendingUpdate?
 
     enum TemplateSort: String, CaseIterable {
         case recent, custom, name, lastPerformed
@@ -39,6 +41,12 @@ struct StartView: View {
     }
 
     /// A start that is waiting on "a workout is already active".
+    struct PendingUpdate: Identifiable {
+        let id = UUID()
+        let finished: Workout
+        let next: WorkoutTemplate?
+    }
+
     struct PendingStart: Identifiable {
         let id = UUID()
         let template: WorkoutTemplate?
@@ -182,12 +190,24 @@ struct StartView: View {
                             titleVisibility: .visible, presenting: pendingStart) { pending in
             Button("Resume \(session.activeWorkout?.name ?? "Current Workout")") { session.isExpanded = true }
             Button("Finish It and Start New") {
-                session.finish(discardUnfinished: true, present: false)
-                start(pending.template)
+                let summary = session.finish(discardUnfinished: true, present: false)
+                if let summary, summary.wouldUpdateTemplate, !summary.templateUpdated {
+                    // Same prompt as the finish summary, answered before the next workout starts.
+                    pendingUpdate = PendingUpdate(finished: summary.workout, next: pending.template)
+                } else {
+                    start(pending.template)
+                }
             }
             Button("Cancel", role: .cancel) {}
         } message: { _ in
             Text("Unfinished sets in the current workout are discarded when you finish it.")
+        }
+        .alert("Update Template", isPresented: Binding(get: { pendingUpdate != nil }, set: { if !$0 { pendingUpdate = nil } }),
+               presenting: pendingUpdate) { update in
+            Button("Update Values") { session.updateTemplateFromWorkout(update.finished); start(update.next) }
+            Button("Keep Original", role: .cancel) { start(update.next) }
+        } message: { _ in
+            Text("You've made changes from your original template. Would you like to update it?")
         }
     }
 

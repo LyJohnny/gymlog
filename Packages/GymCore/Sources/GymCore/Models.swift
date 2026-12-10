@@ -72,6 +72,9 @@ public final class WorkoutTemplate {
 
 @Model
 public final class TemplateExercise {
+    /// Stable identity that workouts started from this template point back to (`WorkoutExercise.templateExerciseID`).
+    /// Optional so existing stores migrate lightweight; set in `init`, backfilled by `TemplateMerge.ensureIDs`.
+    public var uid: UUID?
     public var order: Int = 0
     public var exercise: Exercise?
     public var template: WorkoutTemplate?
@@ -81,6 +84,7 @@ public final class TemplateExercise {
     public var sets: [TemplateSet] = []
 
     public init(order: Int, exercise: Exercise?, notes: String = "") {
+        self.uid = UUID()
         self.order = order
         self.exercise = exercise
         self.notes = notes
@@ -91,6 +95,8 @@ public final class TemplateExercise {
 
 @Model
 public final class TemplateSet {
+    /// Stable identity that workout sets started from it point back to (`SetEntry.templateSetID`). See `TemplateExercise.uid`.
+    public var uid: UUID?
     public var order: Int = 0
     public var typeRaw: String = SetType.normal.rawValue
     public var weight: Double?
@@ -101,6 +107,7 @@ public final class TemplateSet {
 
     public init(order: Int, type: SetType = .normal, weight: Double? = nil, reps: Int? = nil,
                 seconds: Double? = nil, restSeconds: Int = 0) {
+        self.uid = UUID()
         self.order = order
         self.typeRaw = type.rawValue
         self.weight = weight
@@ -151,9 +158,9 @@ public final class WorkoutExercise {
 
     @Relationship(deleteRule: .cascade, inverse: \SetEntry.workoutExercise)
     public var sets: [SetEntry] = []
-    /// Position of the template exercise this entry was started from (index into the template's sorted exercises);
-    /// nil for exercises added during the workout.
-    public var templateExerciseIndex: Int?
+    /// `uid` of the template exercise this entry was started from (or was appended to the template as); nil for
+    /// exercises added during the workout and for workouts recorded before origins existed.
+    public var templateExerciseID: UUID?
 
     public init(order: Int, exercise: Exercise?, notes: String = "") {
         self.order = order
@@ -183,9 +190,9 @@ public final class SetEntry {
     public var isVolumePR: Bool = false
     public var isRepPR: Bool = false
     public var workoutExercise: WorkoutExercise?
-    /// Position of the template set this set was started from (index into the template exercise's sorted sets);
-    /// nil for sets added during the workout. Used to merge values back into the template by origin, not position.
-    public var templateSetIndex: Int?
+    /// `uid` of the template set this set was started from (or was appended to the template as); nil for sets added
+    /// during the workout. Merging and tick-without-typing go by this, never by position.
+    public var templateSetID: UUID?
 
     public init(order: Int, type: SetType = .normal, weight: Double? = nil, reps: Int? = nil, distance: Double? = nil,
                 seconds: Double? = nil, rpe: Double? = nil, completedAt: Date? = nil, restSeconds: Int = 0,

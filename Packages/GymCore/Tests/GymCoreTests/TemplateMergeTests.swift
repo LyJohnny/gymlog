@@ -41,8 +41,10 @@ import Testing
     @Test func populateTagsOrigins() throws {
         let f = try fixture()
         let sets = f.workout.sortedEntries[0].sortedSets
-        #expect(f.workout.sortedEntries[0].templateExerciseIndex == 0)
-        #expect(sets.map(\.templateSetIndex) == [0, 1, 2, 3])
+        let te = f.template.sortedExercises[0]
+        #expect(f.workout.sortedEntries[0].templateExerciseID == te.uid)
+        #expect(sets.map(\.templateSetID) == te.sortedSets.map(\.uid))
+        #expect(Set(te.sets.compactMap(\.uid)).count == 4)
         #expect(sets.allSatisfy { $0.weight == nil && $0.reps == nil })
     }
 
@@ -158,7 +160,7 @@ import Testing
 
     @Test func legacyWorkoutWithoutOriginsIsLeftAlone() throws {
         let f = try fixture()
-        for e in f.workout.entries { e.templateExerciseIndex = nil; for s in e.sets { s.templateSetIndex = nil } }
+        for e in f.workout.entries { e.templateExerciseID = nil; for s in e.sets { s.templateSetID = nil } }
         for s in f.workout.sortedEntries[0].sortedSets { complete(s, 100, 5) }
         #expect(!TemplateMerge.mergeIntoTemplate(f.workout, into: f.template))
         #expect(values(f.template) == [["80x10", "90x7", "90x7", "90x6"]])
@@ -172,12 +174,15 @@ import Testing
         TemplateMerge.discardUnfinished(f.workout, in: f.context)
         #expect(TemplateMerge.mergeIntoTemplate(f.workout, into: f.template))
         let once = values(f.template)
-        // The appended set now exists in the template but this workout's set still has no origin, so it would append
-        // again: the caller merges exactly once per finish. The origin-matched part is stable.
         #expect(once == [["80x10", "95x7", "90x7", "90x6", "100x5"]])
+        // The appended set's new template id was written back: merging again (dry or real) changes nothing.
+        #expect(!TemplateMerge.mergeIntoTemplate(f.workout, into: f.template, apply: false))
+        #expect(!TemplateMerge.mergeIntoTemplate(f.workout, into: f.template))
+        #expect(values(f.template) == once)
     }
 
-    @Test func performAgainMapsLegacyWorkoutsToTheTemplate() throws {
+    /// Round 3 (P1-a): legacy workouts are no longer mapped by position; values are copied, origins stay empty.
+    @Test func performAgainCopiesLegacyValuesWithoutOrigins() throws {
         let f = try fixture()
         // A past workout recorded before origins existed: 3 sets, no tags.
         let past = Workout(name: f.template.name, templateID: f.template.id)
@@ -188,8 +193,8 @@ import Testing
         let again = Workout(name: past.name, templateID: past.templateID)
         f.context.insert(again)
         TemplateMerge.populate(again, repeating: past, template: f.template)
-        #expect(again.sortedEntries[0].templateExerciseIndex == 0)
-        #expect(again.sortedEntries[0].sortedSets.map(\.templateSetIndex) == [0, 1, 2])
+        #expect(again.sortedEntries[0].templateExerciseID == nil)
+        #expect(again.sortedEntries[0].sortedSets.allSatisfy { $0.templateSetID == nil })
         #expect(again.sortedEntries[0].sortedSets.map(\.weight) == [90, 90, 90])
     }
 }

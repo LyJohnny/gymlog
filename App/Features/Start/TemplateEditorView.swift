@@ -11,24 +11,9 @@ struct TemplateEditorView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(WorkoutSession.self) private var session
     @State private var name = ""
-    @State private var exercises: [DraftExercise] = []
+    @State private var exercises: [TemplateEditing.ExerciseDraft] = []
     @State private var picking = false
     @State private var loaded = false
-
-    struct DraftSet: Identifiable {
-        let id = UUID()
-        var type: SetType = .normal
-        var weight: Double?
-        var reps: Int?
-        var rest: Int
-    }
-
-    struct DraftExercise: Identifiable {
-        let id = UUID()
-        let exercise: Exercise
-        var notes = ""
-        var sets: [DraftSet]
-    }
 
     private var canSave: Bool { !name.trimmingCharacters(in: .whitespaces).isEmpty }
 
@@ -55,7 +40,8 @@ struct TemplateEditorView: View {
                         .onDelete { ex.sets.remove(atOffsets: $0) }
                         Button("+ Add Set") {
                             let last = ex.sets.last
-                            ex.sets.append(DraftSet(weight: last?.weight, reps: last?.reps, rest: last?.rest ?? session.settings.defaultRest))
+                            ex.sets.append(.init(weight: last?.weight, reps: last?.reps, seconds: last?.seconds,
+                                                 rest: last?.rest ?? session.settings.defaultRest))
                         }
                     } header: {
                         HStack {
@@ -94,7 +80,7 @@ struct TemplateEditorView: View {
         .onAppear(perform: load)
     }
 
-    private func setRow(_ set: Binding<DraftSet>, number: Int) -> some View {
+    private func setRow(_ set: Binding<TemplateEditing.SetDraft>, number: Int) -> some View {
         HStack {
             Text(set.wrappedValue.type.letter ?? "\(number)").frame(width: 34).font(.system(size: 15, weight: .semibold))
             TextField("lbs", value: set.weight, format: .number)
@@ -115,13 +101,14 @@ struct TemplateEditorView: View {
     }
 
     /// New exercise: as many sets as last time with last time's values, else 3 empty sets.
-    private func draft(for exercise: Exercise) -> DraftExercise {
+    private func draft(for exercise: Exercise) -> TemplateEditing.ExerciseDraft {
         let previous = Stats.previousSets(for: exercise)
         let rest = exercise.defaultRestSeconds ?? session.settings.defaultRest
         let sets = previous.isEmpty
-            ? (0..<3).map { _ in DraftSet(rest: rest) }
-            : previous.map { DraftSet(type: $0.type, weight: $0.weight, reps: $0.reps, rest: $0.restSeconds) }
-        return DraftExercise(exercise: exercise, sets: sets)
+            ? (0..<3).map { _ in TemplateEditing.SetDraft(rest: rest) }
+            : previous.map { TemplateEditing.SetDraft(type: $0.type, weight: $0.weight, reps: $0.reps, seconds: $0.seconds,
+                                                      rest: $0.restSeconds) }
+        return TemplateEditing.ExerciseDraft(exercise: exercise, sets: sets)
     }
 
     private func load() {
@@ -129,33 +116,22 @@ struct TemplateEditorView: View {
         loaded = true
         guard let template else { return }
         name = template.name
-        exercises = template.sortedExercises.compactMap { te in
-            guard let exercise = te.exercise else { return nil }
-            return DraftExercise(exercise: exercise, notes: te.notes, sets: te.sortedSets.map {
-                DraftSet(type: $0.type, weight: $0.weight, reps: $0.reps, rest: $0.restSeconds)
-            })
-        }
+        exercises = TemplateEditing.drafts(of: template)
     }
 
+    /// Updates the template in place (`TemplateEditing.apply`): surviving rows keep their ids, so a workout running from
+    /// this template still merges into the right sets.
     private func save() {
         let target: WorkoutTemplate
         if let template {
             target = template
-            for te in target.exercises { context.delete(te) }
-            target.exercises.removeAll()
         } else {
             let maxOrder = (try? context.fetch(FetchDescriptor<WorkoutTemplate>()).map(\.sortOrder).max()) ?? nil
             target = WorkoutTemplate(name: "", sortOrder: (maxOrder ?? -1) + 1)
             context.insert(target)
         }
         target.name = name.trimmingCharacters(in: .whitespaces)
-        for (i, ex) in exercises.enumerated() {
-            let te = TemplateExercise(order: i, exercise: ex.exercise, notes: ex.notes)
-            target.exercises.append(te)
-            for (j, s) in ex.sets.enumerated() {
-                te.sets.append(TemplateSet(order: j, type: s.type, weight: s.weight, reps: s.reps, restSeconds: s.rest))
-            }
-        }
+        TemplateEditing.apply(exercises, to: target, in: context)
         try? context.save()
     }
 }

@@ -59,23 +59,18 @@ public enum QuickSet {
         return nil
     }
 
-    /// Dim placeholder values: the template's set at the same position, else last time's set at the same position.
+    /// Dim placeholder values (`TemplateMerge.placeholder`): the set's own template set, else last time's set at the
+    /// same position.
     public static func placeholder(for set: SetEntry, in context: ModelContext) -> (weight: Double?, reps: Int?) {
-        guard let entry = set.workoutExercise, let exercise = entry.exercise,
-              let index = entry.sortedSets.firstIndex(where: { $0.id == set.id }) else { return (nil, nil) }
+        guard let entry = set.workoutExercise, let exercise = entry.exercise else { return (nil, nil) }
+        var template: WorkoutTemplate?
         if let id = entry.workout?.templateID {
             var d = FetchDescriptor<WorkoutTemplate>(predicate: #Predicate { $0.id == id })
             d.fetchLimit = 1
-            if let template = try? context.fetch(d).first,
-               let te = template.sortedExercises.first(where: { $0.exercise?.persistentModelID == exercise.persistentModelID }) {
-                let sets = te.sortedSets
-                if index < sets.count, sets[index].weight != nil || sets[index].reps != nil {
-                    return (sets[index].weight, sets[index].reps)
-                }
-            }
+            template = try? context.fetch(d).first
         }
-        let previous = Stats.previousSets(for: exercise, excluding: entry.workout)
-        return index < previous.count ? (previous[index].weight, previous[index].reps) : (nil, nil)
+        return TemplateMerge.placeholder(for: set, template: template,
+                                         previous: Stats.previousSets(for: exercise, excluding: entry.workout))
     }
 
     /// "90 lb x 8 (set 3 of 4)" for `set` itself (typed values, else placeholders).

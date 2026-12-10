@@ -112,8 +112,9 @@ private func active(_ ctx: ModelContext, _ ex: Exercise, count: Int, templateID:
         t.exercises.append(te)
         te.sets.append(TemplateSet(order: 0, weight: 95, reps: 7, restSeconds: 90))
         let w = active(ctx, ex, count: 2, templateID: t.id)
-        try ctx.save()
         let first = w.sortedEntries[0].sortedSets[0]
+        first.templateSetID = te.sets[0].uid // started from that template set
+        try ctx.save()
         _ = try QuickSet.complete(setID: first.id, in: ctx, currentTimer: nil)
         #expect(first.weight == 95 && first.reps == 7)
     }

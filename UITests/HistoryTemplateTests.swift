@@ -228,4 +228,36 @@ final class HistoryTemplateTests: GymLogUITestCase {
         XCTAssertEqual(after, 4, "template shrank to \(after) sets")
         cancelActiveWorkoutViaUI()
     }
+
+    /// Verifier round 3 P1-b: delete set 1, tick the other three without typing, finish: each set saves its OWN
+    /// template values, so the template is unchanged (and no "Update Template" prompt, since nothing would change).
+    func testDeleteFirstSetThenTickRestKeepsTemplate() {
+        launch(extra: ["-gymlogResetTemplate", "Leg Extensions"])
+        templateCard("Leg Extensions").tap()
+        wait(app.buttons["check-0-3"])
+        let row = app.cells.containing(.button, identifier: "check-0-0").firstMatch
+        row.swipeLeft()
+        wait(app.buttons["Delete"]).tap()
+        XCTAssert(waitGone(app.buttons["check-0-3"]), "set 1 not deleted")
+        let shownAfterDelete = (0..<3).map { "\(value("weight-0-\($0)"))x\(value("reps-0-\($0)"))" }
+        XCTAssertEqual(shownAfterDelete, ["90x9", "90x8", "90x8"], "placeholders moved with position after delete")
+        for i in 0...2 {
+            app.buttons["check-0-\(i)"].tap()
+            if app.buttons["timer-skip"].waitForExistence(timeout: 2) { app.buttons["timer-skip"].tap() }
+        }
+        shot("r3", "01-deleted-first-ticked")
+        app.buttons["finishButton"].tap()
+        wait(app.buttons["summaryDone"])
+        XCTAssertFalse(app.alerts.buttons["Update Values"].waitForExistence(timeout: 2), "prompted although nothing changes")
+        app.buttons["summaryDone"].tap()
+        XCTAssert(waitGone(app.buttons["summaryDone"]))
+
+        templateCard("Leg Extensions").tap()
+        wait(app.buttons["check-0-3"])
+        XCTAssertFalse(app.buttons["check-0-4"].exists, "template grew")
+        let shown = (0..<4).map { "\(value("weight-0-\($0)"))x\(value("reps-0-\($0)"))" }
+        XCTAssertEqual(shown, ["80x10", "90x9", "90x8", "90x8"], "template changed after delete + tick")
+        shot("r3", "02-template-unchanged")
+        cancelActiveWorkoutViaUI()
+    }
 }

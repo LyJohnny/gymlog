@@ -57,6 +57,9 @@ class GymLogUITestCase: XCTestCase {
         wait(app.buttons["startEmpty"], timeout, "Start screen")
         let card = app.buttons["template-\(name)"]
         scrollTo(card, maxSwipes: 12)
+        // The grid may already be scrolled past the card (an earlier step left it at the bottom): go back up.
+        var n = 0
+        while !(card.exists && card.isHittable) && n < 12 { app.swipeDown(velocity: .slow); n += 1 }
         XCTAssert(card.exists, "template \(name) not found")
         return card
     }

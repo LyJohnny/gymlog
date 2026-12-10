@@ -273,23 +273,18 @@ final class WorkoutSession {
         save()
     }
 
-    /// Dim placeholder values for each set of an entry, in order: the template's set at the same position, else last
-    /// time's set at the same position. Compute once per exercise per render (it reads history).
+    /// Dim placeholder values for each set of an entry, in order (`placeholder(for:)` per set). Compute once per
+    /// exercise per render (it reads history).
     func placeholders(for entry: WorkoutExercise) -> [(weight: Double?, reps: Int?)] {
         entry.sortedSets.map { placeholder(for: $0) }
     }
 
-    /// Same rule as the lock screen and watch (`QuickSet.placeholder`: the template's set at that position if it has
-    /// values, else last time's set), but with last time's sets cached for the active workout.
+    /// Same rule as the lock screen and watch (`TemplateMerge.placeholder`: the set's OWN template set if it has values,
+    /// else last time's set at that position), with last time's sets cached for the active workout.
     func placeholder(for set: SetEntry) -> (weight: Double?, reps: Int?) {
-        guard let entry = set.workoutExercise, let exercise = entry.exercise,
-              let index = entry.sortedSets.firstIndex(where: { $0.id == set.id }) else { return (nil, nil) }
-        if let te = template(for: entry.workout)?.sortedExercises.first(where: { $0.exercise?.persistentModelID == exercise.persistentModelID }) {
-            let sets = te.sortedSets
-            if index < sets.count, sets[index].weight != nil || sets[index].reps != nil { return (sets[index].weight, sets[index].reps) }
-        }
-        let previous = previousSets(for: exercise, in: entry.workout)
-        return index < previous.count ? (previous[index].weight, previous[index].reps) : (nil, nil)
+        guard let entry = set.workoutExercise, let exercise = entry.exercise else { return (nil, nil) }
+        return TemplateMerge.placeholder(for: set, template: template(for: entry.workout),
+                                         previous: previousSets(for: exercise, in: entry.workout))
     }
 
     /// Completed sets of the last finished workout with this exercise (the "Previous" column), cached.
