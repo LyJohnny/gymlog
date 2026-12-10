@@ -52,15 +52,15 @@ struct ExerciseChartsView: View {
     private func chart(_ title: String, unit: String, _ values: [(Date, Double)], emptyNote: String = "") -> some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .firstTextBaseline) {
-                Text(title).font(.system(size: 17, weight: .semibold)).foregroundStyle(Theme.text)
+                Text(title).appFont(17, .semibold).foregroundStyle(Theme.text)
                 Spacer()
                 if let last = values.last {
                     Text("\(Fmt.weight(last.1.rounded())) \(unit)")
-                        .font(.system(size: 15, weight: .semibold)).monospacedDigit().foregroundStyle(Theme.accent)
+                        .appFont(15, .semibold, mono: true).foregroundStyle(Theme.accent)
                 }
             }
             if values.isEmpty {
-                Text(emptyNote).font(.system(size: 14)).foregroundStyle(Theme.textDim)
+                Text(emptyNote).appFont(14).foregroundStyle(Theme.textDim)
             } else {
                 Chart(values, id: \.0) { date, value in
                     LineMark(x: .value("Date", date), y: .value(title, value))

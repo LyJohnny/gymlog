@@ -112,12 +112,16 @@ struct ExerciseSection: View {
                     }
                     Button("Cancel", role: .cancel) {}
                 }
+            // The set table is a fixed grid of pills and rest lines: its text grows up to xLarge, then stays (at
+            // accessibility sizes it would overlap the rest lines); names, notes and buttons around it keep scaling.
             columnHeader
+                .dynamicTypeSize(...DynamicTypeSize.xLarge)
             ForEach(Array(sets.enumerated()), id: \.element.id) { index, set in
                 SetRow(set: set, number: sets[..<index].filter { $0.type != .warmup }.count + 1,
                        placeholder: index < placeholders.count ? placeholders[index] : (nil, nil),
                        previous: index < previous.count ? previous[index] : nil,
                        screen: screen, editRest: { restTarget = set }, idSuffix: "\(self.index)-\(index)")
+                    .dynamicTypeSize(...DynamicTypeSize.xLarge)
                     .id(set.id)
                     .workoutCardRow(.middle)
                     .swipeActions(edge: .trailing, allowsFullSwipe: true) {
@@ -132,7 +136,7 @@ struct ExerciseSection: View {
                 session.addSet(to: entry)
             } label: {
                 Text("+ Add Set (\(Fmt.clock(TimeInterval(sets.last?.restSeconds ?? session.settings.defaultRest))))")
-                    .font(.system(size: 15, weight: .semibold)).monospacedDigit()
+                    .appFont(15, .semibold, mono: true)
                     .foregroundStyle(Theme.text)
                     .frame(maxWidth: .infinity, minHeight: 32)
                     .background(Theme.field, in: RoundedRectangle(cornerRadius: Theme.fieldRadius, style: .continuous))
@@ -157,7 +161,7 @@ struct ExerciseSection: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Button { showsDetail = true } label: {
                         Text(entry.exercise?.name ?? "Exercise")
-                            .font(.system(size: 17, weight: .semibold))
+                            .appFont(17, .semibold)
                             .foregroundStyle(Theme.accent)
                             .multilineTextAlignment(.leading)
                     }
@@ -165,13 +169,13 @@ struct ExerciseSection: View {
                     .accessibilityHint("Shows the exercise history, charts and records")
                     if let pinned = entry.exercise?.pinnedNote, !pinned.isEmpty {
                         Text(pinned)
-                            .font(.system(size: 13)).foregroundStyle(Theme.textDim)
+                            .appFont(13).foregroundStyle(Theme.textDim)
                             .accessibilityLabel("Machine settings: \(pinned)")
                             .accessibilityIdentifier("pinnedNote-\(index)")
                     }
                     if let metric {
                         Text("\(metric.title): \(values[metric] ?? "-")")
-                            .font(.system(size: 13)).monospacedDigit().foregroundStyle(Theme.textDim)
+                            .appFont(13, mono: true).foregroundStyle(Theme.textDim)
                     }
                 }
                 Spacer()
@@ -199,7 +203,7 @@ struct ExerciseSection: View {
             }
             if editingNote || !entry.notes.isEmpty {
                 TextField("Exercise note", text: Binding(get: { entry.notes }, set: { session.setNotes($0, for: entry) }), axis: .vertical)
-                    .font(.system(size: 15))
+                    .appFont(15)
                     .insetField(padding: 8)
                     .onSubmit { editingNote = false }
             }
@@ -217,7 +221,7 @@ struct ExerciseSection: View {
             Text("Reps").frame(width: SetColumns.pill)
             Image(systemName: "checkmark").frame(width: SetColumns.check)
         }
-        .font(.system(size: 13, weight: .semibold))
+        .appFont(13, .semibold)
         .foregroundStyle(Theme.textDim)
         .padding(.horizontal, SetColumns.inset)
         .frame(minHeight: 30)
@@ -267,14 +271,14 @@ private struct FocusMetricPopover: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text("Set a Focus Metric").font(.system(size: 15, weight: .semibold)).frame(maxWidth: .infinity).padding(.vertical, 10)
+            Text("Set a Focus Metric").appFont(15, .semibold).frame(maxWidth: .infinity).padding(.vertical, 10)
             ForEach(FocusMetric.allCases, id: \.self) { metric in
                 Button {
                     selected = selected == metric.rawValue ? "" : metric.rawValue
                     dismiss()
                 } label: {
                     HStack {
-                        Text(metric.title).font(.system(size: 15, weight: .semibold))
+                        Text(metric.title).appFont(15, .semibold)
                         Spacer()
                         Text(values[metric] ?? "-").foregroundStyle(Theme.textDim)
                         Image(systemName: "checkmark").opacity(selected == metric.rawValue ? 1 : 0).foregroundStyle(Theme.accent)
@@ -314,7 +318,7 @@ struct SetRow: View {
                     if let previous { session.copy(previous, into: set) }
                 } label: {
                     Text(previous.map { Fmt.set(weight: $0.weight, reps: $0.reps).timesSign } ?? "-")
-                        .font(.system(size: 16))
+                        .appFont(16)
                         // Strong brightens "Previous" on the row being edited.
                         .foregroundStyle(screen.focus?.setID == set.id ? Theme.text : Theme.textFaint)
                         .lineLimit(1).minimumScaleFactor(0.7)
@@ -352,7 +356,7 @@ struct SetRow: View {
             }
         } label: {
             Text(set.type.letter ?? "\(number)")
-                .font(.system(size: 17, weight: .semibold))
+                .appFont(17, .semibold)
                 .foregroundStyle(typeColor)
                 .frame(width: SetColumns.set, height: 30)
                 .background(set.isCompleted ? .clear : Theme.field, in: RoundedRectangle(cornerRadius: Theme.fieldRadius, style: .continuous))
@@ -384,13 +388,13 @@ struct SetRow: View {
         } label: {
             ZStack(alignment: .topTrailing) {
                 Text(shown ?? placeholder ?? "")
-                    .font(.system(size: 17, weight: .semibold))
+                    .appFont(17, .semibold)
                     .monospacedDigit()
                     // Strong shows template/previous values in white too: a pre-filled set looks ready to check.
                     .foregroundStyle(Theme.text)
                     .frame(width: SetColumns.pill, height: 30)
                 if let rpe {
-                    Text("@\(Fmt.plain(rpe))").font(.system(size: 9, weight: .bold)).foregroundStyle(Theme.accent).padding(2)
+                    Text("@\(Fmt.plain(rpe))").appFont(9, .bold).foregroundStyle(Theme.accent).padding(2)
                 }
             }
             .background(set.isCompleted && !focused ? .clear : Theme.field, in: RoundedRectangle(cornerRadius: Theme.fieldRadius, style: .continuous))
@@ -433,7 +437,7 @@ struct SetRow: View {
                 HStack(spacing: 10) {
                     line
                     Text(Fmt.clock(TimeInterval(set.restSeconds)))
-                        .font(.system(size: 16, weight: .semibold)).monospacedDigit()
+                        .appFont(16, .semibold, mono: true)
                         .foregroundStyle(set.isCompleted ? Theme.good : Theme.accent)
                         .fixedSize()
                     line
@@ -448,7 +452,7 @@ struct SetRow: View {
             .accessibilityIdentifier("rest-\(idSuffix)")
         } else {
             Button(action: editRest) {
-                Text("Rest off").font(.system(size: 12)).foregroundStyle(Theme.textDim).frame(maxWidth: .infinity, minHeight: 16)
+                Text("Rest off").appFont(12).foregroundStyle(Theme.textDim).frame(maxWidth: .infinity, minHeight: 16)
             }
             .accessibilityIdentifier("rest-\(idSuffix)")
         }
@@ -465,7 +469,7 @@ struct RestBar: View {
         TimelineView(.periodic(from: .now, by: 0.1)) { context in
             let progress = timer.progress(at: context.date)
             let label = Text(Fmt.clock(timer.remaining(at: context.date).rounded(.up)) + (timer.isPaused ? "  Paused" : ""))
-                .font(.system(size: 17, weight: .semibold)).monospacedDigit()
+                .appFont(17, .semibold, mono: true)
             // Like Strong the countdown is white over the filled part and accent over the empty track.
             GeometryReader { geo in
                 let fill = geo.size.width * progress

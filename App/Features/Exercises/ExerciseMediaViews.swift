@@ -34,6 +34,13 @@ enum MediaLibrary {
         (photo(for: exercise).map { [$0] } ?? []) + drawings(for: exercise)
     }
 
+    /// List thumbnails: own photo, else an exact drawing. A "Similar" drawing can show other equipment, so those rows
+    /// get the muscle diagram instead (the detail screen still shows the drawing with its "Similar: ..." caption).
+    static func thumbnailPicture(for exercise: Exercise) -> URL? {
+        if let photo = photo(for: exercise) { return photo }
+        return entry(for: exercise)?.imageNote == nil ? drawings(for: exercise).first : nil
+    }
+
     static var credits: String {
         folder.flatMap { try? String(contentsOf: $0.appending(path: "CREDITS.md"), encoding: .utf8) } ?? ""
     }
@@ -93,7 +100,7 @@ struct ExerciseThumb: View {
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: 8, style: .continuous)
-        let url = exercise.flatMap { MediaLibrary.pictures(for: $0).first }
+        let url = exercise.flatMap(MediaLibrary.thumbnailPicture(for:))
         let muscles = url == nil ? exercise.flatMap(MediaLibrary.entry(for:)).map {
             MuscleRegions.highlight(primary: $0.primaryMuscles, secondary: $0.secondaryMuscles)
         } : nil
@@ -132,7 +139,7 @@ struct HowToButton: View {
     var body: some View {
         Button(action: action) {
             Text("?")
-                .font(.system(size: 18, weight: .semibold))
+                .appFont(18, .semibold)
                 .foregroundStyle(Theme.accent)
                 .frame(width: 34, height: 30)
                 .background(Theme.accentTint, in: RoundedRectangle(cornerRadius: Theme.fieldRadius, style: .continuous))

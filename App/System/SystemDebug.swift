@@ -32,7 +32,7 @@ enum SystemDebug {
     /// Runs inside `WorkoutSession.init` of the app's session (the controller is created first), so the app's session
     /// then picks up this workout and timer from the store like after an app relaunch.
     private static func startRest(seconds: Int, controller: PersistingRestTimerController) {
-        guard let container = try? GymStore.makeContainer() else { return NSLog("[system] no store") }
+        guard let container = try? AppStore.makeContainer() else { return NSLog("[system] no store") }
         let context = ModelContext(container) // not a main context: the controller must not adopt this container
         let session = WorkoutSession(context: context, timer: controller)
         if session.activeWorkout != nil { session.cancel() }

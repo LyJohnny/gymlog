@@ -29,6 +29,9 @@ enum HistoryFmt {
     static func dayHeader(_ d: Date) -> String {
         Calendar.current.isDate(d, equalTo: Date(), toGranularity: .year) ? dayShort.string(from: d) : dayYear.string(from: d)
     }
+    private static let timeOnly = formatter("jmm")
+    /// "6:05 PM"
+    static func time(_ d: Date) -> String { timeOnly.string(from: d) }
     /// "Tue, Nov 24, 2026, 6:05 PM"
     static func dateTime(_ d: Date) -> String { dateTime.string(from: d) }
     /// "11/24/26" style short date for chart/records rows ("Nov 24, 26")
@@ -63,7 +66,7 @@ struct FilterChipLabel: View {
             Text(text).lineLimit(1)
             Image(systemName: systemImage).font(.system(size: 11, weight: .bold))
         }
-        .font(.system(size: 14, weight: .semibold))
+        .appFont(14, .semibold)
         .foregroundStyle(active ? Theme.onAccent : Theme.accent)
         .padding(.horizontal, 12)
         .frame(minHeight: 34)
@@ -80,7 +83,7 @@ struct SetMarker: View {
 
     var body: some View {
         Text(set.type.letter ?? "\(number)")
-            .font(.system(size: 15, weight: .semibold))
+            .appFont(15, .semibold)
             .foregroundStyle(color)
             .frame(width: 28)
     }
@@ -117,8 +120,8 @@ struct PRBadges: View {
 private struct PRChipLabelStyle: LabelStyle {
     func makeBody(configuration: Configuration) -> some View {
         HStack(spacing: 2) {
-            configuration.icon.font(.system(size: 9))
-            configuration.title.font(.system(size: 10, weight: .bold))
+            configuration.icon.appFont(9)
+            configuration.title.appFont(10, .bold)
         }
         .foregroundStyle(Theme.gold)
         .padding(.horizontal, 5)
@@ -189,7 +192,7 @@ enum HistoryDebug {
         started = true
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
             guard let scene = UIApplication.shared.connectedScenes.first as? UIWindowScene,
-                  let container = try? GymStore.makeContainer() else { return }
+                  let container = try? AppStore.makeContainer() else { return }
             let session = WorkoutSession(context: container.mainContext)
             let root: AnyView = history.contains(screen) ? AnyView(HistoryView(debugScreen: screen))
                                                          : AnyView(ExercisesView(debugScreen: screen))

@@ -36,13 +36,18 @@ public enum BodyPartGrouping {
         }
     }
 
-    /// Exercises tab in "By body part" mode. Searching gives ONE flat section (`bodyPart == nil`, no header) with the
-    /// matches used-first; otherwise one section per body part, each used-first then A-Z.
+    /// Exercises tab in "By body part" mode and the add-exercise picker. Searching gives ONE flat section
+    /// (`bodyPart == nil`, no header) with the matches used-first; otherwise one section per body part, each used-first
+    /// then A-Z. `alsoMatchBodyPart`: a search for "legs" also finds every Legs exercise (the picker).
     public static func exerciseSections<E>(_ items: [E], search: String, name: (E) -> String,
-                                           bodyPart: (E) -> BodyPart, uses: (E) -> Int) -> [(bodyPart: BodyPart?, items: [E])] {
+                                           bodyPart: (E) -> BodyPart, uses: (E) -> Int,
+                                           alsoMatchBodyPart: Bool = false) -> [(bodyPart: BodyPart?, items: [E])] {
         let q = search.trimmingCharacters(in: .whitespaces)
         if !q.isEmpty {
-            let matches = usedFirst(items.filter { name($0).localizedStandardContains(q) }, name: name, uses: uses)
+            let hits = items.filter {
+                name($0).localizedStandardContains(q) || (alsoMatchBodyPart && bodyPart($0).displayName.localizedStandardContains(q))
+            }
+            let matches = usedFirst(hits, name: name, uses: uses)
             return matches.isEmpty ? [] : [(nil, matches)]
         }
         return group(usedFirst(items, name: name, uses: uses), by: bodyPart).map { ($0.bodyPart, $0.items) }

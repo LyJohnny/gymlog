@@ -78,10 +78,10 @@ struct ExerciseDetailView: View {
             }
             .cardStyle()
             VStack(alignment: .leading, spacing: 6) {
-                Text("Notes").font(.system(size: 15, weight: .semibold)).foregroundStyle(Theme.text)
+                Text("Notes").appFont(15, .semibold).foregroundStyle(Theme.text)
                 Text(exercise.notes.isEmpty ? "No notes yet. Tap Edit to add some."
                                             : exercise.notes)
-                    .font(.system(size: 15))
+                    .appFont(15)
                     .foregroundStyle(exercise.notes.isEmpty ? Theme.textDim : Theme.text)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -95,7 +95,7 @@ struct ExerciseDetailView: View {
             Spacer()
             Text(value).foregroundStyle(Theme.text)
         }
-        .font(.system(size: 15))
+        .appFont(15)
     }
 }
 
@@ -114,9 +114,9 @@ private struct ExerciseHistoryList: View {
             }
             ForEach(entries) { entry in
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(entry.workout?.name ?? "").font(.system(size: 17, weight: .semibold)).foregroundStyle(Theme.text)
+                    Text(entry.workout?.name ?? "").appFont(17, .semibold).foregroundStyle(Theme.text)
                     Text(entry.workout.map { HistoryFmt.dateTime($0.startedAt) } ?? "")
-                        .font(.system(size: 13)).foregroundStyle(Theme.textDim)
+                        .appFont(13).foregroundStyle(Theme.textDim)
                     let sets = entry.sortedSets
                     ForEach(Array(sets.enumerated()), id: \.element.id) { i, set in
                         HStack {
@@ -128,7 +128,7 @@ private struct ExerciseHistoryList: View {
                                     .flatMap { $0 > 0 && set.type != .warmup ? "1RM \(Fmt.weight($0.rounded()))" : nil } ?? "")
                                 .foregroundStyle(Theme.textDim)
                         }
-                        .font(.system(size: 15)).monospacedDigit()
+                        .appFont(15, mono: true)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)

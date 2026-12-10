@@ -45,8 +45,10 @@ final class GroupingTests: GymLogUITestCase {
         for name in groupHeaders.allElementsBoundByIndex.map(\.label) { print("[ui] header after scroll: \(name)") }
 
         // Collapse Legs: its cards go, the choice survives a relaunch (no `-gymlogScreen start` reset).
+        // "Hittable" is also true under the inline nav bar (the tap then lands on the bar): scroll until it is clear.
         var n = 0
-        while !(legs.exists && legs.isHittable) && n < 8 { app.swipeDown(velocity: .fast); n += 1 }
+        let navBottom = app.navigationBars.firstMatch.frame.maxY
+        while !(legs.exists && legs.isHittable && legs.frame.minY > navBottom) && n < 8 { app.swipeDown(velocity: .fast); n += 1 }
         legs.tap()
         XCTAssert(waitGone(legCurls, timeout: 3), "collapsing Legs hides its cards")
         XCTAssert(legs.label.hasSuffix("collapsed"), legs.label)
@@ -60,9 +62,9 @@ final class GroupingTests: GymLogUITestCase {
         legsAgain.tap()
         wait(app.buttons["template-Leg Curls"], 3, "expanding shows the cards again")
 
-        // Recent: flat grid, no headers.
-        setTemplateGrouping("Recent")
-        XCTAssert(waitGone(app.buttons["group-Legs"], timeout: 3), "Recent mode has no headers")
+        // One List: flat grid, no headers.
+        setTemplateGrouping("One List")
+        XCTAssert(waitGone(app.buttons["group-Legs"], timeout: 3), "One List mode has no headers")
         XCTAssertEqual(groupHeaders.count, 0)
         XCTAssert(templateCard("Leg Curls").exists)
         app.swipeDown(velocity: .fast)
@@ -96,7 +98,7 @@ final class GroupingTests: GymLogUITestCase {
         sleep(1)
         groupShot("exercises-scrolled")
 
-        // Search: one flat list, no body-part headers, no chips.
+        // Search: one flat list, no body-part headers, no chips; rows name their body part again.
         app.collectionViews.firstMatch.swipeDown(velocity: .fast)
         app.collectionViews.firstMatch.swipeDown(velocity: .fast)
         let search = wait(app.searchFields.firstMatch, 5)
@@ -106,6 +108,8 @@ final class GroupingTests: GymLogUITestCase {
         XCTAssertEqual(app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'section-'")).count, 0,
                        "search shows no section headers")
         XCTAssertFalse(app.buttons["jump-Chest"].exists)
+        let chestPress = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Chest Press (Machine)'")).firstMatch
+        XCTAssert(chestPress.label.contains("Chest"), chestPress.label)
         app.keyboards.buttons["search"].firstMatch.tap()
         sleep(1)
         groupShot("search")
@@ -125,14 +129,23 @@ final class GroupingTests: GymLogUITestCase {
         app.buttons["exerciseOrder"].tap()
         wait(app.buttons["By Body Part"].firstMatch, 3).tap()
         wait(el("section-legs"), 3)
-        // The body-part filter shows only that group (no chips: one section).
-        wait(app.buttons["Any Body Part"]).tap()
-        wait(app.buttons["Arms"].firstMatch).tap()
-        XCTAssert(waitUntil(3) { self.el("section-arms").exists && !self.el("section-legs").exists })
-        XCTAssertFalse(app.buttons["jump-Arms"].exists)
-        groupShot("filter-arms")
-        app.buttons["Arms"].firstMatch.tap()
-        wait(app.buttons["Any body part"]).tap()
+        // One way to pick a body part: the chips. No body-part filter menu next to them.
+        XCTAssertFalse(app.buttons["Any Body Part"].exists, "body-part dropdown overlaps the chips")
+        // Under a body-part header a row names its equipment, not the body part again.
+        let legExt = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Leg Extension (Machine)'")).firstMatch
+        wait(legExt, 5)
+        XCTAssert(legExt.label.contains("Machine/Other"), legExt.label)
+        XCTAssertFalse(legExt.label.contains("Legs"), "row repeats its section's body part: \(legExt.label)")
+        // The category filter keeps the sections and chips, only fewer rows.
+        wait(app.buttons["Any Category"]).tap()
+        wait(app.buttons["Cable"].firstMatch).tap()
+        let kickback = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Cable Kickback'")).firstMatch
+        XCTAssert(waitUntil(3) { self.el("section-legs").exists && kickback.exists && !legExt.exists }, "Cable filter")
+        XCTAssert(kickback.label.contains("Cable"), kickback.label)
+        wait(app.buttons["jump-Arms"])
+        groupShot("filter-cable")
+        app.buttons["Cable"].firstMatch.tap()
+        wait(app.buttons["Any category"]).tap()
         wait(el("section-legs"), 3)
         wait(app.buttons["jump-Legs"])
         let row = app.scrollViews.containing(.button, identifier: "jump-Chest").firstMatch
@@ -153,15 +166,57 @@ final class GroupingTests: GymLogUITestCase {
         groupShot("exercises-axl")
     }
 
-    /// The add-exercise picker (its own list, unchanged), for the record.
-    func testPickerShot() {
+    /// The add-exercise picker uses the same body-part sections as the Exercises tab; a search is one flat list.
+    func testPickerGroupedByBodyPart() {
         launch()
         wait(app.buttons["startEmpty"], 240).tap()
         wait(app.buttons["addExercises"], 10).tap()
-        wait(app.searchFields.firstMatch, 5)
+        let search = wait(app.searchFields.firstMatch, 5)
+        let legs = wait(el("pickerSection-legs"), 5, "Legs header in the picker")
+        XCTAssert(legs.label.hasPrefix("Legs"), legs.label)
+        // His most used leg machine comes first under Legs, named by equipment (the header says the body part).
+        let first = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Leg Extension (Machine)'")).firstMatch
+        wait(first, 5)
+        XCTAssertGreaterThanOrEqual(first.frame.minY, legs.frame.maxY)
+        XCTAssert(first.label.contains("Machine/Other"), first.label)
         sleep(1)
         groupShot("picker")
-        app.buttons["Cancel"].firstMatch.tap()
+        search.tap()
+        search.typeText("press")
+        wait(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Chest Press (Machine)'")).firstMatch)
+        XCTAssertEqual(app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'pickerSection-'")).count, 0,
+                       "search shows no section headers")
+        groupShot("picker-search")
+        // Leave search (iOS 26 shows an X in place of the toolbar), then close the picker.
+        for label in ["Close", "Cancel"] where app.buttons[label].firstMatch.exists {
+            app.buttons[label].firstMatch.tap()
+            break
+        }
+        wait(app.buttons["Cancel"].firstMatch, 3).tap()
         cancelActiveWorkoutViaUI()
+    }
+
+    /// Start: one "Templates" heading with one "..." menu (one-tap start, grouping and sort), no "Quick Start" label.
+    func testStartOneTemplatesMenu() {
+        launch()
+        wait(app.buttons["startEmpty"], 240)
+        XCTAssertFalse(app.staticTexts["Quick Start"].exists, "label over the single start button")
+        XCTAssertFalse(app.buttons["Sort templates"].exists, "second menu under the heading")
+        XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'My Templates'")).firstMatch.exists)
+        let options = app.buttons["Template options"]
+        scrollTo(options, maxSwipes: 4)
+        options.tap()
+        for item in ["Start with One Tap", "By Body Part", "One List", "Name", "Last Performed", "Default Order"] {
+            wait(app.buttons[item].firstMatch, 3, "menu item \(item)")
+        }
+        groupShot("start-menu")
+        // Sort by Name from the merged menu: inside Legs, Hack Squats now comes before Leg Curls.
+        app.buttons["Name"].firstMatch.tap()
+        let hack = templateCard("Hack Squats")
+        let legCurls = templateCard("Leg Curls")
+        XCTAssert(hack.frame.minY < legCurls.frame.minY || (hack.frame.minY == legCurls.frame.minY && hack.frame.minX < legCurls.frame.minX),
+                  "Name sort: \(hack.frame) vs \(legCurls.frame)")
+        options.tap()
+        wait(app.buttons["Recent (Done Today Last)"].firstMatch, 3).tap()
     }
 }

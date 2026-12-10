@@ -33,13 +33,13 @@ struct ExerciseRecordsView: View {
     private var repTable: some View {
         VStack(alignment: .leading, spacing: 14) {
             VStack(alignment: .leading, spacing: 8) {
-                Text("Best per rep count").font(.system(size: 17, weight: .semibold)).foregroundStyle(Theme.text)
+                Text("Best per rep count").appFont(17, .semibold).foregroundStyle(Theme.text)
                 HStack {
                     Text("Reps").frame(width: 44, alignment: .leading)
                     Text("Best lift").frame(maxWidth: .infinity, alignment: .leading)
                     Text("Predicted").frame(width: 90, alignment: .trailing)
                 }
-                .font(.system(size: 13, weight: .semibold))
+                .appFont(13, .semibold)
                 .foregroundStyle(Theme.textDim)
                 ForEach(repBests) { row in
                     HStack {
@@ -48,7 +48,7 @@ struct ExerciseRecordsView: View {
                             Text(row.actualWeight.map { "\(Fmt.weight($0)) lb" } ?? "-")
                                 .foregroundStyle(row.actualWeight == nil ? Theme.textDim : Theme.text)
                             if let d = row.actualDate {
-                                Text(HistoryFmt.short(d)).font(.system(size: 12)).foregroundStyle(Theme.textDim)
+                                Text(HistoryFmt.short(d)).appFont(12).foregroundStyle(Theme.textDim)
                             }
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -56,12 +56,12 @@ struct ExerciseRecordsView: View {
                             .frame(width: 90, alignment: .trailing)
                             .foregroundStyle(Theme.textDim)
                     }
-                    .font(.system(size: 15))
+                    .appFont(15)
                     .frame(minHeight: 30)
                     if row.reps < 12 { Divider().overlay(Theme.cardBorder) }
                 }
                 Text("Sets over 12 reps don't count toward 1RM. Predicted uses your best est. 1RM.")
-                    .font(.system(size: 12))
+                    .appFont(12)
                     .foregroundStyle(Theme.textDim)
                     .padding(.top, 4)
             }
@@ -73,8 +73,8 @@ struct ExerciseRecordsView: View {
         HStack {
             Text(title).foregroundStyle(Theme.textDim)
             Spacer()
-            Text(value ?? "-").font(.system(size: 16, weight: .semibold)).monospacedDigit().foregroundStyle(Theme.text)
+            Text(value ?? "-").appFont(16, .semibold, mono: true).foregroundStyle(Theme.text)
         }
-        .font(.system(size: 15))
+        .appFont(15)
     }
 }

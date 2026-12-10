@@ -33,16 +33,16 @@ final class OtherTabsTests: GymLogUITestCase {
         }
         app.navigationBars.buttons.element(boundBy: 0).tap()
 
-        // Filters: body part Legs hides Chest Press, back to any.
+        // Filters: category Cable hides Chest Press (Machine), back to any. (Body parts are the sections + jump chips.)
         clearSearch(search)
         endSearch()
-        wait(app.buttons["Any Body Part"]).tap()
-        wait(app.buttons["Legs"]).tap()
-        XCTAssert(waitUntil(3) { self.app.buttons["Legs"].exists && !self.row("Chest Press (Machine)").exists })
-        shot("e", "filter-legs")
-        app.buttons["Legs"].firstMatch.tap()
-        wait(app.buttons["Any body part"]).tap()
-        wait(app.buttons["Any Body Part"])
+        wait(app.buttons["Any Category"]).tap()
+        wait(app.buttons["Cable"]).tap()
+        XCTAssert(waitUntil(3) { self.app.buttons["Cable"].exists && !self.row("Chest Press (Machine)").exists })
+        shot("e", "filter-cable")
+        app.buttons["Cable"].firstMatch.tap()
+        wait(app.buttons["Any category"]).tap()
+        wait(app.buttons["Any Category"])
 
         // New custom exercise, then delete it (no history: allowed, confirmed).
         app.navigationBars.buttons["New"].tap()

@@ -49,16 +49,16 @@ struct FinishSummaryView: View {
                     }
                     .padding(.top, 4)
                     VStack(spacing: 10) {
-                        Text("Great Job!").font(.system(size: 28, weight: .bold))
+                        Text("Great Job!").appFont(28, .bold)
                         Text("You completed your \(Fmt.ordinal(summary.workoutNumber)) workout!")
-                            .font(.system(size: 16)).foregroundStyle(Theme.textDim)
+                            .appFont(16).foregroundStyle(Theme.textDim)
                             .multilineTextAlignment(.center)
                     }
                     card
                         .padding(.top, 110)
                     if summary.templateUpdated {
                         Label("Template updated with today's values", systemImage: "checkmark.circle")
-                            .font(.system(size: 14)).foregroundStyle(Theme.textDim)
+                            .appFont(14).foregroundStyle(Theme.textDim)
                     }
                     if !prSets.isEmpty { prList }
                 }
@@ -96,13 +96,13 @@ struct FinishSummaryView: View {
 
     private var prList: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Personal Records").font(.system(size: 17, weight: .semibold))
+            Text("Personal Records").appFont(17, .semibold)
             ForEach(Array(prSets.enumerated()), id: \.offset) { _, item in
                 HStack {
                     Image(systemName: "trophy.fill").foregroundStyle(Theme.gold)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(Fmt.set(weight: item.1.weight, reps: item.1.reps).timesSign).font(.system(size: 15, weight: .semibold)).monospacedDigit()
-                        Text(prKinds(item.1)).font(.system(size: 13)).foregroundStyle(Theme.textDim)
+                        Text(Fmt.set(weight: item.1.weight, reps: item.1.reps).timesSign).appFont(15, .semibold, mono: true)
+                        Text(prKinds(item.1)).appFont(13).foregroundStyle(Theme.textDim)
                     }
                     Spacer()
                 }

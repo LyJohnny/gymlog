@@ -38,7 +38,7 @@ struct HistoryCalendarView: View {
     private var weekdayHeader: some View {
         LazyVGrid(columns: columns) {
             ForEach(Array(["M", "T", "W", "T", "F", "S", "S"].enumerated()), id: \.offset) { _, d in
-                Text(d).font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.textDim)
+                Text(d).appFont(13, .semibold).foregroundStyle(Theme.textDim)
             }
         }
         .padding(.horizontal, 12)
@@ -65,7 +65,7 @@ struct HistoryCalendarView: View {
         let lead = (cal.component(.weekday, from: month) + 5) % 7
         return VStack(alignment: .leading, spacing: 6) {
             Text(HistoryFmt.monthShort(month))
-                .font(.system(size: 17, weight: .semibold))
+                .appFont(17, .semibold)
                 .foregroundStyle(Theme.text)
                 .padding(.leading, 6)
             LazyVGrid(columns: columns, spacing: 4) {

@@ -67,4 +67,14 @@ final class BodyPartGroupingTests: XCTestCase {
         XCTAssertTrue(sections("zzz").isEmpty, "no matches -> no sections, no empty header")
         XCTAssertEqual(sections("   ").count, 2, "blank search is not a search")
     }
+
+    /// The picker also finds exercises by body part name; the Exercises tab (default) matches names only.
+    func testSearchByBodyPartOnlyWhenAsked() {
+        XCTAssertTrue(sections("chest").first?.items.map(\.name) == ["Chest Press"], "tab: names only")
+        let picker = BodyPartGrouping.exerciseSections(library, search: "chest", name: \.name, bodyPart: \.part,
+                                                       uses: \.uses, alsoMatchBodyPart: true)
+        XCTAssertEqual(picker.count, 1)
+        XCTAssertNil(picker[0].bodyPart)
+        XCTAssertEqual(picker[0].items.map(\.name), ["Chest Press", "bench press"])
+    }
 }

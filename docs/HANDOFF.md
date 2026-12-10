@@ -13,6 +13,9 @@
 
 - Body-part grouping (2026-12-10): Start templates under collapsible body-part headers (his 21: Legs 7, Chest 2, Back 3, Shoulders 4, Arms 5; group = first exercise) and Exercises in body-part sections with jump chips; "Recent" / "Used First" switches bring back the old lists. Shots `docs/reference/shots/group-*`.
 
+- Polish pass 2 (2026-12-10): add-exercise picker grouped by body part like the Exercises tab; Exercises rows show equipment under a body-part header, body-part dropdown removed (jump chips are the one way), chips restyled grey so they don't look like filters; Start has one "Templates 21" heading with one "..." menu (one-tap, By Body Part / One List, Sort By), no "Quick Start" label, tighter cards; History cards show the start time under the day header and wrap long names; app text scales with Dynamic Type (`.appFont`, checked at accessibility XL: one-column template grid, stacked history stats, Profile Top exercises 1RM under the name; set table and workout bar stop growing at xLarge/xxLarge); Live Activity countdown on a dark pill (contrast); list thumbnails use the muscle diagram for "Similar" pictures. Shots `docs/reference/shots/polish2-before-*` / `polish2-after-*`.
+- UI tests run on their own store: `-gymlogTestStore fresh|keep` (DEBUG) opens `UITestStore/` in the App Group; the first launch of each test restores a snapshot taken right after the first import, so finished test workouts no longer pile up. The normal simulator store still holds the workouts earlier test runs left (e.g. "Leg Extension 61 sets" today); delete the app from the simulator once to clear them.
+
 ## Not verified (needs a real iPhone / watch)
 
 - Notification banner and sound at end of rest, Live Activity on the real lock screen, widgets on the home screen.

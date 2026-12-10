@@ -12,7 +12,7 @@ final class FirstLaunchImport {
     private(set) var summary: ImportSummary?
     private(set) var error: String?
 
-    func runIfNeeded(container: ModelContainer, defaults: UserDefaults = GymStore.sharedDefaults) async {
+    func runIfNeeded(container: ModelContainer, defaults: UserDefaults = AppStore.importDefaults) async {
         let context = container.mainContext
         guard !isRunning else { return }
         guard !BundledImport.isDone(defaults),
@@ -29,6 +29,10 @@ final class FirstLaunchImport {
                 Task { @MainActor in self.progress = max(self.progress, value) }
             }
             try ExerciseLibrary.seed(into: context)
+            #if DEBUG
+            try? context.save()
+            TestStore.saveSnapshotIfNeeded()
+            #endif
         } catch {
             self.error = error.localizedDescription
         }
@@ -44,7 +48,7 @@ struct ImportFailedView: View {
         VStack(spacing: 14) {
             Image(systemName: "exclamationmark.triangle.fill").font(.system(size: 40)).foregroundStyle(Theme.danger)
             Text("Couldn't import your workouts").font(.title2.bold()).multilineTextAlignment(.center)
-            Text(message).font(.system(size: 15)).foregroundStyle(Theme.textDim).multilineTextAlignment(.center)
+            Text(message).appFont(15).foregroundStyle(Theme.textDim).multilineTextAlignment(.center)
             Button("Retry", action: retry)
                 .buttonStyle(.primary(.accent, fullWidth: false))
                 .accessibilityIdentifier("importRetry")

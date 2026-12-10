@@ -72,7 +72,7 @@ struct WorkoutDetailView: View {
             VStack(alignment: .leading, spacing: 14) {
                 VStack(alignment: .leading, spacing: 6) {
                     Text(workout.name)
-                        .font(.system(size: 26, weight: .bold))
+                        .appFont(26, .bold)
                         .foregroundStyle(Theme.text)
                     Label(HistoryFmt.dateTime(workout.startedAt), systemImage: "calendar")
                     HStack(spacing: 18) {
@@ -83,13 +83,13 @@ struct WorkoutDetailView: View {
                             .foregroundStyle(prs > 0 ? Theme.gold : Theme.textDim)
                     }
                 }
-                .font(.system(size: 14)).monospacedDigit()
+                .appFont(14, mono: true)
                 .foregroundStyle(Theme.textDim)
                 .labelStyle(TightLabelStyle())
 
                 if !workout.notes.isEmpty {
                     Text(workout.notes)
-                        .font(.system(size: 15))
+                        .appFont(15)
                         .foregroundStyle(Theme.text)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .cardStyle(padding: 12)
@@ -121,13 +121,13 @@ struct WorkoutDetailView: View {
                 NavigationLink {
                     ExerciseDetailView(exercise: exercise)
                 } label: {
-                    Text(exercise.name).font(.system(size: 17, weight: .semibold)).foregroundStyle(Theme.accent)
+                    Text(exercise.name).appFont(17, .semibold).foregroundStyle(Theme.accent)
                 }
             } else {
-                Text("Deleted exercise").font(.system(size: 17, weight: .semibold)).foregroundStyle(Theme.textDim)
+                Text("Deleted exercise").appFont(17, .semibold).foregroundStyle(Theme.textDim)
             }
             if !entry.notes.isEmpty {
-                Text(entry.notes).font(.system(size: 14)).foregroundStyle(Theme.textDim)
+                Text(entry.notes).appFont(14).foregroundStyle(Theme.textDim)
             }
             HStack {
                 Text("Set").frame(width: 28)
@@ -135,7 +135,7 @@ struct WorkoutDetailView: View {
                 Text("1RM").frame(width: 50, alignment: .trailing)
                 Text("Rest").frame(width: 84, alignment: .trailing)
             }
-            .font(.system(size: 13, weight: .semibold))
+            .appFont(13, .semibold)
             .foregroundStyle(Theme.textDim)
             let sets = entry.sortedSets
             ForEach(Array(sets.enumerated()), id: \.element.id) { index, set in
@@ -151,7 +151,7 @@ struct WorkoutDetailView: View {
             HStack {
                 SetMarker(set: set, number: number)
                 Text(setText(set))
-                    .font(.system(size: 15, weight: .semibold)).monospacedDigit()
+                    .appFont(15, .semibold, mono: true)
                     .foregroundStyle(set.isCompleted ? Theme.text : Theme.textDim)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .accessibilityIdentifier("detailSet-\(set.workoutExercise?.order ?? 0)-\(set.order)")
@@ -161,7 +161,7 @@ struct WorkoutDetailView: View {
                 Text(restText(set))
                     .frame(width: 84, alignment: .trailing)
             }
-            .font(.system(size: 14)).monospacedDigit()
+            .appFont(14, mono: true)
             .foregroundStyle(Theme.textDim)
             if set.isPR { PRBadges(set: set).padding(.leading, 36) }
         }

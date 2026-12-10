@@ -59,7 +59,8 @@ final class CoverageTests: GymLogUITestCase {
         coverShot("about-tier4-face-pull")
     }
 
-    /// The list thumbnail: drawing for an exact/similar picture, small diagram when there is none.
+    /// The list thumbnail: drawing for an exact picture; small diagram when there is none, or when the only drawing is
+    /// a "Similar" one (it can show other equipment).
     func testListThumbnailsPerTier() {
         launch(extra: ["-gymlogThumbIDs", "YES"])
         tab("Exercises")
@@ -70,7 +71,11 @@ final class CoverageTests: GymLogUITestCase {
         XCTAssertFalse(el("exerciseThumb-letter").exists)
         search.buttons["Clear text"].firstMatch.tap()
         search.typeText("Lat Pulldown (Cable)")
-        wait(el("exerciseThumb-picture"), 5, "Lat Pulldown should show its drawing")
+        wait(el("exerciseThumb-diagram"), 5, "Lat Pulldown (Cable) has only a Similar drawing: diagram thumbnail")
+        XCTAssertFalse(el("exerciseThumb-picture").exists)
+        search.buttons["Clear text"].firstMatch.tap()
+        search.typeText("Leg Extension (Machine)")
+        wait(el("exerciseThumb-picture"), 5, "Leg Extension should show its exact drawing")
         XCTAssertFalse(el("exerciseThumb-diagram").exists)
     }
 

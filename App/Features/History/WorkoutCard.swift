@@ -10,7 +10,7 @@ struct DayHeader: View {
         let s = HistoryWeeks.daySummary(workouts)
         let date = Text(HistoryFmt.dayHeader(workouts.first?.startedAt ?? Date())).foregroundStyle(Theme.text)
         Text("\(date) · \(HistoryFmt.plural(s.workouts, "workout")) · \(HistoryFmt.plural(s.sets, "set")) · \(Fmt.duration(s.duration))")
-            .font(.system(size: 13, weight: .semibold))
+            .appFont(13, .semibold)
             .foregroundStyle(Theme.textDim)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.top, 10)
@@ -19,23 +19,32 @@ struct DayHeader: View {
 }
 
 /// History card: name, date, duration / volume / PRs in thirds, then "4 × Face Pull (Cable)" | "40 lb × 11" in halves
-/// (geometry measured from Strong's History screen).
+/// (geometry measured from the reference History screen).
+/// `underDayHeader`: the History list already names the day above the card, so the card shows the start time instead
+/// (VoiceOver still reads the full date, as the card is read on its own).
 struct WorkoutCard: View {
     let workout: Workout
+    var underDayHeader = false
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         let entries = workout.sortedEntries
+        // Accessibility text sizes: duration / volume / PRs stack instead of clipping in thirds.
+        let stats = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+                                                 : AnyLayout(HStackLayout(spacing: 0))
         VStack(alignment: .leading, spacing: 0) {
             Text(workout.name)
-                .font(.system(size: 17, weight: .semibold))
+                .appFont(17, .semibold)
                 .foregroundStyle(Theme.text)
                 .lineLimit(2)
                 .padding(.trailing, 44)
-            Text(HistoryFmt.cardDate(workout.startedAt))
-                .font(.system(size: 15))
+            Text(underDayHeader ? HistoryFmt.time(workout.startedAt) : HistoryFmt.cardDate(workout.startedAt))
+                .appFont(15)
                 .foregroundStyle(Theme.textDim)
                 .padding(.top, 4)
-            HStack(spacing: 0) {
+                .accessibilityLabel(underDayHeader ? "\(HistoryFmt.cardDate(workout.startedAt)) at \(HistoryFmt.time(workout.startedAt))"
+                                                   : HistoryFmt.cardDate(workout.startedAt))
+            stats {
                 Label(Fmt.duration(workout.duration()), systemImage: "clock.fill")
                     .frame(maxWidth: .infinity, alignment: .leading)
                 Label("\(Fmt.weight(Stats.volume(workout))) lb", systemImage: "scalemass.fill")
@@ -45,7 +54,7 @@ struct WorkoutCard: View {
                     .foregroundStyle(prs > 0 ? Theme.gold : Theme.textDim)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .font(.system(size: 14)).monospacedDigit()
+            .appFont(14, mono: true)
             .foregroundStyle(Theme.textDim)
             .labelStyle(TightLabelStyle())
             .lineLimit(1)
@@ -56,7 +65,7 @@ struct WorkoutCard: View {
                     Text("Exercise").frame(maxWidth: .infinity, alignment: .leading)
                     Text("Best Set").frame(maxWidth: .infinity, alignment: .leading)
                 }
-                .font(.system(size: 13, weight: .semibold))
+                .appFont(13, .semibold)
                 .foregroundStyle(Theme.textDim)
                 ForEach(entries) { entry in
                     GridRow {
@@ -65,9 +74,10 @@ struct WorkoutCard: View {
                         Text((Stats.bestSet(entry.sets).map { Fmt.set(weight: $0.weight, reps: $0.reps) } ?? "-").timesSign)
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
-                    .font(.system(size: 15)).monospacedDigit()
+                    .appFont(15, mono: true)
                     .foregroundStyle(Theme.text)
-                    .lineLimit(1)
+                    // Long names wrap instead of cutting off "(Machine)" (no limit at accessibility sizes).
+                    .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
                 }
             }
             .padding(.top, 14)
@@ -79,7 +89,7 @@ struct WorkoutCard: View {
 
 struct TightLabelStyle: LabelStyle {
     func makeBody(configuration: Configuration) -> some View {
-        HStack(spacing: 5) { configuration.icon.font(.system(size: 13)); configuration.title }
+        HStack(spacing: 5) { configuration.icon.appFont(13); configuration.title }
     }
 }
 
@@ -116,7 +126,7 @@ struct WorkoutMenu: View {
         .alert("Saved as template", isPresented: $savedTemplate) {
             Button("OK", role: .cancel) {}
         } message: {
-            Text("\"\(workout.name)\" is now in My Templates.")
+            Text("\"\(workout.name)\" is now in your templates on Start.")
         }
     }
 }

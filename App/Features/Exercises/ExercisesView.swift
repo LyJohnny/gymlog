@@ -2,14 +2,13 @@ import GymCore
 import SwiftData
 import SwiftUI
 
-/// Exercises tab: body-part sections (or "Used first" + A-Z), search, body part + category filters, a jump row of
-/// body-part chips, times performed, new/edit/delete.
+/// Exercises tab: body-part sections (or "Used first" + A-Z), search, a category filter, a jump row of body-part
+/// chips, times performed, new/edit/delete.
 struct ExercisesView: View {
     @Environment(\.modelContext) private var context
     @Query(sort: \Exercise.name) private var exercises: [Exercise]
     @State private var path: [Exercise] = []
     @State private var search = ""
-    @State private var bodyPart: BodyPart?
     @State private var category: ExerciseCategory?
     @State private var counts: [String: Int] = [:]
     @State private var editing: Exercise?
@@ -43,9 +42,9 @@ struct ExercisesView: View {
 
     private var mode: ListMode { ListMode(rawValue: modeRaw) ?? .bodyPart }
 
-    /// Body part + category filters only (search is applied per mode).
+    /// Category filter only (search is applied per mode). Body parts are the sections, reached with the jump chips.
     private var filteredNoSearch: [Exercise] {
-        exercises.filter { e in (bodyPart == nil || e.bodyPart == bodyPart) && (category == nil || e.category == category) }
+        exercises.filter { category == nil || $0.category == category }
     }
 
     private var filtered: [Exercise] {
@@ -113,15 +112,15 @@ struct ExercisesView: View {
                 ForEach(sections, id: \.id) { section in
                     if let title = section.title {
                         Section {
-                            rows(section.items)
+                            rows(section.items, inBodyPartSection: section.bodyPart != nil)
                         } header: {
-                            Text(title).font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.textDim)
+                            Text(title).appFont(13, .semibold).foregroundStyle(Theme.textDim)
                                 .accessibilityAddTraits(.isHeader)
                                 .accessibilityIdentifier("section-\(section.id)")
                                 .id("section-\(section.id)")
                         }
                     } else {
-                        Section { rows(section.items) }
+                        Section { rows(section.items, inBodyPartSection: false) }
                     }
                 }
             }
@@ -164,9 +163,9 @@ struct ExercisesView: View {
         }
     }
 
-    private func rows(_ items: [Exercise]) -> some View {
+    private func rows(_ items: [Exercise], inBodyPartSection: Bool) -> some View {
         ForEach(items) { exercise in
-            NavigationLink(value: exercise) { row(exercise) }
+            NavigationLink(value: exercise) { row(exercise, inBodyPartSection: inBodyPartSection) }
                 .listRowBackground(Theme.bg)
                 .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 16))
                 .listRowSeparatorTint(Theme.cardBorder)
@@ -189,7 +188,7 @@ struct ExercisesView: View {
                     Button {
                         withAnimation { proxy.scrollTo("section-\(part.rawValue)", anchor: .top) }
                     } label: {
-                        FilterChipLabel(text: part.displayName, active: false, systemImage: "arrow.down")
+                        JumpChipLabel(text: part.displayName)
                     }
                     .buttonStyle(.pressable)
                     .accessibilityLabel("Jump to \(part.displayName)")
@@ -202,12 +201,6 @@ struct ExercisesView: View {
 
     private var filterBar: some View {
         HStack(spacing: 8) {
-            Menu {
-                Button("Any body part") { bodyPart = nil }
-                ForEach(BodyPart.allCases, id: \.self) { p in Button(p.displayName) { bodyPart = p } }
-            } label: {
-                filterChip(bodyPart?.displayName ?? "Any Body Part", active: bodyPart != nil)
-            }
             Menu {
                 Button("Any category") { category = nil }
                 ForEach(ExerciseCategory.allCases, id: \.self) { c in Button(c.displayName) { category = c } }
@@ -241,19 +234,22 @@ struct ExercisesView: View {
         #endif
     }()
 
-    private func row(_ e: Exercise) -> some View {
+    /// Under a body-part header the second line names the equipment (the header already says the body part); flat
+    /// lists (search, Used First) keep the body part.
+    private func row(_ e: Exercise, inBodyPartSection: Bool) -> some View {
         HStack(spacing: 12) {
             ExerciseThumb(exercise: e, identifier: Self.thumbIdentifier)
             VStack(alignment: .leading, spacing: 2) {
-                Text(e.name).font(.system(size: 16, weight: .semibold)).foregroundStyle(Theme.text)
-                Text(e.bodyPart.displayName).font(.system(size: 13)).foregroundStyle(Theme.textDim)
+                Text(e.name).appFont(16, .semibold).foregroundStyle(Theme.text)
+                Text(inBodyPartSection ? e.category.displayName : e.bodyPart.displayName)
+                    .appFont(13).foregroundStyle(Theme.textDim)
             }
             // Separator starts under the name whether the thumbnail is a picture or a letter tile.
             .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
             Spacer()
             let n = counts[e.name] ?? 0
             Text(n == 0 ? "-" : "\(n)")
-                .font(.system(size: 15, weight: .semibold)).monospacedDigit()
+                .appFont(15, .semibold, mono: true)
                 .foregroundStyle(Theme.textDim)
                 .accessibilityLabel(HistoryFmt.plural(n, "time") + " performed")
         }
@@ -296,5 +292,24 @@ struct ExercisesView: View {
         }
         if let target { path = [target] }
         #endif
+    }
+}
+
+/// Body-part jump chip: a quiet grey pill with a down arrow, so it never reads as a filter menu (those are blue).
+struct JumpChipLabel: View {
+    let text: String
+
+    var body: some View {
+        HStack(spacing: 4) {
+            Text(text).lineLimit(1)
+            Image(systemName: "arrow.down").font(.system(size: 11, weight: .bold)).foregroundStyle(Theme.textDim)
+        }
+        .appFont(14, .semibold)
+        .foregroundStyle(Theme.text)
+        .padding(.horizontal, 12)
+        .frame(minHeight: 34)
+        .background(Theme.field, in: Capsule())
+        .contentShape(Capsule())
+        .frame(minHeight: 44)
     }
 }

@@ -11,19 +11,19 @@ struct WorkoutMiniBar: View {
         } label: {
             VStack(spacing: 2) {
                 Text(session.activeWorkout?.name ?? "Workout")
-                    .font(.system(size: 15, weight: .semibold))
+                    .appFont(15, .semibold)
                     .foregroundStyle(Theme.text)
                     .lineLimit(1)
                 if let timer = session.restTimer {
                     TimelineView(.periodic(from: .now, by: 0.5)) { context in
                         Text("Rest Timer – \(Fmt.clock(timer.remaining(at: context.date).rounded(.up)))")
-                            .font(.system(size: 13, weight: .semibold)).monospacedDigit()
+                            .appFont(13, .semibold, mono: true)
                             .foregroundStyle(Theme.accent)
                     }
                 } else if let workout = session.activeWorkout {
                     TimelineView(.periodic(from: .now, by: 1)) { context in
                         Text(Fmt.clock(workout.duration(now: context.date)))
-                            .font(.system(size: 13)).monospacedDigit()
+                            .appFont(13, mono: true)
                             .foregroundStyle(Theme.textDim)
                     }
                 }

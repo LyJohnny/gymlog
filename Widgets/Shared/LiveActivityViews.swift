@@ -103,7 +103,7 @@ struct ActivityButton: View {
     }
 }
 
-/// Strong's tall rest bar: an accent fill emptying toward the left inside a tinted track, countdown centred on top.
+/// Tall rest bar: an accent fill emptying toward the left inside a tinted track, countdown centred on a dark pill.
 /// A system linear ProgressView is the only bar that animates in a Live Activity; it is drawn as a thin line, so it is
 /// stretched to the bar's height (anchored at the bottom: if a renderer ignored the stretch it would still read as the
 /// old progress line along the bottom edge) and clipped to the rounded bar.
@@ -134,9 +134,13 @@ struct ActivityRestBar: View {
             }
             .font(.system(size: 17, weight: .semibold).monospacedDigit())
             .foregroundStyle(WidgetColors.text)
-            // The countdown straddles the light fill and the dark track: a soft shadow keeps it legible on both.
-            .shadow(color: WidgetColors.bg.opacity(0.6), radius: 1.5)
             .multilineTextAlignment(.center)
+            // The fill moves under the centred countdown and white on the light fill is only 2.6:1, so the text sits on
+            // its own dark pill (white on #06121F is about 17:1 wherever the fill is).
+            .padding(.horizontal, 8)
+            .padding(.vertical, 1)
+            .background(WidgetColors.onAccent, in: Capsule())
+            .fixedSize()
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .frame(height: height)

@@ -71,6 +71,50 @@ extension View {
     }
 }
 
+/// App text at the design size that still follows Dynamic Type: exactly `size` at the default text size, scaled like
+/// the nearest text style (15 -> subheadline, 17 -> body ...) at other sizes. `mono`: monospaced digits.
+struct ScaledFont: ViewModifier {
+    @ScaledMetric private var size: CGFloat
+    private let weight: Font.Weight
+    private let design: Font.Design
+    private let mono: Bool
+
+    init(size: CGFloat, weight: Font.Weight, design: Font.Design, mono: Bool) {
+        _size = ScaledMetric(wrappedValue: size, relativeTo: Self.style(for: size))
+        self.weight = weight
+        self.design = design
+        self.mono = mono
+    }
+
+    func body(content: Content) -> some View {
+        let font = Font.system(size: size, weight: weight, design: design)
+        content.font(mono ? font.monospacedDigit() : font)
+    }
+
+    /// The text style whose default size is closest to `size`.
+    static func style(for size: CGFloat) -> Font.TextStyle {
+        switch size {
+        case ..<11.5: .caption2
+        case ..<12.5: .caption
+        case ..<14: .footnote
+        case ..<15.5: .subheadline
+        case ..<16.5: .callout
+        case ..<18.5: .body
+        case ..<21: .title3
+        case ..<25: .title2
+        case ..<31: .title
+        default: .largeTitle
+        }
+    }
+}
+
+extension View {
+    /// Fixed-design-size text that scales with Dynamic Type (see `ScaledFont`). Use instead of `.font(.system(size:))`.
+    func appFont(_ size: CGFloat, _ weight: Font.Weight = .regular, design: Font.Design = .default, mono: Bool = false) -> some View {
+        modifier(ScaledFont(size: size, weight: weight, design: design, mono: mono))
+    }
+}
+
 /// The small accentTint "..." chip used on cards, exercises and the workout title. Put it inside a Menu or Button label.
 struct ChipLabel: View {
     var systemImage = "ellipsis"
@@ -100,7 +144,7 @@ struct PrimaryButtonStyle: ButtonStyle {
         }
         // 40 pt visible; the extra 2 pt above and below keeps a 44 pt tap area.
         configuration.label
-            .font(.system(size: 17, weight: .semibold))
+            .appFont(17, .semibold)
             .foregroundStyle(fg)
             .frame(maxWidth: fullWidth ? .infinity : nil, minHeight: 40)
             .padding(.horizontal, fullWidth ? 0 : 16)

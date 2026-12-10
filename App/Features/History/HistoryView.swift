@@ -168,7 +168,7 @@ struct HistoryView: View {
                         }
                     } header: {
                         Text(HistoryFmt.monthHeader(month.date))
-                            .font(.system(size: 13, weight: .semibold)).tracking(0.6)
+                            .appFont(13, .semibold).tracking(0.6)
                             .foregroundStyle(Theme.textDim)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .padding(.vertical, 6)
@@ -200,7 +200,7 @@ struct HistoryView: View {
 
     private func card(_ w: Workout) -> some View {
         ZStack(alignment: .topTrailing) {
-            Button { path.append(WorkoutRoute(workout: w)) } label: { WorkoutCard(workout: w) }
+            Button { path.append(WorkoutRoute(workout: w)) } label: { WorkoutCard(workout: w, underDayHeader: true) }
                 .buttonStyle(.pressable)
                 .accessibilityIdentifier("historyCard")
             WorkoutMenu(workout: w) { path.append(WorkoutRoute(workout: w, editing: true)) }
@@ -215,19 +215,19 @@ struct HistoryView: View {
             Image(systemName: narrowed ? "magnifyingglass" : "clock")
                 .font(.system(size: 32))
             Text(narrowed ? "No workouts match" : "No workouts yet")
-                .font(.system(size: 16, weight: .semibold))
+                .appFont(16, .semibold)
             if narrowed {
                 Text([search.trimmingCharacters(in: .whitespaces).isEmpty ? nil : "\"\(search)\"", filter?.label]
                     .compactMap { $0 }.joined(separator: " + "))
-                    .font(.system(size: 14))
+                    .appFont(14)
                 if filter != nil {
                     Button("Clear filter") { filter = nil }
-                        .font(.system(size: 15, weight: .semibold))
+                        .appFont(15, .semibold)
                         .foregroundStyle(Theme.accent)
                         .frame(minHeight: 44)
                 }
             } else {
-                Text("Finished workouts show up here.").font(.system(size: 14))
+                Text("Finished workouts show up here.").appFont(14)
             }
         }
         .foregroundStyle(Theme.textDim)
@@ -367,7 +367,7 @@ private struct HistoryWeekRow: View {
         Button(action: toggle) {
             VStack(alignment: .leading, spacing: 6) {
                 HStack(alignment: .firstTextBaseline) {
-                    Text(HistoryFmt.weekRange(week.weekStart)).font(.system(size: 17, weight: .semibold)).foregroundStyle(Theme.text)
+                    Text(HistoryFmt.weekRange(week.weekStart)).appFont(17, .semibold).foregroundStyle(Theme.text)
                     Spacer()
                     DotStrip(days: week.trainedDays)
                     if t.workouts > 0 {
@@ -379,7 +379,7 @@ private struct HistoryWeekRow: View {
                 }
                 Text(t.workouts == 0 ? "No workouts"
                      : "\(HistoryFmt.plural(t.gymDays, "day")) · \(HistoryFmt.plural(t.workouts, "workout")) · \(HistoryFmt.plural(t.sets, "set")) · \(Fmt.weight(t.volume)) lb")
-                    .font(.system(size: 13)).monospacedDigit()
+                    .appFont(13, mono: true)
                     .foregroundStyle(Theme.textDim)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }

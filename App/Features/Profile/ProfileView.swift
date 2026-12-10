@@ -39,6 +39,7 @@ enum ProfileRoute: Hashable {
 struct ProfileView: View {
     @Environment(\.modelContext) private var context
     @Environment(WorkoutSession.self) private var session
+    @Environment(\.dynamicTypeSize) private var typeSize
     @AppStorage(AppSettings.Key.weeklyGoal, store: GymStore.sharedDefaults) private var weeklyGoal = 3
     @State private var model = ProfileDashboardModel.shared
     @State private var countMode: CountMode = .gymDays
@@ -309,18 +310,21 @@ struct ProfileView: View {
                 Text("No sets in this range.").foregroundStyle(Theme.textDim).padding(.vertical, 8)
             }
             ForEach(Array(rows.enumerated()), id: \.element.id) { i, item in
+                // Accessibility text sizes: the 1RM and arrow move under the name, which then gets the full width.
+                let stacked = typeSize.isAccessibilitySize
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text("\(i + 1)").font(.subheadline.monospacedDigit()).foregroundStyle(Theme.textDim).frame(width: 20, alignment: .leading)
+                    Text("\(i + 1)").font(.subheadline.monospacedDigit()).foregroundStyle(Theme.textDim)
+                        .frame(minWidth: 20, alignment: .leading)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(item.name).foregroundStyle(Theme.accent)
                         Text("\(Fmt.weight(Double(item.sets))) sets · \(HistoryFmt.plural(item.sessions, "session"))")
                             .font(.caption).foregroundStyle(Theme.textDim)
+                        if stacked { oneRM(item) }
                     }
-                    Spacer(minLength: 8)
-                    if let e = item.bestOneRM {
-                        Text("1RM \(Fmt.weight(e.rounded()))").font(.subheadline.monospacedDigit())
+                    if !stacked {
+                        Spacer(minLength: 8)
+                        oneRM(item)
                     }
-                    trendIcon(item.trend)
                 }
                 .padding(.vertical, 8)
                 .accessibilityElement(children: .combine)
@@ -331,6 +335,15 @@ struct ProfileView: View {
                 .font(.caption).foregroundStyle(Theme.textDim).padding(.top, 6)
         }
         .cardStyle()
+    }
+
+    private func oneRM(_ item: TopExercise) -> some View {
+        HStack(spacing: 8) {
+            if let e = item.bestOneRM {
+                Text("1RM \(Fmt.weight(e.rounded()))").font(.subheadline.monospacedDigit())
+            }
+            trendIcon(item.trend)
+        }
     }
 
     @ViewBuilder private func trendIcon(_ trend: Trend?) -> some View {

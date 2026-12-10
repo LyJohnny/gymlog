@@ -38,6 +38,9 @@ Shared styles (Theme.swift): `cardStyle()`, `insetField()`, `PrimaryButtonStyle`
 `.danger` / `.tint` quiet), `.pressable` (pressed shrink+dim for custom-drawn buttons), `ChipLabel`.
 Type: 26 bold screen/sheet titles, 17 semibold section and exercise titles, 15 body, 13 dim captions; changing
 numbers use monospaced digits.
+Dynamic Type (2026-12-10): app text uses `.appFont(size, weight)` (Theme.swift), which is exactly that size at the
+default text size and scales like the nearest text style; icons inside fixed-size buttons stay fixed. At accessibility
+sizes the history card stats stack and Profile "Top exercises" puts the 1RM under the name.
 
 Font: system (SF), bold titles. Set-row numbers are semibold 15-16 pt. Tab bar: 5 tabs,
 Profile / History / Start Workout (+, centre, default) / Exercises / Measure.
@@ -46,15 +49,16 @@ Profile / History / Start Workout (+, centre, default) / Exercises / Measure.
 
 ### Start Workout (default tab)
 - Large title "Start Workout", search icon top right (search templates).
-- "Quick Start" -> full-width accent button "Start an Empty Workout".
-- "Templates" header with "+ Template", folder button, "..." menu.
-- "My Templates (N)" then a 2-column grid of cards: name (bold, 2 lines), exercise list (dim, small),
+- Full-width accent button "Start an Empty Workout" (no "Quick Start" label).
+- One heading row "Templates 21" with "+ Template" and ONE "..." menu: Start with One Tap, Show (By Body Part / One
+  List), Sort By (Recent (Done Today Last) / Default Order / Name / Last Performed).
+- Then a 2-column grid of cards (height follows the content; cards in a row match the taller one): name (bold, 2 lines), exercise list (dim, small),
   bottom-left clock icon + last performed ("7 days ago", "12 minutes ago", or a date when > 30 days). "..." chip per
   card: Edit, Rename, Duplicate, Move to folder, Delete (confirm).
 - GymLog extra: the grid is grouped under body-part headers (default, "By Body Part" in the Templates "..." menu;
-  "Recent" there gives the flat grid). Fixed order Legs, Chest, Back, Shoulders, Arms, Core, Full Body, Cardio,
+  "One List" there gives the flat grid). Fixed order Legs, Chest, Back, Shoulders, Arms, Core, Full Body, Cardio,
   Other; only groups with templates show. A template's group = its FIRST exercise's body part (no exercises ->
-  Other). Header "Legs 7" with a chevron: tap to collapse/expand, remembered. Inside a group the "My Templates" sort
+  Other). Header "Legs 7" with a chevron: tap to collapse/expand, remembered. Inside a group the "Sort By" order
   order applies (most recent first by default). Search shows a flat result grid. Logic: `GymCore/BodyPartGrouping`.
 - Tap a card -> template preview sheet (exercises, last performed) with a big "Start Workout" button.
   GymLog extra: long-press or a setting "Start templates with one tap" skips the preview (default ON for Johnny).
@@ -102,7 +106,8 @@ Profile / History / Start Workout (+, centre, default) / Exercises / Measure.
 - When it ends in the foreground: haptic + short sound + toast "Rest complete. Next: 90 lb x 8 (set 3 of 4)".
 - In the background: a local notification scheduled for the end time (time-sensitive, sound), title "Rest complete",
   body "Next: Chest Press (Machine) - 90 lb x 8 (set 3 of 4)". Rescheduled on +/-/pause, removed on skip.
-- Live Activity (lock screen + Dynamic Island): app name, countdown bar (`ProgressView(timerInterval:)`),
+- Live Activity (lock screen + Dynamic Island): app name, countdown bar (`ProgressView(timerInterval:)`; the countdown
+  sits on a dark pill so it stays readable over the light fill),
   "Next set: 90 lb x 8 (Set 3 of 4)", Skip button (App Intent). When not resting during a workout, the activity shows
   the workout name and elapsed time. Ends when the workout finishes.
 - Actual rest taken is saved on the set (`restTakenSeconds`) for stats.
@@ -111,19 +116,22 @@ Profile / History / Start Workout (+, centre, default) / Exercises / Measure.
 - Large title "History", "Calendar" button top right.
 - Grouped by month ("NOVEMBER 2026"). GymLog extra: inside a month, workouts on the same day are grouped under a
   day header ("Tue, Nov 24 - 5 exercises - 52 min - 9,340 lb") because his workouts are single-exercise.
-- Card: name, date, clock + duration, weight icon + volume, trophy + PR count, then two columns "Exercise" (e.g.
+- Card: name, date (start time instead when under a day header; VoiceOver still reads the date), clock + duration, weight icon + volume, trophy + PR count, then two columns "Exercise" (e.g.
   "4 x Face Pull (Cable)") and "Best Set" ("40 lb x 11"). "..." chip: Edit, Save as template, Delete (confirm).
 - Tap -> workout detail (all sets, rest times, notes, PR badges), "Perform again", edit.
 - Calendar: continuous vertical months, Mon-first, workout days = filled dark circle with a small green check badge.
   Tap a day -> jumps to that day in History.
 
 ### Exercises
-- Searchable list, filter by body part and category. Row: name, body part, times performed.
+- Searchable list, category filter (body parts are the sections and jump chips; the old body-part dropdown is gone).
+  Row: name, second line = equipment under a body-part header, body part in flat lists (search, Used First), times
+  performed. List thumbnails: own photo, exact drawing, else the muscle diagram ("Similar" drawings only on About).
 - Order switch (arrows chip right of the filters), remembered: "By Body Part" (default) = sticky body-part sections
   in the Start order, each with used exercises first (most performed) then the rest A-Z, plus a row of body-part
   chips that jump to a section; "Used First" = a "Used (N)" section then A-Z letters. Searching in body-part mode
   shows one flat list (no headers, no chips); a body-part filter shows just that group.
-- The add-exercise picker is a separate plain list (not grouped).
+- The add-exercise picker (workout and template editor) uses the same body-part sections (used first, then A-Z);
+  a search (name or body part) is one flat list.
 - "New" creates a custom exercise (name, category, body part).
 - Detail has 4 tabs like Strong: About (notes/instructions), History (every session's sets), Charts (best set est. 1RM,
   max weight, total volume, best-set reps over time; Swift Charts with 3M / 1Y / All), Records (est. 1RM, max weight,

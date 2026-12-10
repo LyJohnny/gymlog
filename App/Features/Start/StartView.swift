@@ -16,6 +16,7 @@ struct StartView: View {
     /// Collapsed body-part groups, comma-separated `BodyPart` raw values.
     @AppStorage(StartView.collapsedKey) private var collapsedRaw = ""
 
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var searching = false
     @State private var search = ""
     @FocusState private var searchFocused: Bool
@@ -45,10 +46,10 @@ struct StartView: View {
         }
     }
 
-    /// "By Body Part" sections (default) or the flat grid ("Recent").
+    /// "By Body Part" sections (default) or the flat grid ("One List"; raw value kept so saved choices survive).
     enum TemplateGrouping: String, CaseIterable {
         case bodyPart, recent
-        var title: String { self == .bodyPart ? "By Body Part" : "Recent" }
+        var title: String { self == .bodyPart ? "By Body Part" : "One List" }
     }
 
     static let groupingKey = "templateGrouping"
@@ -83,12 +84,13 @@ struct StartView: View {
         _paused = Query(filter: #Predicate<Workout> { $0.endedAt == nil && $0.pausedAt != nil },
                         sort: \Workout.pausedAt, order: .reverse)
         #if DEBUG
-        // UI tests launch with `-gymlogScreen start` and expect every group open in body-part mode, whatever an
+        // UI tests launch with `-gymlogScreen start` and expect every group open in body-part mode (default sort), whatever an
         // earlier test left. Once per launch: StartView is re-created on every parent update.
         if WorkoutDebug.screen == "start", !Self.didResetForTests {
             Self.didResetForTests = true
             UserDefaults.standard.set(TemplateGrouping.bodyPart.rawValue, forKey: Self.groupingKey)
             UserDefaults.standard.set("", forKey: Self.collapsedKey)
+            UserDefaults.standard.set(TemplateSort.recent.rawValue, forKey: "templateSortV2")
         }
         #endif
     }
@@ -140,32 +142,17 @@ struct StartView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
                     if searching { searchField }
-                    if !searching {
-                        Text("Quick Start").font(.system(size: 17, weight: .semibold))
-                            .padding(.top, 6)
+                    if searching {
+                        Text("Results (\(shown.count))").appFont(17, .semibold)
+                    } else {
                         Button("Start an Empty Workout") { requestStart(nil) }
                             .buttonStyle(.primary)
-                            .padding(.top, -6)
-                        .accessibilityIdentifier("startEmpty")
+                            .padding(.top, 6)
+                            .accessibilityIdentifier("startEmpty")
                         if !paused.isEmpty { pausedSection }
                         if !today.isEmpty { todayStrip }
                         templatesHeader
                     }
-                    HStack {
-                        Text(searching ? "Results (\(shown.count))" : "My Templates (\(templates.count))")
-                            .font(.system(size: 17, weight: .semibold))
-                        Spacer()
-                        if !searching {
-                            Menu {
-                                Picker("Sort by", selection: $sortRaw) {
-                                    ForEach(TemplateSort.allCases, id: \.self) { Text($0.title).tag($0.rawValue) }
-                                }
-                            } label: { ChipLabel().frame(width: 44, height: 44).contentShape(Rectangle()) }
-                            .padding(.vertical, -10).padding(.trailing, -5)
-                            .accessibilityLabel("Sort templates")
-                        }
-                    }
-                    .padding(.top, 2)
                     if shown.isEmpty {
                         Text(templates.isEmpty ? "No templates yet. Tap + Template to make one." : "No templates match \"\(search)\".")
                             .foregroundStyle(Theme.textDim)
@@ -276,8 +263,11 @@ struct StartView: View {
         }
     }
 
+    /// Two columns; one at accessibility text sizes (names and exercises wrap instead of truncating).
+    private var columnCount: Int { typeSize.isAccessibilitySize ? 1 : 2 }
+
     private func grid(_ items: [WorkoutTemplate]) -> some View {
-        LazyVGrid(columns: [GridItem(.flexible(), spacing: 14), GridItem(.flexible(), spacing: 14)], spacing: 14) {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 14), count: columnCount), spacing: 14) {
             ForEach(items) { card($0) }
         }
     }
@@ -286,10 +276,12 @@ struct StartView: View {
     /// tree (UI tests could not find a visible card). 21 cards is cheap.
     private func groupGrid(_ items: [WorkoutTemplate]) -> some View {
         Grid(horizontalSpacing: 14, verticalSpacing: 14) {
-            ForEach(Array(stride(from: 0, to: items.count, by: 2)), id: \.self) { i in
+            ForEach(Array(stride(from: 0, to: items.count, by: columnCount)), id: \.self) { i in
                 GridRow {
                     card(items[i])
-                    if i + 1 < items.count { card(items[i + 1]) } else { Color.clear.gridCellUnsizedAxes([.horizontal, .vertical]) }
+                    if columnCount == 2 {
+                        if i + 1 < items.count { card(items[i + 1]) } else { Color.clear.gridCellUnsizedAxes([.horizontal, .vertical]) }
+                    }
                 }
             }
         }
@@ -309,8 +301,8 @@ struct StartView: View {
     private func groupHeader(_ part: BodyPart, count: Int, collapsed: Bool) -> some View {
         Button { toggle(part) } label: {
             HStack(spacing: 8) {
-                Text(part.displayName).font(.system(size: 15, weight: .semibold)).foregroundStyle(Theme.text)
-                Text("\(count)").font(.system(size: 15, weight: .medium)).monospacedDigit().foregroundStyle(Theme.textDim)
+                Text(part.displayName).appFont(15, .semibold).foregroundStyle(Theme.text)
+                Text("\(count)").appFont(15, .medium, mono: true).foregroundStyle(Theme.textDim)
                 Spacer()
                 Image(systemName: "chevron.down")
                     .font(.system(size: 13, weight: .bold))
@@ -329,7 +321,7 @@ struct StartView: View {
 
     private var pausedSection: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Paused").font(.system(size: 17, weight: .semibold))
+            Text("Paused").appFont(17, .semibold)
             ForEach(paused) { workout in
                 PausedWorkoutCard(workout: workout,
                                   onResume: { requestResume(workout) },
@@ -352,12 +344,12 @@ struct StartView: View {
 
     private var todayStrip: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Today").font(.system(size: 17, weight: .semibold))
+            Text("Today").appFont(17, .semibold)
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
                     ForEach(todayChips, id: \.self) { text in
                         Label(text, systemImage: "checkmark.circle.fill")
-                            .font(.system(size: 13, weight: .semibold))
+                            .appFont(13, .semibold)
                             .foregroundStyle(Theme.text)
                             .labelStyle(TintedIconLabelStyle())
                             .padding(.horizontal, 10).padding(.vertical, 7)
@@ -368,35 +360,67 @@ struct StartView: View {
         }
     }
 
-    private var templatesHeader: some View {
-        HStack(spacing: 8) {
-            Text("Templates").font(.system(size: 26, weight: .bold))
-            Spacer()
-            Button { editing = EditorTarget(template: nil) } label: {
-                HStack(spacing: 3) {
-                    Image(systemName: "plus").font(.system(size: 14, weight: .semibold))
-                    Text("Template").font(.system(size: 15, weight: .medium))
-                }
-                .foregroundStyle(Theme.accent)
-                .padding(.horizontal, 10).frame(height: 30)
-                .background(Theme.accentTint, in: RoundedRectangle(cornerRadius: Theme.fieldRadius, style: .continuous))
-                .frame(minHeight: 44)
-                .contentShape(Rectangle())
+    @ViewBuilder private var templatesHeader: some View {
+        let title = HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text("Templates").appFont(26, .bold)
+                .accessibilityAddTraits(.isHeader)
+            Text("\(templates.count)").appFont(17, .medium, mono: true)
+                .foregroundStyle(Theme.textDim)
+                .accessibilityLabel(HistoryFmt.plural(templates.count, "template"))
+        }
+        // Accessibility text sizes: the buttons get their own line so "Templates" never breaks mid-word.
+        if typeSize.isAccessibilitySize {
+            VStack(alignment: .leading, spacing: 4) {
+                title
+                HStack(spacing: 8) { newTemplateButton; templateMenu }
             }
-            .buttonStyle(.pressable)
-            .accessibilityLabel("New template")
-            Menu {
-                Button("New Template", systemImage: "plus") { editing = EditorTarget(template: nil) }
-                Toggle("Start with One Tap", isOn: $oneTapStart)
-                Picker("Show Templates", selection: $groupingRaw) {
+            .padding(.top, 10)
+        } else {
+            HStack(spacing: 8) {
+                title
+                Spacer()
+                newTemplateButton
+                templateMenu.padding(.trailing, -5)
+            }
+            .padding(.top, 10)
+        }
+    }
+
+    private var newTemplateButton: some View {
+        Button { editing = EditorTarget(template: nil) } label: {
+            HStack(spacing: 3) {
+                Image(systemName: "plus").font(.system(size: 14, weight: .semibold))
+                Text("Template").appFont(15, .medium)
+            }
+            .foregroundStyle(Theme.accent)
+            .padding(.horizontal, 10).frame(minHeight: 30)
+            .background(Theme.accentTint, in: RoundedRectangle(cornerRadius: Theme.fieldRadius, style: .continuous))
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.pressable)
+        .accessibilityLabel("New template")
+    }
+
+    /// One heading row: "Templates 21", "+ Template", and one "..." menu with every list option (one-tap start,
+    /// grouping, sort order).
+    private var templateMenu: some View {
+        Menu {
+            Toggle("Start with One Tap", isOn: $oneTapStart)
+            Section("Show") {
+                Picker("Show", selection: $groupingRaw) {
                     ForEach(TemplateGrouping.allCases, id: \.self) { Text($0.title).tag($0.rawValue) }
                 }
                 .pickerStyle(.inline)
-            } label: { ChipLabel().frame(width: 44, height: 44).contentShape(Rectangle()) }
-            .padding(.trailing, -5)
-            .accessibilityLabel("Template options")
-        }
-        .padding(.top, 14)
+            }
+            Section("Sort By") {
+                Picker("Sort By", selection: $sortRaw) {
+                    ForEach(TemplateSort.allCases, id: \.self) { Text($0.title).tag($0.rawValue) }
+                }
+                .pickerStyle(.inline)
+            }
+        } label: { ChipLabel().frame(width: 44, height: 44).contentShape(Rectangle()) }
+        .accessibilityLabel("Template options")
     }
 
     // MARK: Starting
@@ -485,32 +509,34 @@ struct TemplateCard: View {
     let onRename: () -> Void
     let onDuplicate: () -> Void
     let onDelete: () -> Void
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         Button(action: onTap) {
             VStack(alignment: .leading, spacing: 4) {
                 Text(template.name)
-                    .font(.system(size: 16, weight: .semibold))
+                    .appFont(16, .semibold)
                     .foregroundStyle(Theme.text)
-                    .lineLimit(2)
+                    .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
                     .multilineTextAlignment(.leading)
                     .padding(.trailing, 36)
                 Text(template.sortedExercises.compactMap { $0.exercise?.name }.joined(separator: ", "))
-                    .font(.system(size: 13))
+                    .appFont(13)
                     .foregroundStyle(Theme.textDim)
                     .lineLimit(3)
                     .multilineTextAlignment(.leading)
-                Spacer(minLength: 8)
+                Spacer(minLength: 6)
                 HStack(spacing: 4) {
                     Image(systemName: isDoneToday ? "checkmark.circle.fill" : "clock.fill")
-                        .font(.system(size: 12))
+                        .appFont(12)
                         .foregroundStyle(isDoneToday ? Theme.good : Theme.textDim)
                     Text(template.lastPerformedAt.map { Fmt.relative($0) } ?? "Never")
                         .foregroundStyle(Theme.textDim)
                 }
-                .font(.system(size: 13))
+                .appFont(13)
             }
-            .frame(maxWidth: .infinity, minHeight: 110, alignment: .topLeading)
+            // Height follows the content; cards in one row match the taller one so the "last done" lines align.
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .cardStyle(padding: 14)
             .contentShape(RoundedRectangle(cornerRadius: Theme.cornerRadius))
         }
@@ -546,7 +572,7 @@ struct TemplatePreviewSheet: View {
             VStack(alignment: .leading, spacing: 14) {
                 if let last = template.lastPerformedAt {
                     Label("Last performed \(Fmt.relative(last).lowercased())", systemImage: "clock")
-                        .font(.system(size: 14)).foregroundStyle(Theme.textDim)
+                        .appFont(14).foregroundStyle(Theme.textDim)
                 }
                 ScrollView {
                     VStack(alignment: .leading, spacing: 10) {
@@ -555,9 +581,11 @@ struct TemplatePreviewSheet: View {
                                 ExerciseThumb(exercise: te.exercise, size: 44, identifier: "previewThumb")
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text("\(te.sets.count) × \(te.exercise?.name ?? "Exercise")")
-                                        .font(.system(size: 16, weight: .semibold))
-                                    Text(te.sortedSets.map { Fmt.set(weight: $0.weight, reps: $0.reps).timesSign }.joined(separator: ", "))
-                                        .font(.system(size: 13)).monospacedDigit().foregroundStyle(Theme.textDim)
+                                        .appFont(16, .semibold)
+                                    // Non-breaking spaces inside each set: a line never ends between "75 lb" and "× 10".
+                                    Text(te.sortedSets.map { Fmt.set(weight: $0.weight, reps: $0.reps).timesSign
+                                        .replacingOccurrences(of: " ", with: "\u{00A0}") }.joined(separator: ", "))
+                                        .appFont(13, mono: true).foregroundStyle(Theme.textDim)
                                 }
                                 .frame(maxWidth: .infinity, alignment: .leading)
                                 if let exercise = te.exercise {

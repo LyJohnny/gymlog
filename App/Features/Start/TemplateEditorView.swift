@@ -22,7 +22,7 @@ struct TemplateEditorView: View {
             List {
                 Section {
                     TextField("Template name", text: $name)
-                        .font(.system(size: 18, weight: .semibold))
+                        .appFont(18, .semibold)
                 }
                 .listRowBackground(Theme.card)
                 ForEach($exercises) { $ex in
@@ -33,7 +33,7 @@ struct TemplateEditorView: View {
                             Text("Reps").frame(maxWidth: .infinity)
                             Text("Rest").frame(width: 76)
                         }
-                        .font(.system(size: 13, weight: .semibold))
+                        .appFont(13, .semibold)
                         .foregroundStyle(Theme.textDim)
                         ForEach($ex.sets) { $set in
                             setRow($set, number: (ex.sets.firstIndex { $0.id == set.id } ?? 0) + 1)
@@ -46,7 +46,7 @@ struct TemplateEditorView: View {
                         }
                     } header: {
                         HStack {
-                            Text(ex.exercise.name).font(.system(size: 15, weight: .semibold)).foregroundStyle(Theme.accent).textCase(nil)
+                            Text(ex.exercise.name).appFont(15, .semibold).foregroundStyle(Theme.accent).textCase(nil)
                             Spacer()
                             Button(role: .destructive) {
                                 exercises.removeAll { $0.id == ex.id }
@@ -84,7 +84,7 @@ struct TemplateEditorView: View {
 
     private func setRow(_ set: Binding<TemplateEditing.SetDraft>, number: Int) -> some View {
         HStack {
-            Text(set.wrappedValue.type.letter ?? "\(number)").frame(width: 34).font(.system(size: 15, weight: .semibold))
+            Text(set.wrappedValue.type.letter ?? "\(number)").frame(width: 34).appFont(15, .semibold)
             TextField("lbs", value: set.weight, format: .number)
                 .keyboardType(.decimalPad).multilineTextAlignment(.center)
                 .padding(.vertical, 6).background(Theme.field, in: RoundedRectangle(cornerRadius: Theme.fieldRadius, style: .continuous))

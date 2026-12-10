@@ -136,7 +136,7 @@ struct ActiveWorkoutView: View {
                             Image(systemName: "timer").font(.system(size: 15, weight: .semibold))
                             Text(Fmt.clock(timer.remaining(at: context.date).rounded(.up)))
                         }
-                        .font(.system(size: 17, weight: .semibold)).monospacedDigit()
+                        .appFont(17, .semibold, mono: true)
                         .foregroundStyle(Theme.onAccent)
                         .padding(.horizontal, 12).frame(height: 36)
                         .background(Theme.accent, in: RoundedRectangle(cornerRadius: Theme.controlRadius, style: .continuous))
@@ -157,7 +157,7 @@ struct ActiveWorkoutView: View {
             if scrolled {
                 TimelineView(.periodic(from: .now, by: 1)) { context in
                     Text(Fmt.clock(workout.duration(now: session.plannedEnd ?? context.date)))
-                        .font(.system(size: 17, weight: .medium)).monospacedDigit()
+                        .appFont(17, .medium, mono: true)
                         .foregroundStyle(Theme.textDim)
                 }
                 .transition(.opacity)
@@ -181,7 +181,7 @@ struct ActiveWorkoutView: View {
                 screen.focus = nil
                 if hasUnfinishedSets { askFinish = true } else { finish(discard: false) }
             }
-            .font(.system(size: 17, weight: .semibold))
+            .appFont(17, .semibold)
             .foregroundStyle(Theme.onGood)
             .frame(width: 78, height: 36)
             .background(Theme.good, in: RoundedRectangle(cornerRadius: Theme.controlRadius, style: .continuous))
@@ -191,6 +191,8 @@ struct ActiveWorkoutView: View {
         .padding(.horizontal, 16)
         .padding(.top, 12)
         .padding(.bottom, 6)
+        // Fixed-size bar buttons ("Finish" is 78 pt wide): text grows to xxLarge, then stays so it never truncates.
+        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
         .overlay(alignment: .bottom) {
             Rectangle().fill(Theme.cardBorder).frame(height: 1).opacity(scrolled ? 1 : 0)
         }
@@ -202,7 +204,7 @@ struct ActiveWorkoutView: View {
     private var titleSection: some View {
         VStack(alignment: .leading, spacing: 7) {
             HStack(spacing: 8) {
-                Text(workout.name).font(.system(size: 26, weight: .bold)).lineLimit(2)
+                Text(workout.name).appFont(26, .bold).lineLimit(2)
                 Menu {
                     Button("Edit Workout Name", systemImage: "pencil") { nameDraft = workout.name; renaming = true }
                     Button("Adjust Start/End Time", systemImage: "clock.arrow.circlepath") { adjustingTimes = true }
@@ -224,7 +226,7 @@ struct ActiveWorkoutView: View {
             if editingNote || !workout.notes.isEmpty {
                 TextField("Workout note", text: Binding(get: { workout.notes }, set: { session.setNotes($0) }), axis: .vertical)
                     .focused($noteFocused)
-                    .font(.system(size: 15))
+                    .appFont(15)
                     .insetField(padding: 10)
                     .onSubmit { editingNote = false }
             }
@@ -289,8 +291,8 @@ extension View {
 private struct CompactLabelStyle: LabelStyle {
     func makeBody(configuration: Configuration) -> some View {
         HStack(spacing: 10) {
-            configuration.icon.font(.system(size: 14)).frame(width: 18)
-            configuration.title.font(.system(size: 15))
+            configuration.icon.appFont(14).frame(width: 18)
+            configuration.title.appFont(15)
         }
         .foregroundStyle(Theme.textDim)
     }
@@ -360,11 +362,11 @@ struct ToastOverlay: View {
                         .frame(width: 60, height: 60)
                         .background(Theme.accentTint, in: Circle())
                     Text(toast.title)
-                        .font(.system(size: 20, weight: .bold))
+                        .appFont(20, .bold)
                         .foregroundStyle(Theme.text)
                     if let detail = toast.detail {
                         Text(detail.timesSign)
-                            .font(.system(size: 15))
+                            .appFont(15)
                             .foregroundStyle(Theme.textDim)
                             .multilineTextAlignment(.center)
                     }

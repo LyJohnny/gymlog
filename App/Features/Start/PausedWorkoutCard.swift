@@ -19,13 +19,13 @@ struct PausedWorkoutCard: View {
                     .background(Theme.accentTint, in: Circle())
                 VStack(alignment: .leading, spacing: 3) {
                     Text(workout.name)
-                        .font(.system(size: 17, weight: .semibold))
+                        .appFont(17, .semibold)
                         .foregroundStyle(Theme.text)
                         .lineLimit(2)
                         .multilineTextAlignment(.leading)
                     TimelineView(.periodic(from: .now, by: 30)) { context in
                         Text("\(WorkoutPause.setsText(workout)) · Paused \(pausedText(now: context.date))")
-                            .font(.system(size: 13))
+                            .appFont(13)
                             .foregroundStyle(Theme.textDim)
                     }
                 }

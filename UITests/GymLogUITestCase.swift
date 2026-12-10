@@ -20,10 +20,18 @@ class GymLogUITestCase: XCTestCase {
         }
     }
 
+    /// Set after the first launch of a test: later launches reopen the same test store.
+    private var launchedInThisTest = false
+
     /// `cleanStart`: cancel any active workout and land on the Start tab.
+    /// Every launch uses the DEBUG test store (`-gymlogTestStore`), never the simulator's normal store. The first launch
+    /// of each test starts from the clean post-import snapshot (`fresh`), so workouts finished by earlier tests never
+    /// pile up; later launches in the same test keep what it did (`keep`, for relaunch checks).
     func launch(cleanStart: Bool = true, extra: [String] = []) {
         app = XCUIApplication()
-        app.launchArguments = ["-gymlogProvisionalNotifications", "YES"] + (cleanStart ? ["-gymlogScreen", "start"] : []) + extra
+        let store = ["-gymlogTestStore", launchedInThisTest ? "keep" : "fresh"]
+        launchedInThisTest = true
+        app.launchArguments = ["-gymlogProvisionalNotifications", "YES"] + store + (cleanStart ? ["-gymlogScreen", "start"] : []) + extra
         app.launch()
         // First launch imports 1,349 workouts; afterwards the tab bar shows almost at once.
         XCTAssert(app.tabBars.firstMatch.waitForExistence(timeout: 240), "tab bar never appeared")
