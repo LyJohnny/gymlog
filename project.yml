@@ -1,0 +1,103 @@
+name: GymLog
+options:
+  bundleIdPrefix: com.johnnyly
+  deploymentTarget:
+    iOS: "26.0"
+    watchOS: "26.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    CODE_SIGN_STYLE: Automatic
+    MARKETING_VERSION: "1.0"
+    CURRENT_PROJECT_VERSION: "1"
+  configs:
+    Debug:
+      # Simulator builds are ad-hoc signed ("Sign to Run Locally"); no team needed.
+      CODE_SIGN_IDENTITY[sdk=iphonesimulator*]: "-"
+      CODE_SIGN_IDENTITY[sdk=watchsimulator*]: "-"
+packages:
+  GymCore:
+    path: Packages/GymCore
+targets:
+  GymLog:
+    type: application
+    platform: iOS
+    sources:
+      - App
+      - path: data/strong_workouts.csv
+        buildPhase: resources
+    dependencies:
+      - package: GymCore
+      - target: GymLogWidgets
+      - target: GymLogWatch
+    entitlements:
+      path: App/GymLog.entitlements
+      properties:
+        com.apple.security.application-groups: [group.com.johnnyly.gymlog]
+    info:
+      path: App/Info.plist
+      properties:
+        CFBundleDisplayName: GymLog
+        UILaunchScreen: {}
+        UIApplicationSupportsIndirectInputEvents: true
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        UIUserInterfaceStyle: Dark
+        NSSupportsLiveActivities: true
+        NSHealthShareUsageDescription: GymLog reads your workouts to avoid duplicates in Apple Health.
+        NSHealthUpdateUsageDescription: GymLog saves your finished workouts to Apple Health.
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.johnnyly.gymlog
+        TARGETED_DEVICE_FAMILY: "1"
+        ASSETCATALOG_COMPILER_APPICON_NAME: ""
+  GymLogWidgets:
+    type: app-extension
+    platform: iOS
+    sources: [Widgets]
+    dependencies:
+      - package: GymCore
+    entitlements:
+      path: Widgets/GymLogWidgets.entitlements
+      properties:
+        com.apple.security.application-groups: [group.com.johnnyly.gymlog]
+    info:
+      path: Widgets/Info.plist
+      properties:
+        CFBundleDisplayName: GymLog Widgets
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.johnnyly.gymlog.widgets
+        TARGETED_DEVICE_FAMILY: "1"
+  GymLogWatch:
+    type: application
+    platform: watchOS
+    sources: [Watch]
+    dependencies:
+      - package: GymCore
+    info:
+      path: Watch/Info.plist
+      properties:
+        CFBundleDisplayName: GymLog
+        WKApplication: true
+        WKCompanionAppBundleIdentifier: com.johnnyly.gymlog
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.johnnyly.gymlog.watchkitapp
+        TARGETED_DEVICE_FAMILY: "4"
+        ASSETCATALOG_COMPILER_APPICON_NAME: ""
+schemes:
+  GymLog:
+    build:
+      targets:
+        GymLog: all
+    run:
+      config: Debug
+  GymLogWatch:
+    build:
+      targets:
+        GymLogWatch: all
+    run:
+      config: Debug
