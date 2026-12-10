@@ -11,6 +11,8 @@
 - Media lookup uses a stable `libraryKey` (original built-in name, backfilled at launch), so renaming a built-in keeps its pictures. Deleting an exercise or "Delete all data" also deletes the photo files.
 - "Graphite blue" restyle (2026-12-10): deeper black, brighter blue, each exercise in its own card, completed set rows turn green; same layout and controls. Tokens in `docs/SPEC.md`; before/after shots `docs/reference/shots/style-*`.
 
+- Body-part grouping (2026-12-10): Start templates under collapsible body-part headers (his 21: Legs 7, Chest 2, Back 3, Shoulders 4, Arms 5; group = first exercise) and Exercises in body-part sections with jump chips; "Recent" / "Used First" switches bring back the old lists. Shots `docs/reference/shots/group-*`.
+
 ## Not verified (needs a real iPhone / watch)
 
 - Notification banner and sound at end of rest, Live Activity on the real lock screen, widgets on the home screen.

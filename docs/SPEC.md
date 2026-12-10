@@ -51,6 +51,11 @@ Profile / History / Start Workout (+, centre, default) / Exercises / Measure.
 - "My Templates (N)" then a 2-column grid of cards: name (bold, 2 lines), exercise list (dim, small),
   bottom-left clock icon + last performed ("7 days ago", "12 minutes ago", or a date when > 30 days). "..." chip per
   card: Edit, Rename, Duplicate, Move to folder, Delete (confirm).
+- GymLog extra: the grid is grouped under body-part headers (default, "By Body Part" in the Templates "..." menu;
+  "Recent" there gives the flat grid). Fixed order Legs, Chest, Back, Shoulders, Arms, Core, Full Body, Cardio,
+  Other; only groups with templates show. A template's group = its FIRST exercise's body part (no exercises ->
+  Other). Header "Legs 7" with a chevron: tap to collapse/expand, remembered. Inside a group the "My Templates" sort
+  order applies (most recent first by default). Search shows a flat result grid. Logic: `GymCore/BodyPartGrouping`.
 - Tap a card -> template preview sheet (exercises, last performed) with a big "Start Workout" button.
   GymLog extra: long-press or a setting "Start templates with one tap" skips the preview (default ON for Johnny).
 - If a workout is already active, starting another asks: Resume current / Finish it and start new / Cancel.
@@ -113,7 +118,12 @@ Profile / History / Start Workout (+, centre, default) / Exercises / Measure.
   Tap a day -> jumps to that day in History.
 
 ### Exercises
-- Searchable list, sections A-Z, filter by body part and category. Row: name, body part, times performed.
+- Searchable list, filter by body part and category. Row: name, body part, times performed.
+- Order switch (arrows chip right of the filters), remembered: "By Body Part" (default) = sticky body-part sections
+  in the Start order, each with used exercises first (most performed) then the rest A-Z, plus a row of body-part
+  chips that jump to a section; "Used First" = a "Used (N)" section then A-Z letters. Searching in body-part mode
+  shows one flat list (no headers, no chips); a body-part filter shows just that group.
+- The add-exercise picker is a separate plain list (not grouped).
 - "New" creates a custom exercise (name, category, body part).
 - Detail has 4 tabs like Strong: About (notes/instructions), History (every session's sets), Charts (best set est. 1RM,
   max weight, total volume, best-set reps over time; Swift Charts with 3M / 1Y / All), Records (est. 1RM, max weight,
