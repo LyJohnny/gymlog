@@ -155,13 +155,24 @@ struct ActiveWorkoutView: View {
             Spacer()
             if scrolled {
                 TimelineView(.periodic(from: .now, by: 1)) { context in
-                    Text(Fmt.clock(max(0, (session.plannedEnd ?? context.date).timeIntervalSince(workout.startedAt))))
+                    Text(Fmt.clock(workout.duration(now: session.plannedEnd ?? context.date)))
                         .font(.system(size: 17, weight: .medium)).monospacedDigit()
                         .foregroundStyle(Theme.textDim)
                 }
                 .transition(.opacity)
                 Spacer()
             }
+            Button { pause() } label: {
+                Image(systemName: "pause.fill")
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(Theme.text)
+                    .frame(width: 44, height: 34)
+                    .background(Theme.field, in: RoundedRectangle(cornerRadius: 8))
+            }
+            .frame(minHeight: 44)
+            .accessibilityLabel("Pause workout")
+            .accessibilityHint("Saves it on the Start screen so you can do another workout and come back")
+            .accessibilityIdentifier("pauseButton")
             Button("Finish") {
                 screen.focus = nil
                 if hasUnfinishedSets { askFinish = true } else { finish(discard: false) }
@@ -195,6 +206,7 @@ struct ActiveWorkoutView: View {
                         editingNote = true
                         noteFocused = true
                     }
+                    Button("Pause Workout", systemImage: "pause.circle") { pause() }
                 } label: { ChipLabel().frame(width: 44, height: 44).contentShape(Rectangle()) }
                 .padding(.vertical, -10)
                 .accessibilityLabel("Workout options")
@@ -202,7 +214,7 @@ struct ActiveWorkoutView: View {
             Label(workout.startedAt.formatted(.dateTime.month(.abbreviated).day().year()), systemImage: "calendar")
                 .labelStyle(CompactLabelStyle())
             TimelineView(.periodic(from: .now, by: 1)) { context in
-                Label(Fmt.clock(max(0, (session.plannedEnd ?? context.date).timeIntervalSince(workout.startedAt))), systemImage: "clock")
+                Label(Fmt.clock(workout.duration(now: session.plannedEnd ?? context.date)), systemImage: "clock")
                     .labelStyle(CompactLabelStyle()).monospacedDigit()
             }
             if editingNote || !workout.notes.isEmpty {
@@ -247,6 +259,11 @@ struct ActiveWorkoutView: View {
             TimerPanel(screen: screen)
                 .transition(.move(edge: .bottom))
         }
+    }
+
+    private func pause() {
+        screen.focus = nil
+        session.pause()
     }
 
     private func finish(discard: Bool) {

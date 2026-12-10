@@ -43,9 +43,10 @@ public enum QuickSet {
         case notFound
     }
 
-    /// The unfinished workout (`endedAt == nil`), newest first.
+    /// The active workout: unfinished and not paused (`WorkoutPause`), newest first. A paused workout is never
+    /// returned, so lock-screen Done/Skip and the Live Activity ignore it.
     public static func activeWorkout(in context: ModelContext) -> Workout? {
-        var d = FetchDescriptor<Workout>(predicate: #Predicate { $0.endedAt == nil },
+        var d = FetchDescriptor<Workout>(predicate: #Predicate { $0.endedAt == nil && $0.pausedAt == nil },
                                          sortBy: [SortDescriptor(\.startedAt, order: .reverse)])
         d.fetchLimit = 1
         return try? context.fetch(d).first
@@ -83,7 +84,7 @@ public enum QuickSet {
     public static func progress(of workout: Workout, in context: ModelContext) -> WorkoutProgress {
         let sets = workout.entries.flatMap(\.sets)
         let next = nextUnchecked(in: workout)
-        return WorkoutProgress(workoutID: workout.id, name: workout.name, startedAt: workout.startedAt,
+        return WorkoutProgress(workoutID: workout.id, name: workout.name, startedAt: workout.clockStart,
                                setsDone: sets.filter(\.isCompleted).count, setsTotal: sets.count, nextSetID: next?.id,
                                nextExercise: next?.workoutExercise?.exercise?.name ?? "",
                                nextSetText: next.map { setText(for: $0, in: context) } ?? "")
@@ -120,7 +121,7 @@ public enum QuickSet {
             timer = .start(seconds: TimeInterval(set.restSeconds), now: now, setID: set.id,
                            exerciseName: set.workoutExercise?.exercise?.name ?? "", nextSetText: next.text,
                            nextSetNumber: next.number, setCount: next.count,
-                           workoutName: workout.name, workoutStartedAt: workout.startedAt)
+                           workoutName: workout.name, workoutStartedAt: workout.clockStart)
         }
         try context.save()
         return .completed(timer)

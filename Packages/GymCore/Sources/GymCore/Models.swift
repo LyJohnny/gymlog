@@ -134,10 +134,14 @@ public final class Workout {
     public var id: UUID = UUID()
     public var name: String = ""
     public var startedAt: Date = Date()
-    /// nil = the active (unfinished) workout.
+    /// nil = unfinished: the active workout, or a paused one (`pausedAt != nil`).
     public var endedAt: Date?
     public var notes: String = ""
     public var templateID: UUID?
+    /// When it was paused; nil while active or finished. A paused workout is unfinished but not the active one.
+    public var pausedAt: Date?
+    /// Seconds spent paused in earlier pause/resume rounds (not counting a pause still running). Excluded from duration.
+    public var pausedSeconds: Double?
 
     @Relationship(deleteRule: .cascade, inverse: \WorkoutExercise.workout)
     public var entries: [WorkoutExercise] = []
@@ -151,9 +155,16 @@ public final class Workout {
     }
 
     public var sortedEntries: [WorkoutExercise] { entries.sorted { $0.order < $1.order } }
-    public var isActive: Bool { endedAt == nil }
-    /// Seconds from start to end (or to `now` while active).
-    public func duration(now: Date = Date()) -> TimeInterval { (endedAt ?? now).timeIntervalSince(startedAt) }
+    /// Unfinished and not paused.
+    public var isActive: Bool { endedAt == nil && pausedAt == nil }
+    /// Unfinished and paused.
+    public var isPaused: Bool { endedAt == nil && pausedAt != nil }
+    /// Seconds from start to end (to the pause while paused, to `now` while active), minus the time spent paused.
+    public func duration(now: Date = Date()) -> TimeInterval {
+        max(0, (endedAt ?? pausedAt ?? now).timeIntervalSince(startedAt) - (pausedSeconds ?? 0))
+    }
+    /// `startedAt` moved later by the time spent paused, so a clock counting up from it shows the honest duration.
+    public var clockStart: Date { startedAt.addingTimeInterval(pausedSeconds ?? 0) }
 }
 
 @Model

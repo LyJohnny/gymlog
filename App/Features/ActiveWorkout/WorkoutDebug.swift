@@ -5,8 +5,8 @@ import SwiftUI
 
 /// DEBUG launch argument `-gymlogScreen <name>` to reach workout states without tapping:
 /// start, active, editing, activeResting, minimized, summary,
-/// restToast (set 2 rests 4 s, so the "Rest complete" toast shows about 4 s after launch). Each (except start) discards any active workout and
-/// starts the "Chest Press Machine" template.
+/// restToast (set 2 rests 4 s, so the "Rest complete" toast shows about 4 s after launch). Each discards any active and
+/// paused workout, and (except start) starts the "Chest Press Machine" template.
 enum WorkoutDebug {
     static var screen: String? { UserDefaults.standard.string(forKey: "gymlogScreen") }
 
@@ -35,6 +35,7 @@ enum WorkoutDebug {
         guard let screen, ["start", "active", "editing", "activeResting", "minimized", "summary", "restToast"].contains(screen) else { return }
         tab.wrappedValue = .start
         session.cancel()
+        for paused in WorkoutPause.pausedWorkouts(in: context) { session.discardPaused(paused) }
         guard screen != "start" else { return }
         var d = FetchDescriptor<WorkoutTemplate>(predicate: #Predicate { $0.name == "Chest Press Machine" })
         d.fetchLimit = 1

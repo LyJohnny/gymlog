@@ -8,6 +8,8 @@ struct StartView: View {
     @Environment(WorkoutSession.self) private var session
     @Query private var templates: [WorkoutTemplate]
     @Query private var today: [Workout]
+    /// Paused workouts (`WorkoutPause`), most recently paused first.
+    @Query private var paused: [Workout]
     @AppStorage(AppSettings.Key.oneTapStart, store: GymStore.sharedDefaults) private var oneTapStart = true
     @AppStorage("templateSortV2") private var sortRaw = TemplateSort.recent.rawValue
 
@@ -22,6 +24,11 @@ struct StartView: View {
     @State private var pendingStart: PendingStart?
     /// "Finish It and Start New" finished a workout whose template would change: ask before starting the next one.
     @State private var pendingUpdate: PendingUpdate?
+    /// Resume tapped while another workout is active: pause or finish that one first.
+    @State private var pendingResume: Workout?
+    /// Finish of a paused workout with unchecked sets: complete or discard them.
+    @State private var finishingPaused: Workout?
+    @State private var discardingPaused: Workout?
 
     enum TemplateSort: String, CaseIterable {
         case recent, custom, name, lastPerformed
@@ -45,6 +52,8 @@ struct StartView: View {
         let id = UUID()
         let finished: Workout
         let next: WorkoutTemplate?
+        /// Resume this paused workout instead of starting `next`.
+        var resume: Workout?
     }
 
     struct PendingStart: Identifiable {
@@ -56,6 +65,8 @@ struct StartView: View {
         let start = Calendar.current.startOfDay(for: Date())
         _today = Query(filter: #Predicate<Workout> { $0.startedAt >= start && $0.endedAt != nil },
                        sort: \Workout.startedAt)
+        _paused = Query(filter: #Predicate<Workout> { $0.endedAt == nil && $0.pausedAt != nil },
+                        sort: \Workout.pausedAt, order: .reverse)
     }
 
     private var sorted: [WorkoutTemplate] {
@@ -105,6 +116,7 @@ struct StartView: View {
                         .buttonStyle(.plain)
                         .padding(.top, -6)
                         .accessibilityIdentifier("startEmpty")
+                        if !paused.isEmpty { pausedSection }
                         if !today.isEmpty { todayStrip }
                         templatesHeader
                     }
@@ -196,27 +208,56 @@ struct StartView: View {
         }
         .confirmationDialog("A workout is already in progress", isPresented: Binding(get: { pendingStart != nil }, set: { if !$0 { pendingStart = nil } }),
                             titleVisibility: .visible, presenting: pendingStart) { pending in
+            Button("Pause It and Start New") { session.pause(); start(pending.template) }
             Button("Resume \(session.activeWorkout?.name ?? "Current Workout")") { session.isExpanded = true }
-            Button("Finish It and Start New") {
-                let summary = session.finish(discardUnfinished: true, present: false)
-                if let summary, summary.wouldUpdateTemplate, !summary.templateUpdated {
-                    // Same prompt as the finish summary, answered before the next workout starts.
-                    pendingUpdate = PendingUpdate(finished: summary.workout, next: pending.template)
-                } else {
-                    start(pending.template)
-                }
-            }
+            Button("Finish It and Start New") { finishCurrent(next: pending.template, resume: nil) }
             Button("Cancel", role: .cancel) {}
         } message: { _ in
-            Text("Unfinished sets in the current workout are discarded when you finish it.")
+            Text("Paused workouts wait here until you come back. Finishing discards unfinished sets.")
+        }
+        .confirmationDialog("Resume \(pendingResume?.name ?? "workout")?", isPresented: Binding(get: { pendingResume != nil }, set: { if !$0 { pendingResume = nil } }),
+                            titleVisibility: .visible, presenting: pendingResume) { workout in
+            Button("Pause Current and Resume") { session.pause(); session.resume(workout) }
+            Button("Finish Current and Resume") { finishCurrent(next: nil, resume: workout) }
+            Button("Cancel", role: .cancel) {}
+        } message: { _ in
+            Text("\(session.activeWorkout?.name ?? "Another workout") is in progress. Finishing it discards its unfinished sets.")
+        }
+        .confirmationDialog("Finish workout?", isPresented: Binding(get: { finishingPaused != nil }, set: { if !$0 { finishingPaused = nil } }),
+                            titleVisibility: .visible, presenting: finishingPaused) { workout in
+            Button("Complete Unfinished Sets") { session.finish(workout, discardUnfinished: false) }
+            Button("Discard Unfinished Sets", role: .destructive) { session.finish(workout, discardUnfinished: true) }
+            Button("Cancel", role: .cancel) {}
+        } message: { _ in
+            Text("Unfinished sets will be discarded unless you complete them.")
+        }
+        .confirmationDialog("Discard this workout?", isPresented: Binding(get: { discardingPaused != nil }, set: { if !$0 { discardingPaused = nil } }),
+                            titleVisibility: .visible, presenting: discardingPaused) { workout in
+            Button("Discard Workout", role: .destructive) { session.discardPaused(workout) }
+            Button("Cancel", role: .cancel) {}
+        } message: { workout in
+            Text("\(workout.name) and its \(WorkoutPause.setsText(workout)) will be deleted.")
         }
         .alert("Update Template", isPresented: Binding(get: { pendingUpdate != nil }, set: { if !$0 { pendingUpdate = nil } }),
                presenting: pendingUpdate) { update in
-            Button("Update Values") { session.updateTemplateFromWorkout(update.finished); start(update.next) }
-            Button("Keep Original", role: .cancel) { start(update.next) }
+            Button("Update Values") { session.updateTemplateFromWorkout(update.finished); proceed(update) }
+            Button("Keep Original", role: .cancel) { proceed(update) }
         } message: { _ in
             Text("You've made changes from your original template. Would you like to update it?")
         }
+    }
+
+    private var pausedSection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Paused").font(.system(size: 16, weight: .semibold))
+            ForEach(paused) { workout in
+                PausedWorkoutCard(workout: workout,
+                                  onResume: { requestResume(workout) },
+                                  onFinish: { finishPaused(workout) },
+                                  onDiscard: { discardingPaused = workout })
+            }
+        }
+        .padding(.top, 4)
     }
 
     private var searchField: some View {
@@ -292,6 +333,39 @@ struct StartView: View {
 
     private func start(_ template: WorkoutTemplate?) {
         if let template { session.start(template: template) } else { session.startEmpty() }
+    }
+
+    // MARK: Paused workouts
+
+    private func requestResume(_ workout: Workout) {
+        if session.activeWorkout != nil { pendingResume = workout } else { session.resume(workout) }
+    }
+
+    /// Same finish path as the workout sheet (summary, PRs, template merge); asks about unchecked sets first.
+    private func finishPaused(_ workout: Workout) {
+        if workout.entries.contains(where: { $0.sets.contains { !$0.isCompleted } }) {
+            finishingPaused = workout
+        } else {
+            session.finish(workout, discardUnfinished: false)
+        }
+    }
+
+    /// "Finish It and Start New" / "Finish Current and Resume": finishes the active workout (unfinished sets
+    /// discarded), asks about the template if it would change, then starts `next` or resumes `resume`.
+    private func finishCurrent(next: WorkoutTemplate?, resume: Workout?) {
+        let summary = session.finish(discardUnfinished: true, present: false)
+        if let summary, summary.wouldUpdateTemplate, !summary.templateUpdated {
+            // Same prompt as the finish summary, answered before the next workout starts.
+            pendingUpdate = PendingUpdate(finished: summary.workout, next: next, resume: resume)
+        } else if let resume {
+            session.resume(resume)
+        } else {
+            start(next)
+        }
+    }
+
+    private func proceed(_ update: PendingUpdate) {
+        if let resume = update.resume { session.resume(resume) } else { start(update.next) }
     }
 
     /// "Chest Press 4 sets" per exercise done today (repeats of the same exercise are summed), in order done.

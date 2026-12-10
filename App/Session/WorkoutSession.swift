@@ -29,7 +29,8 @@ final class WorkoutSession {
         var text: String { [title, detail].compactMap { $0 }.joined(separator: " ") }
     }
 
-    /// The unfinished workout (`endedAt == nil`), restored from the store on launch.
+    /// The active workout (unfinished and not paused: `QuickSet.activeWorkout`), restored from the store on launch.
+    /// Paused workouts are never active; they wait on the Start screen (`WorkoutPause`).
     private(set) var activeWorkout: Workout?
     /// The running/paused rest timer, nil when not resting.
     private(set) var restTimer: RestTimerState?
@@ -57,10 +58,9 @@ final class WorkoutSession {
         self.context = context
         self.settings = settings
         self.timer = timer ?? PersistingRestTimerController()
-        var active = FetchDescriptor<Workout>(predicate: #Predicate { $0.endedAt == nil },
-                                              sortBy: [SortDescriptor(\.startedAt, order: .reverse)])
-        active.fetchLimit = 1
-        activeWorkout = try? context.fetch(active).first
+        // Never two active workouts: a leftover second one (crash mid-switch) is paused, the newest stays active.
+        if WorkoutPause.enforceSingleActive(in: context) > 0 { try? context.save() }
+        activeWorkout = QuickSet.activeWorkout(in: context)
         isExpanded = activeWorkout != nil
         let saved = activeWorkout == nil ? nil : self.timer.loadPersisted()
         if let saved, saved.isFinished(), !saved.isPaused {
@@ -84,10 +84,7 @@ final class WorkoutSession {
     /// Re-reads the rest timer (app-group defaults) and the active workout from the store after something outside this
     /// session changed them (lock-screen Skip/Done intents), or when the app comes back to the foreground.
     func reloadRestTimerFromStore() {
-        var active = FetchDescriptor<Workout>(predicate: #Predicate { $0.endedAt == nil },
-                                              sortBy: [SortDescriptor(\.startedAt, order: .reverse)])
-        active.fetchLimit = 1
-        let workout = try? context.fetch(active).first
+        let workout = QuickSet.activeWorkout(in: context)
         if workout?.persistentModelID != activeWorkout?.persistentModelID { activeWorkout = workout; previousCache = [:] }
         // Set values need no refetch: intents write through the app's main context (SharedStoreAccess.appContainer).
         let stored = activeWorkout == nil ? nil : RestTimerStore().load()
@@ -141,6 +138,40 @@ final class WorkoutSession {
         TemplateMerge.populate(workout, repeating: past, template: template(for: past))
         begin(workout)
         return workout
+    }
+
+    // MARK: Pausing
+
+    /// Pauses the active workout to come back to it later: it stops being active, its rest timer is cancelled
+    /// everywhere (store, notification, Live Activity, watch via the snapshot) and paused time stops counting.
+    /// No-op when nothing is active (pausing twice changes nothing).
+    func pause(now: Date = Date()) {
+        guard let workout = activeWorkout else { return }
+        recordRestTaken(now: now)
+        setTimer(nil)
+        WorkoutPause.pause(workout, now: now)
+        activeWorkout = nil
+        plannedEnd = nil
+        isExpanded = false
+        previousCache = [:]
+        save()
+    }
+
+    /// Makes a paused workout active again with everything intact; no rest timer is restarted. False (nothing
+    /// changed) when it is not paused any more, or another workout is active (pause or finish that one first).
+    @discardableResult
+    func resume(_ workout: Workout, now: Date = Date()) -> Bool {
+        guard activeWorkout == nil, !workout.isDeleted, workout.isPaused else { return false }
+        WorkoutPause.resume(workout, now: now)
+        begin(workout)
+        return true
+    }
+
+    /// Deletes a paused workout ("Discard"). Never touches the active one.
+    func discardPaused(_ workout: Workout) {
+        guard !workout.isDeleted, workout.isPaused else { return }
+        context.delete(workout)
+        save()
     }
 
     private func begin(_ workout: Workout) {
@@ -331,15 +362,21 @@ final class WorkoutSession {
 
     // MARK: Finishing
 
-    /// Ends the active workout: unfinished sets are discarded or completed with placeholders, PRs recomputed, template
-    /// updated if `settings.alwaysUpdateTemplate` and it changed. Sets `presentedSummary` when `present`.
-    /// A workout left with no sets is discarded (returns nil).
+    /// Ends the active workout, or `paused` (a paused workout finished from the Start screen without resuming it; it
+    /// ends at the moment it was paused): unfinished sets are discarded or completed with placeholders, PRs
+    /// recomputed, template updated if `settings.alwaysUpdateTemplate` and it changed. Sets `presentedSummary` when
+    /// `present`. A workout left with no sets is discarded (returns nil). Nil when there is nothing to finish
+    /// (already finished, deleted, or `paused` is not paused), so a second call is harmless.
     @discardableResult
-    func finish(discardUnfinished: Bool, present: Bool = true, now: Date = Date()) -> FinishSummary? {
-        guard let workout = activeWorkout else { return nil }
-        let end = plannedEnd ?? now
-        recordRestTaken(now: now)
-        setTimer(nil)
+    func finish(_ paused: Workout? = nil, discardUnfinished: Bool, present: Bool = true, now: Date = Date()) -> FinishSummary? {
+        guard let workout = paused ?? activeWorkout, !workout.isDeleted, workout.endedAt == nil else { return nil }
+        if paused != nil, !workout.isPaused { return nil }
+        let isActive = workout === activeWorkout
+        let end = WorkoutPause.finishEnd(for: workout, planned: isActive ? plannedEnd : nil, now: now)
+        if isActive {
+            recordRestTaken(now: now)
+            setTimer(nil)
+        }
         if !discardUnfinished {
             for entry in workout.entries {
                 let placeholders = placeholders(for: entry)
@@ -352,10 +389,17 @@ final class WorkoutSession {
         }
         // Discarding keeps each set's template origin, so the merge below never shifts values onto the wrong set.
         TemplateMerge.discardUnfinished(workout, in: context)
-        guard !workout.entries.isEmpty else { cancel(); return nil }
-        workout.endedAt = max(end, workout.startedAt)
-        activeWorkout = nil
-        plannedEnd = nil
+        guard !workout.entries.isEmpty else {
+            if isActive { cancel() } else { context.delete(workout); save() }
+            return nil
+        }
+        workout.endedAt = end
+        workout.pausedAt = nil
+        if isActive {
+            activeWorkout = nil
+            plannedEnd = nil
+        }
+        previousCache = [:] // the finished workout may now be another exercise's "Previous"
         let template = template(for: workout)
         template?.lastPerformedAt = workout.startedAt
         save()
@@ -372,7 +416,7 @@ final class WorkoutSession {
         let summary = FinishSummary(workout: workout, duration: workout.duration(), volume: Stats.volume(workout),
                                     prCount: Stats.prCount(workout), workoutNumber: number,
                                     wouldUpdateTemplate: wouldUpdate, templateUpdated: autoUpdate)
-        if present { presentedSummary = summary } else { isExpanded = false }
+        if present { presentedSummary = summary } else if isActive { isExpanded = false }
         return summary
     }
 
@@ -512,7 +556,7 @@ final class WorkoutSession {
                       exerciseName: next?.exerciseName ?? owner?.workoutExercise?.exercise?.name ?? "",
                       nextSetText: next?.text ?? (owner == nil ? "" : "Last set done"),
                       nextSetNumber: next?.number, setCount: next?.count,
-                      workoutName: activeWorkout?.name, workoutStartedAt: activeWorkout?.startedAt)
+                      workoutName: activeWorkout?.name, workoutStartedAt: activeWorkout?.clockStart)
     }
 
     /// The next unchecked set of the same exercise after `set`: "90 lb x 8 (set 3 of 4)" with placeholders filled in.
