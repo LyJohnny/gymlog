@@ -112,6 +112,8 @@ struct ProfileView: View {
                     RuleMark(y: .value("Goal", weeklyGoal))
                         .foregroundStyle(Theme.good)
                         .lineStyle(StrokeStyle(lineWidth: 1.5, dash: [5, 4]))
+                        .accessibilityLabel("Weekly goal")
+                        .accessibilityValue("\(weeklyGoal) gym days")
                         .annotation(position: .top, alignment: .leading) {
                             Text("Goal \(weeklyGoal)").font(.caption2.bold()).foregroundStyle(Theme.good)
                         }

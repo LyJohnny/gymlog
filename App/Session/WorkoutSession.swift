@@ -230,8 +230,10 @@ final class WorkoutSession {
     @discardableResult
     func addSet(to entry: WorkoutExercise) -> SetEntry {
         let last = entry.sortedSets.last
+        // An untouched last set only shows placeholders; copy what it shows, or the new set would come up blank.
+        let shown = last.map { placeholder(for: $0) }
         let set = SetEntry(order: (last?.order ?? -1) + 1, type: last?.type == .warmup ? .normal : (last?.type ?? .normal),
-                           weight: last?.weight, reps: last?.reps, seconds: last?.seconds,
+                           weight: last?.weight ?? shown?.weight, reps: last?.reps ?? shown?.reps, seconds: last?.seconds,
                            restSeconds: last?.restSeconds ?? entry.exercise?.defaultRestSeconds ?? settings.defaultRest)
         entry.sets.append(set)
         save()

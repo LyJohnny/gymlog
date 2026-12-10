@@ -213,4 +213,33 @@ final class WorkoutFlowTests: GymLogUITestCase {
         wait(app.buttons["Delete"]).tap()
         wait(app.buttons["Delete Template"]).tap()
     }
+
+    /// The keypad must never hide the field it is typing into: 9 sets, walk every field with Next.
+    func testKeypadKeepsFocusedFieldVisible() {
+        launch()
+        templateCard("Chest Press Machine").tap()
+        wait(app.buttons["check-0-0"])
+        var count = 0
+        while app.buttons["check-0-\(count)"].exists { count += 1 }
+        for _ in count..<9 {
+            let add = app.buttons["addSet-0"]
+            scrollTo(add, in: app.collectionViews.firstMatch)
+            add.tap()
+        }
+        XCTAssertNotEqual(value("weight-0-8"), "empty", "an added set came up blank")
+        app.swipeDown(velocity: .slow) // back to the top of the list (not enough to minimise)
+        if !app.buttons["weight-0-0"].isHittable { app.collectionViews.firstMatch.swipeDown() }
+        app.buttons["weight-0-0"].tap()
+        for set in 0..<9 {
+            for kind in ["weight", "reps"] {
+                let field = app.buttons["\(kind)-0-\(set)"]
+                XCTAssert(waitUntil(2) { field.exists && field.isHittable }, "\(kind) of set \(set + 1) hidden behind the keypad")
+                if set == 8 && kind == "reps" { shot("a", "15-keypad-last-set") } else { app.buttons["key-next"].tap() }
+            }
+        }
+        XCTAssertEqual(app.buttons["key-next"].label, "Done")
+        app.buttons["key-next"].tap()
+        XCTAssert(waitGone(app.buttons["key-1"]))
+        cancelActiveWorkoutViaUI()
+    }
 }

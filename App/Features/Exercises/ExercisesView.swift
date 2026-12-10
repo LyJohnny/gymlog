@@ -75,7 +75,7 @@ struct ExercisesView: View {
             .scrollContentBackground(.hidden)
             .background(Theme.bg)
             .navigationTitle("Exercises")
-            .searchable(text: $search, prompt: "Search exercises")
+            .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search exercises")
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("New") { creating = true }
