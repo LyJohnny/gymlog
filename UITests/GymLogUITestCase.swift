@@ -1,0 +1,113 @@
+import XCTest
+
+/// Shared launch, waiting and screenshot helpers. Every test starts from a known state: no active workout
+/// (`-gymlogScreen start` cancels it) and provisional notifications (no permission prompt).
+class GymLogUITestCase: XCTestCase {
+    var app: XCUIApplication!
+
+    /// docs/reference/shots in the repo (the simulator test runner can write to the Mac's file system).
+    static let shotsDir = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+        .appendingPathComponent("docs/reference/shots")
+
+    override func setUp() {
+        continueAfterFailure = false
+        addUIInterruptionMonitor(withDescription: "System alert") { alert in
+            for label in ["Allow", "OK", "Don't Allow", "Not Now"] where alert.buttons[label].exists {
+                alert.buttons[label].tap()
+                return true
+            }
+            return false
+        }
+    }
+
+    /// `cleanStart`: cancel any active workout and land on the Start tab.
+    func launch(cleanStart: Bool = true, extra: [String] = []) {
+        app = XCUIApplication()
+        app.launchArguments = ["-gymlogProvisionalNotifications", "YES"] + (cleanStart ? ["-gymlogScreen", "start"] : []) + extra
+        app.launch()
+        // First launch imports 1,349 workouts; afterwards the tab bar shows almost at once.
+        XCTAssert(app.tabBars.firstMatch.waitForExistence(timeout: 240), "tab bar never appeared")
+        if cleanStart { XCTAssert(waitGone(app.buttons["miniBar"], timeout: 5)) }
+    }
+
+    func el(_ id: String) -> XCUIElement { app.descendants(matching: .any)[id] }
+
+    @discardableResult
+    func wait(_ e: XCUIElement, _ timeout: TimeInterval = 5, _ message: String = "", file: StaticString = #filePath, line: UInt = #line) -> XCUIElement {
+        XCTAssert(e.waitForExistence(timeout: timeout), "missing: \(e) \(message)", file: file, line: line)
+        return e
+    }
+
+    func waitGone(_ e: XCUIElement, timeout: TimeInterval = 5) -> Bool {
+        let p = NSPredicate(format: "exists == false")
+        return XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: p, object: e)], timeout: timeout) == .completed
+    }
+
+    func waitUntil(_ timeout: TimeInterval = 5, _ condition: () -> Bool) -> Bool {
+        let end = Date().addingTimeInterval(timeout)
+        while Date() < end {
+            if condition() { return true }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.2))
+        }
+        return condition()
+    }
+
+    /// A Start-screen template card; the grid is lazy, so scroll down until it is loaded and on screen.
+    func templateCard(_ name: String, timeout: TimeInterval = 240) -> XCUIElement {
+        wait(app.buttons["startEmpty"], timeout, "Start screen")
+        let card = app.buttons["template-\(name)"]
+        scrollTo(card, maxSwipes: 12)
+        XCTAssert(card.exists, "template \(name) not found")
+        return card
+    }
+
+    func value(_ id: String) -> String { (el(id).value as? String) ?? "" }
+
+    func tab(_ name: String) {
+        app.tabBars.buttons[name].firstMatch.tap()
+    }
+
+    /// Scrolls the main scroll view up until the element is hittable.
+    func scrollTo(_ e: XCUIElement, in container: XCUIElement? = nil, maxSwipes: Int = 8) {
+        var n = 0
+        while !(e.exists && e.isHittable) && n < maxSwipes {
+            (container ?? app).swipeUp(velocity: .slow)
+            n += 1
+        }
+    }
+
+    /// Saves a screenshot as an attachment and as docs/reference/shots/ui-<flow>-<step>.png.
+    func shot(_ flow: String, _ step: String) {
+        let screenshot = XCUIScreen.main.screenshot()
+        let attachment = XCTAttachment(screenshot: screenshot)
+        attachment.name = "ui-\(flow)-\(step)"
+        attachment.lifetime = .keepAlways
+        add(attachment)
+        try? FileManager.default.createDirectory(at: Self.shotsDir, withIntermediateDirectories: true)
+        try? screenshot.pngRepresentation.write(to: Self.shotsDir.appendingPathComponent("ui-\(flow)-\(step).png"))
+    }
+
+    /// Clock text "1:35" -> seconds.
+    func seconds(_ clock: String) -> Int {
+        let parts = clock.split(separator: ":").compactMap { Int($0) }
+        return parts.reduce(0) { $0 * 60 + $1 }
+    }
+
+    /// Drags the workout sheet down from just above its header (minimise).
+    func minimiseSheet() {
+        let finish = app.buttons["finishButton"]
+        let top = finish.coordinate(withNormalizedOffset: CGVector(dx: -2.0, dy: -0.6))
+        top.press(forDuration: 0.1, thenDragTo: top.withOffset(CGVector(dx: 0, dy: 650)))
+    }
+
+    /// Cancels the active workout through the UI if one is open.
+    func cancelActiveWorkoutViaUI() {
+        if app.buttons["miniBar"].exists { app.buttons["miniBar"].tap() }
+        let cancel = app.buttons["cancelWorkout"]
+        guard app.buttons["finishButton"].waitForExistence(timeout: 3) else { return }
+        scrollTo(cancel, in: app.collectionViews.firstMatch)
+        cancel.tap()
+        wait(app.buttons["Discard Workout"]).tap()
+        XCTAssert(waitGone(app.buttons["finishButton"]))
+    }
+}

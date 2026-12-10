@@ -131,6 +131,7 @@ struct HistoryView: View {
         ZStack(alignment: .topTrailing) {
             Button { path.append(WorkoutRoute(workout: w)) } label: { WorkoutCard(workout: w) }
                 .buttonStyle(.plain)
+                .accessibilityIdentifier("historyCard")
             WorkoutMenu(workout: w) { path.append(WorkoutRoute(workout: w, editing: true)) }
                 .padding(.top, 2)
                 .padding(.trailing, 2)

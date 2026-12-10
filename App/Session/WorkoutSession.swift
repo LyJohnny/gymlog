@@ -45,6 +45,9 @@ final class WorkoutSession {
     private var completionTask: Task<Void, Never>?
     private var toastTask: Task<Void, Never>?
     private var changePosted = false
+    /// Last time's sets per exercise for the active workout (history lookups are ~12 ms each and every render and set
+    /// check asks several times). Dropped when the workout changes; deleted entries are re-fetched.
+    private var previousCache: [PersistentIdentifier: [SetEntry]] = [:]
     private var externalObserver: NSObjectProtocol?
 
     init(context: ModelContext, settings: AppSettings = AppSettings(), timer: RestTimerController? = nil) {
@@ -82,7 +85,7 @@ final class WorkoutSession {
                                               sortBy: [SortDescriptor(\.startedAt, order: .reverse)])
         active.fetchLimit = 1
         let workout = try? context.fetch(active).first
-        if workout?.persistentModelID != activeWorkout?.persistentModelID { activeWorkout = workout }
+        if workout?.persistentModelID != activeWorkout?.persistentModelID { activeWorkout = workout; previousCache = [:] }
         // Set values need no refetch: intents write through the app's main context (SharedStoreAccess.appContainer).
         let stored = activeWorkout == nil ? nil : RestTimerStore().load()
         if stored != restTimer { restTimer = stored }
@@ -151,6 +154,7 @@ final class WorkoutSession {
     }
 
     private func begin(_ workout: Workout) {
+        previousCache = [:]
         presentedSummary = nil
         plannedEnd = nil
         activeWorkout = workout
@@ -186,7 +190,7 @@ final class WorkoutSession {
         guard let workout = activeWorkout else { return nil }
         let entry = WorkoutExercise(order: (workout.entries.map(\.order).max() ?? -1) + 1, exercise: exercise)
         workout.entries.append(entry)
-        let previous = Stats.previousSets(for: exercise, excluding: workout)
+        let previous = previousSets(for: exercise, in: workout)
         let fallbackRest = exercise.defaultRestSeconds ?? settings.defaultRest
         for i in 0..<max(1, previous.count) {
             entry.sets.append(SetEntry(order: i, restSeconds: i < previous.count ? previous[i].restSeconds : fallbackRest))
@@ -283,9 +287,26 @@ final class WorkoutSession {
         entry.sortedSets.map { placeholder(for: $0) }
     }
 
-    /// Same rule as the lock screen and watch (`QuickSet.placeholder`), so they cannot drift.
+    /// Same rule as the lock screen and watch (`QuickSet.placeholder`: the template's set at that position if it has
+    /// values, else last time's set), but with last time's sets cached for the active workout.
     func placeholder(for set: SetEntry) -> (weight: Double?, reps: Int?) {
-        QuickSet.placeholder(for: set, in: context)
+        guard let entry = set.workoutExercise, let exercise = entry.exercise,
+              let index = entry.sortedSets.firstIndex(where: { $0.id == set.id }) else { return (nil, nil) }
+        if let te = template(for: entry.workout)?.sortedExercises.first(where: { $0.exercise?.persistentModelID == exercise.persistentModelID }) {
+            let sets = te.sortedSets
+            if index < sets.count, sets[index].weight != nil || sets[index].reps != nil { return (sets[index].weight, sets[index].reps) }
+        }
+        let previous = previousSets(for: exercise, in: entry.workout)
+        return index < previous.count ? (previous[index].weight, previous[index].reps) : (nil, nil)
+    }
+
+    /// Completed sets of the last finished workout with this exercise (the "Previous" column), cached.
+    func previousSets(for exercise: Exercise, in workout: Workout?) -> [SetEntry] {
+        let key = exercise.persistentModelID
+        if let cached = previousCache[key], !cached.contains(where: { $0.isDeleted || $0.modelContext == nil }) { return cached }
+        let sets = Stats.previousSets(for: exercise, excluding: workout ?? activeWorkout)
+        previousCache[key] = sets
+        return sets
     }
 
     /// Checks one set by id with optional typed values (watch). Idempotent: an already-checked set is left alone,
@@ -360,8 +381,9 @@ final class WorkoutSession {
         try? Stats.recomputePRs(for: workout.entries.compactMap(\.exercise), in: context)
 
         let differs = template.map { differs(workout, from: $0) } ?? false
-        let autoUpdate = differs && settings.alwaysUpdateTemplate
-        if autoUpdate { updateTemplateFromWorkout(workout) }
+        // Never silently on "Finish it and start new" (present == false), and never shrinking the template.
+        let autoUpdate = differs && settings.alwaysUpdateTemplate && present
+        if autoUpdate, let template { mergeCompletedSets(of: workout, into: template) }
         let number = (try? context.fetchCount(FetchDescriptor<Workout>(predicate: #Predicate { $0.endedAt != nil }))) ?? 0
         let summary = FinishSummary(workout: workout, duration: workout.duration(), volume: Stats.volume(workout),
                                     prCount: Stats.prCount(workout), workoutNumber: number,
@@ -403,6 +425,30 @@ final class WorkoutSession {
         save()
     }
 
+    /// The "always update template values" path: copies weight, reps, type and rest of each completed set onto the
+    /// template set at the same position, appends template sets only for completed sets beyond the template, and
+    /// leaves every other template set and exercise as it was.
+    private func mergeCompletedSets(of workout: Workout, into template: WorkoutTemplate) {
+        var used = Set<PersistentIdentifier>()
+        for entry in workout.sortedEntries {
+            guard let te = template.sortedExercises.first(where: {
+                !used.contains($0.persistentModelID) && $0.exercise?.persistentModelID == entry.exercise?.persistentModelID
+            }) else { continue }
+            used.insert(te.persistentModelID)
+            let tSets = te.sortedSets
+            for (i, s) in entry.sortedSets.enumerated() where s.isCompleted {
+                if i < tSets.count {
+                    let t = tSets[i]
+                    t.weight = s.weight; t.reps = s.reps; t.type = s.type; t.restSeconds = s.restSeconds
+                } else {
+                    te.sets.append(TemplateSet(order: (te.sets.map(\.order).max() ?? -1) + 1, type: s.type, weight: s.weight,
+                                               reps: s.reps, seconds: s.seconds, restSeconds: s.restSeconds))
+                }
+            }
+        }
+        save()
+    }
+
     // MARK: Rest timer
 
     /// Ends the rest now and records the rest taken.
@@ -414,7 +460,14 @@ final class WorkoutSession {
     /// Adds or removes seconds (the +/- 15 s buttons).
     func adjustRest(by seconds: TimeInterval, now: Date = Date()) {
         guard let restTimer else { return }
-        setTimer(restTimer.adjusted(by: seconds, now: now))
+        let adjusted = restTimer.adjusted(by: seconds, now: now)
+        if adjusted.isFinished(at: now) {
+            // Adjusted down to 0 (also while paused, where nothing would ever end it): the rest is over.
+            recordRestTaken(now: now)
+            setTimer(nil)
+        } else {
+            setTimer(adjusted)
+        }
     }
 
     func pauseRest(now: Date = Date()) {
@@ -476,6 +529,9 @@ final class WorkoutSession {
     /// The rest ran out in the foreground: record it, clear the timer, haptic + toast (skipped when the app only
     /// noticed it long after, e.g. on return from the background where the notification already told him).
     private func restDidComplete(_ state: RestTimerState) {
+        // A lock-screen/watch command may have replaced the timer behind our back (e.g. Done on the next set started a
+        // new rest): never clear a timer we were not watching.
+        guard RestTimerStore().load() == state else { reloadRestTimerFromStore(); return }
         let late = -state.endsAt.timeIntervalSinceNow
         set(id: state.setID)?.restTakenSeconds = Int(state.total)
         let next = nextSet(after: set(id: state.setID))

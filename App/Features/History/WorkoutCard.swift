@@ -107,6 +107,8 @@ struct WorkoutMenu: View {
         } label: {
             ChipLabel().frame(width: 44, height: 44)
         }
+        .accessibilityLabel("Workout options")
+        .accessibilityIdentifier("historyCardMenu")
         .confirmationDialog("Delete this workout?", isPresented: $confirmDelete, titleVisibility: .visible) {
             Button("Delete Workout", role: .destructive) {
                 HistoryActions.delete(workout, context: context)

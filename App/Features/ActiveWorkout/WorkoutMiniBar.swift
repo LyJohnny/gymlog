@@ -33,5 +33,6 @@ struct WorkoutMiniBar: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Open active workout")
+        .accessibilityIdentifier("miniBar")
     }
 }

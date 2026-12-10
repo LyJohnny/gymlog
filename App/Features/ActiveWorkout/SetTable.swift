@@ -26,6 +26,8 @@ enum FocusMetric: String, CaseIterable {
 struct ExerciseSection: View {
     @Environment(WorkoutSession.self) private var session
     let entry: WorkoutExercise
+    /// Position in the workout (accessibility identifiers "check-<exercise>-<set>").
+    let index: Int
     let screen: WorkoutScreenState
 
     @AppStorage("focusMetric") private var focusMetricRaw = ""
@@ -40,7 +42,7 @@ struct ExerciseSection: View {
     var body: some View {
         let sets = entry.sortedSets
         let placeholders = session.placeholders(for: entry)
-        let previous = entry.exercise.map { Stats.previousSets(for: $0, excluding: entry.workout) } ?? []
+        let previous = entry.exercise.map { session.previousSets(for: $0, in: entry.workout) } ?? []
         Group {
             exerciseHeader(sets: sets, placeholders: placeholders, previous: previous)
                 .sheet(isPresented: $showsDetail) {
@@ -72,7 +74,7 @@ struct ExerciseSection: View {
                 SetRow(set: set, number: sets[..<index].filter { $0.type != .warmup }.count + 1,
                        placeholder: index < placeholders.count ? placeholders[index] : (nil, nil),
                        previous: index < previous.count ? previous[index] : nil,
-                       screen: screen, editRest: { restTarget = set })
+                       screen: screen, editRest: { restTarget = set }, idSuffix: "\(self.index)-\(index)")
                     .id(set.id)
                     .plainRow()
                     .swipeActions(edge: .trailing, allowsFullSwipe: true) {
@@ -92,6 +94,7 @@ struct ExerciseSection: View {
                     .frame(maxWidth: .infinity, minHeight: 34)
                     .background(Theme.field, in: RoundedRectangle(cornerRadius: 8))
             }
+            .accessibilityIdentifier("addSet-\(index)")
             .padding(.horizontal, 16)
             .padding(.top, 6)
             .padding(.bottom, 18)
@@ -240,6 +243,8 @@ struct SetRow: View {
     let previous: SetEntry?
     let screen: WorkoutScreenState
     let editRest: () -> Void
+    /// "<exercise index>-<set index>" for accessibility identifiers.
+    var idSuffix = ""
 
     var body: some View {
         VStack(spacing: 0) {
@@ -292,6 +297,8 @@ struct SetRow: View {
                 .contentShape(Rectangle())
         }
         .accessibilityLabel("Set \(number), type")
+        .accessibilityValue(set.type.letter ?? "\(number)")
+        .accessibilityIdentifier("setType-\(idSuffix)")
     }
 
     private var typeColor: Color {
@@ -328,6 +335,7 @@ struct SetRow: View {
             .contentShape(Rectangle())
         }
         .accessibilityLabel(kind == .weight ? "Weight" : "Reps")
+        .accessibilityIdentifier("\(kind == .weight ? "weight" : "reps")-\(idSuffix)")
         .accessibilityValue(shown ?? placeholder ?? "empty")
     }
 
@@ -346,6 +354,7 @@ struct SetRow: View {
                 .contentShape(Rectangle())
         }
         .accessibilityLabel(set.isCompleted ? "Uncheck set" : "Complete set")
+        .accessibilityIdentifier("check-\(idSuffix)")
     }
 
     @ViewBuilder private var restLine: some View {
@@ -369,10 +378,12 @@ struct SetRow: View {
                 .background(tint)
             }
             .accessibilityLabel("Rest \(Fmt.clock(TimeInterval(set.restSeconds))), edit")
+            .accessibilityIdentifier("rest-\(idSuffix)")
         } else {
             Button(action: editRest) {
                 Text("Rest off").font(.system(size: 11)).foregroundStyle(Theme.textDim).frame(maxWidth: .infinity, minHeight: 16)
             }
+            .accessibilityIdentifier("rest-\(idSuffix)")
         }
     }
 
@@ -399,9 +410,11 @@ struct RestBar: View {
             }
             .frame(height: 28)
             .clipShape(RoundedRectangle(cornerRadius: 6))
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Rest remaining")
+            .accessibilityValue(Fmt.clock(timer.remaining(at: context.date).rounded(.up)))
+            .accessibilityIdentifier("restBar")
         }
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel("Rest remaining")
     }
 }
 

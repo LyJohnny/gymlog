@@ -46,6 +46,7 @@ struct FinishSummaryView: View {
             }
             Button("Done") { session.dismissSummary() }
                 .buttonStyle(.primary)
+                .accessibilityIdentifier("summaryDone")
                 .padding(16)
         }
         .background(Theme.bg)

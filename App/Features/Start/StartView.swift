@@ -86,6 +86,7 @@ struct StartView: View {
                         Text("Quick Start").font(.system(size: 15, weight: .semibold))
                         Button("Start an Empty Workout") { requestStart(nil) }
                             .buttonStyle(.primary)
+                            .accessibilityIdentifier("startEmpty")
                         if !today.isEmpty { todayStrip }
                         templatesHeader
                     }
@@ -297,6 +298,7 @@ struct TemplateCard: View {
         .buttonStyle(.plain)
         .accessibilityLabel("\(template.name)\(isDoneToday ? ", done today" : "")")
         .accessibilityHint("Starts the workout")
+        .accessibilityIdentifier("template-\(template.name)")
         .overlay(alignment: .topTrailing) {
             Menu {
                 Button("Preview", systemImage: "eye", action: onPreview)
@@ -308,6 +310,7 @@ struct TemplateCard: View {
             .frame(width: 48, height: 44)
             .padding(.top, 2)
             .accessibilityLabel("Options for \(template.name)")
+            .accessibilityIdentifier("templateMenu-\(template.name)")
         }
     }
 }

@@ -63,8 +63,8 @@ struct ActiveWorkoutView: View {
             ScrollViewReader { proxy in
                 List {
                     titleSection
-                    ForEach(workout.sortedEntries) { entry in
-                        ExerciseSection(entry: entry, screen: screen)
+                    ForEach(Array(workout.sortedEntries.enumerated()), id: \.element.id) { index, entry in
+                        ExerciseSection(entry: entry, index: index, screen: screen)
                     }
                     footer
                 }
@@ -143,6 +143,7 @@ struct ActiveWorkoutView: View {
             }
             .frame(minHeight: 44)
             .accessibilityLabel("Rest timer")
+            .accessibilityIdentifier("timerButton")
             Spacer()
             Button("Finish") {
                 screen.focus = nil
@@ -153,6 +154,7 @@ struct ActiveWorkoutView: View {
             .padding(.horizontal, 16).frame(height: 32)
             .background(Theme.good, in: RoundedRectangle(cornerRadius: 8))
             .frame(minHeight: 44)
+            .accessibilityIdentifier("finishButton")
         }
         .padding(.horizontal, 16)
         .padding(.top, 14)
@@ -202,8 +204,10 @@ struct ActiveWorkoutView: View {
         VStack(spacing: 14) {
             Button("Add Exercises") { screen.focus = nil; addingExercises = true }
                 .buttonStyle(.primary(.tint))
+                .accessibilityIdentifier("addExercises")
             Button("Cancel Workout") { screen.focus = nil; askCancel = true }
                 .buttonStyle(.primary(.danger))
+                .accessibilityIdentifier("cancelWorkout")
         }
         .padding(.horizontal, 16)
         .padding(.top, 24)
@@ -310,6 +314,7 @@ struct ToastOverlay: View {
                 .transition(.move(edge: .top).combined(with: .opacity))
                 .id(toast.id)
                 .accessibilityAddTraits(.isStaticText)
+                .accessibilityIdentifier("toast")
         }
     }
 }

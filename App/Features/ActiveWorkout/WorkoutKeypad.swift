@@ -24,25 +24,26 @@ struct WorkoutKeypad: View {
 
     private var digitGrid: some View {
         Grid(horizontalSpacing: 8, verticalSpacing: 8) {
-            GridRow { digit(1); digit(2); digit(3); key(systemImage: "keyboard.chevron.compact.down", label: "Hide keypad") { screen.focus = nil } }
+            GridRow { digit(1); digit(2); digit(3); key(systemImage: "keyboard.chevron.compact.down", label: "Hide keypad", id: "key-hide") { screen.focus = nil } }
             GridRow {
                 digit(4); digit(5); digit(6)
                 if screen.focus?.kind == .reps {
-                    key(text: "RPE", label: "RPE") { screen.showsRPE = true }
+                    key(text: "RPE", label: "RPE", id: "key-rpe") { screen.showsRPE = true }
                 } else {
                     Color.clear
                 }
             }
             GridRow { digit(7); digit(8); digit(9); stepper }
             GridRow {
-                if screen.focus?.kind == .weight { key(text: ".", label: "Decimal point") { edit { $0.typeDot() } } } else { Color.clear }
+                if screen.focus?.kind == .weight { key(text: ".", label: "Decimal point", id: "key-dot") { edit { $0.typeDot() } } } else { Color.clear }
                 digit(0)
-                key(systemImage: "delete.left", label: "Delete") { edit { $0.backspace() } }
+                key(systemImage: "delete.left", label: "Delete", id: "key-back") { edit { $0.backspace() } }
                 Button(isLastField ? "Done" : "Next") { next() }
                     .font(.system(size: 17, weight: .semibold))
                     .foregroundStyle(.white)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .background(Theme.accent, in: RoundedRectangle(cornerRadius: 8))
+                    .accessibilityIdentifier("key-next")
             }
         }
     }
@@ -74,8 +75,10 @@ struct WorkoutKeypad: View {
         HStack(spacing: 0) {
             Button { step(-1) } label: { Image(systemName: "minus").frame(maxWidth: .infinity, maxHeight: .infinity) }
                 .accessibilityLabel("Decrease")
+                .accessibilityIdentifier("key-minus")
             Button { step(1) } label: { Image(systemName: "plus").frame(maxWidth: .infinity, maxHeight: .infinity) }
                 .accessibilityLabel("Increase")
+                .accessibilityIdentifier("key-plus")
         }
         .font(.system(size: 18, weight: .semibold))
         .foregroundStyle(Theme.text)
@@ -88,9 +91,10 @@ struct WorkoutKeypad: View {
             .foregroundStyle(Theme.text)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .contentShape(Rectangle())
+            .accessibilityIdentifier("key-\(n)")
     }
 
-    private func key(text: String? = nil, systemImage: String? = nil, label: String, action: @escaping () -> Void) -> some View {
+    private func key(text: String? = nil, systemImage: String? = nil, label: String, id: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Group {
                 if let text { Text(text) } else if let systemImage { Image(systemName: systemImage) }
@@ -101,6 +105,7 @@ struct WorkoutKeypad: View {
             .background(Theme.bg, in: RoundedRectangle(cornerRadius: 8))
         }
         .accessibilityLabel(label)
+        .accessibilityIdentifier(id)
     }
 
     // MARK: Actions
@@ -166,6 +171,7 @@ struct TimerPanel: View {
                         .background(Theme.bg, in: RoundedRectangle(cornerRadius: 8))
                 }
                 .accessibilityLabel("Hide timer")
+                .accessibilityIdentifier("timer-hide")
             }
             if let timer = session.restTimer { controls(timer) } else { presets }
         }
@@ -190,6 +196,7 @@ struct TimerPanel: View {
                 .frame(width: 150, height: 150)
                 .background(Theme.bg, in: Circle())
             }
+            .accessibilityIdentifier("timer-pause")
             .frame(maxWidth: .infinity)
             VStack(spacing: 8) {
                 HStack(spacing: 0) {
@@ -197,20 +204,24 @@ struct TimerPanel: View {
                         Text("-15").frame(maxWidth: .infinity, maxHeight: .infinity)
                     }
                     .accessibilityLabel("Minus 15 seconds")
+                    .accessibilityIdentifier("timer-minus15")
                     Button { session.adjustRest(by: 15) } label: {
                         Text("+15").frame(maxWidth: .infinity, maxHeight: .infinity)
                     }
                     .accessibilityLabel("Plus 15 seconds")
+                    .accessibilityIdentifier("timer-plus15")
                 }
                 .background(Theme.bg, in: RoundedRectangle(cornerRadius: 8))
                 Button { session.resetRest() } label: {
                     Text("Reset").frame(maxWidth: .infinity, maxHeight: .infinity)
                         .background(Theme.bg, in: RoundedRectangle(cornerRadius: 8))
                 }
+                .accessibilityIdentifier("timer-reset")
                 Button { session.skipRest() } label: {
                     Text("Skip").foregroundStyle(.white).frame(maxWidth: .infinity, maxHeight: .infinity)
                         .background(Theme.accent, in: RoundedRectangle(cornerRadius: 8))
                 }
+                .accessibilityIdentifier("timer-skip")
             }
             .font(.system(size: 17, weight: .semibold))
             .foregroundStyle(Theme.text)
