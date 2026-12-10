@@ -13,22 +13,43 @@ public struct RestTimerState: Codable, Equatable, Sendable {
     public var exerciseName: String
     /// e.g. "90 lb x 8 (set 3 of 4)".
     public var nextSetText: String
+    /// 1-based number of the next set and the exercise's set count ("set 3 of 4"); nil when there is no next set.
+    public var nextSetNumber: Int?
+    public var setCount: Int?
+    /// Active workout name and start (Live Activity shows them; elapsed time = now - workoutStartedAt).
+    public var workoutName: String?
+    public var workoutStartedAt: Date?
 
     public init(endsAt: Date, total: TimeInterval, pausedRemaining: TimeInterval? = nil, setID: UUID?,
-                exerciseName: String, nextSetText: String) {
+                exerciseName: String, nextSetText: String, nextSetNumber: Int? = nil, setCount: Int? = nil,
+                workoutName: String? = nil, workoutStartedAt: Date? = nil) {
         self.endsAt = endsAt
         self.total = total
         self.pausedRemaining = pausedRemaining
         self.setID = setID
         self.exerciseName = exerciseName
         self.nextSetText = nextSetText
+        self.nextSetNumber = nextSetNumber
+        self.setCount = setCount
+        self.workoutName = workoutName
+        self.workoutStartedAt = workoutStartedAt
     }
 
     /// A running timer of `seconds` starting at `now`.
     public static func start(seconds: TimeInterval, now: Date = Date(), setID: UUID?, exerciseName: String,
-                             nextSetText: String) -> RestTimerState {
+                             nextSetText: String, nextSetNumber: Int? = nil, setCount: Int? = nil,
+                             workoutName: String? = nil, workoutStartedAt: Date? = nil) -> RestTimerState {
         RestTimerState(endsAt: now.addingTimeInterval(seconds), total: seconds, setID: setID,
-                       exerciseName: exerciseName, nextSetText: nextSetText)
+                       exerciseName: exerciseName, nextSetText: nextSetText, nextSetNumber: nextSetNumber,
+                       setCount: setCount, workoutName: workoutName, workoutStartedAt: workoutStartedAt)
+    }
+
+    /// "Reset": back to a full `total`-second rest from `now`, running.
+    public func reset(now: Date = Date()) -> RestTimerState {
+        var s = self
+        s.pausedRemaining = nil
+        s.endsAt = now.addingTimeInterval(total)
+        return s
     }
 
     public var isPaused: Bool { pausedRemaining != nil }
