@@ -2,32 +2,342 @@ import GymCore
 import SwiftData
 import SwiftUI
 
-/// Placeholder: owned by the Start feature agent. Shows store counts so the first-launch import is visible.
+/// Home screen: Quick Start, the "Today" strip and the template grid. Starting a template is one tap.
 struct StartView: View {
-    @Query private var workouts: [Workout]
-    @Query private var templates: [WorkoutTemplate]
-    @Query private var exercises: [Exercise]
+    @Environment(\.modelContext) private var context
     @Environment(WorkoutSession.self) private var session
+    @Query private var templates: [WorkoutTemplate]
+    @Query private var today: [Workout]
+    @AppStorage(AppSettings.Key.oneTapStart, store: GymStore.sharedDefaults) private var oneTapStart = true
+    @AppStorage("templateSort") private var sortRaw = TemplateSort.custom.rawValue
+
+    @State private var searching = false
+    @State private var search = ""
+    @FocusState private var searchFocused: Bool
+    @State private var preview: WorkoutTemplate?
+    @State private var editing: EditorTarget?
+    @State private var renaming: WorkoutTemplate?
+    @State private var renameDraft = ""
+    @State private var deleting: WorkoutTemplate?
+    @State private var pendingStart: PendingStart?
+
+    enum TemplateSort: String, CaseIterable {
+        case custom, name, lastPerformed
+        var title: String {
+            switch self {
+            case .custom: "Default Order"
+            case .name: "Name"
+            case .lastPerformed: "Last Performed"
+            }
+        }
+    }
+
+    struct EditorTarget: Identifiable {
+        let id = UUID()
+        let template: WorkoutTemplate?
+    }
+
+    /// A start that is waiting on "a workout is already active".
+    struct PendingStart: Identifiable {
+        let id = UUID()
+        let template: WorkoutTemplate?
+    }
+
+    init() {
+        let start = Calendar.current.startOfDay(for: Date())
+        _today = Query(filter: #Predicate<Workout> { $0.startedAt >= start && $0.endedAt != nil },
+                       sort: \Workout.startedAt)
+    }
+
+    private var sorted: [WorkoutTemplate] {
+        switch TemplateSort(rawValue: sortRaw) ?? .custom {
+        case .custom: templates.sorted { ($0.sortOrder, $0.name) < ($1.sortOrder, $1.name) }
+        case .name: templates.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+        case .lastPerformed: templates.sorted { ($0.lastPerformedAt ?? .distantPast) > ($1.lastPerformedAt ?? .distantPast) }
+        }
+    }
+
+    private var shown: [WorkoutTemplate] {
+        let q = search.trimmingCharacters(in: .whitespaces)
+        guard !q.isEmpty else { return sorted }
+        return sorted.filter { t in
+            t.name.localizedCaseInsensitiveContains(q)
+                || t.exercises.contains { $0.exercise?.name.localizedCaseInsensitiveContains(q) == true }
+        }
+    }
+
+    private var doneToday: Set<String> {
+        Set(today.flatMap { [$0.templateID?.uuidString, $0.name.lowercased()].compactMap { $0 } })
+    }
 
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
-                    Text("Quick Start").font(.headline)
-                    Button("Start an Empty Workout") { session.startEmpty() }
-                        .buttonStyle(.primary)
-                        .disabled(session.activeWorkout != nil)
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text("Imported \(workouts.count.formatted()) workouts").font(.headline)
-                        Text("\(templates.count) templates · \(exercises.count) exercises").foregroundStyle(Theme.textDim)
+                VStack(alignment: .leading, spacing: 14) {
+                    if searching { searchField }
+                    if !searching {
+                        Text("Quick Start").font(.system(size: 15, weight: .semibold))
+                        Button("Start an Empty Workout") { requestStart(nil) }
+                            .buttonStyle(.primary)
+                        if !today.isEmpty { todayStrip }
+                        templatesHeader
                     }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .cardStyle()
+                    Text(searching ? "Results (\(shown.count))" : "My Templates (\(templates.count))")
+                        .font(.system(size: 15, weight: .semibold))
+                        .padding(.top, 4)
+                    if shown.isEmpty {
+                        Text(templates.isEmpty ? "No templates yet. Tap + Template to make one." : "No templates match \"\(search)\".")
+                            .foregroundStyle(Theme.textDim)
+                            .padding(.vertical, 20)
+                    }
+                    LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
+                        ForEach(shown) { template in
+                            TemplateCard(template: template, isDoneToday: isDoneToday(template),
+                                         onTap: { tap(template) },
+                                         onPreview: { preview = template },
+                                         onEdit: { editing = EditorTarget(template: template) },
+                                         onRename: { renameDraft = template.name; renaming = template },
+                                         onDuplicate: { TemplateActions.duplicate(template, in: context) },
+                                         onDelete: { deleting = template })
+                        }
+                    }
                 }
-                .padding()
+                .padding(.horizontal, 16)
+                .padding(.bottom, 24)
             }
+            .scrollDismissesKeyboard(.immediately)
             .background(Theme.bg)
             .navigationTitle("Start Workout")
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button {
+                        withAnimation {
+                            searching.toggle()
+                            if !searching { search = "" }
+                        }
+                        searchFocused = searching
+                    } label: { Image(systemName: searching ? "xmark" : "magnifyingglass") }
+                    .accessibilityLabel(searching ? "Close search" : "Search templates")
+                }
+            }
         }
+        .sheet(item: $preview) { template in
+            TemplatePreviewSheet(template: template, onStart: { preview = nil; requestStart(template) },
+                                 onEdit: { preview = nil; editing = EditorTarget(template: template) })
+        }
+        .sheet(item: $editing) { target in TemplateEditorView(template: target.template) }
+        .alert("Rename template", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
+            TextField("Name", text: $renameDraft)
+            Button("Save") { if let renaming { TemplateActions.rename(renaming, to: renameDraft, in: context) } }
+            Button("Cancel", role: .cancel) {}
+        }
+        .confirmationDialog("Delete \"\(deleting?.name ?? "")\"?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
+                            titleVisibility: .visible) {
+            Button("Delete Template", role: .destructive) { if let deleting { TemplateActions.delete(deleting, in: context) } }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Your past workouts stay in History.")
+        }
+        .confirmationDialog("A workout is already in progress", isPresented: Binding(get: { pendingStart != nil }, set: { if !$0 { pendingStart = nil } }),
+                            titleVisibility: .visible, presenting: pendingStart) { pending in
+            Button("Resume \(session.activeWorkout?.name ?? "Current Workout")") { session.isExpanded = true }
+            Button("Finish It and Start New") {
+                session.finish(discardUnfinished: true, present: false)
+                start(pending.template)
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: { _ in
+            Text("Unfinished sets in the current workout are discarded when you finish it.")
+        }
+    }
+
+    private var searchField: some View {
+        HStack {
+            Image(systemName: "magnifyingglass").foregroundStyle(Theme.textDim)
+            TextField("Search templates", text: $search)
+                .focused($searchFocused)
+                .submitLabel(.search)
+        }
+        .padding(10)
+        .background(Theme.field, in: RoundedRectangle(cornerRadius: 10))
+    }
+
+    private var todayStrip: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Today").font(.system(size: 15, weight: .semibold))
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(today) { workout in
+                        Label(todayText(workout), systemImage: "checkmark.circle.fill")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(Theme.text)
+                            .labelStyle(TintedIconLabelStyle())
+                            .padding(.horizontal, 10).padding(.vertical, 7)
+                            .background(Theme.goodRow, in: Capsule())
+                    }
+                }
+            }
+        }
+    }
+
+    private var templatesHeader: some View {
+        HStack(spacing: 8) {
+            Text("Templates").font(.system(size: 22, weight: .bold))
+            Spacer()
+            Button { editing = EditorTarget(template: nil) } label: {
+                Label("Template", systemImage: "plus")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(Theme.accent)
+                    .padding(.horizontal, 10).frame(height: 30)
+                    .background(Theme.accentTint, in: RoundedRectangle(cornerRadius: 6))
+            }
+            .frame(minHeight: 44)
+            Menu {
+                Picker("Sort by", selection: $sortRaw) {
+                    ForEach(TemplateSort.allCases, id: \.self) { Text($0.title).tag($0.rawValue) }
+                }
+                Toggle("Start with One Tap", isOn: $oneTapStart)
+            } label: { ChipLabel() }
+            .frame(minWidth: 44, minHeight: 44)
+            .accessibilityLabel("Template options")
+        }
+        .padding(.top, 10)
+    }
+
+    // MARK: Starting
+
+    private func isDoneToday(_ template: WorkoutTemplate) -> Bool {
+        doneToday.contains(template.id.uuidString) || doneToday.contains(template.name.lowercased())
+    }
+
+    private func tap(_ template: WorkoutTemplate) {
+        if oneTapStart { requestStart(template) } else { preview = template }
+    }
+
+    /// nil template = empty workout.
+    private func requestStart(_ template: WorkoutTemplate?) {
+        if session.activeWorkout != nil { pendingStart = PendingStart(template: template) } else { start(template) }
+    }
+
+    private func start(_ template: WorkoutTemplate?) {
+        if let template { session.start(template: template) } else { session.startEmpty() }
+    }
+
+    private func todayText(_ workout: Workout) -> String {
+        let name = workout.sortedEntries.first?.exercise?.name.components(separatedBy: " (").first ?? workout.name
+        let sets = workout.entries.reduce(0) { $0 + $1.sets.count }
+        return "\(name) \(sets) set\(sets == 1 ? "" : "s")"
+    }
+}
+
+private struct TintedIconLabelStyle: LabelStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(spacing: 5) {
+            configuration.icon.foregroundStyle(Theme.good)
+            configuration.title
+        }
+    }
+}
+
+/// Template grid card: name, exercise list, last performed, "..." menu, green check when done today.
+struct TemplateCard: View {
+    let template: WorkoutTemplate
+    let isDoneToday: Bool
+    let onTap: () -> Void
+    let onPreview: () -> Void
+    let onEdit: () -> Void
+    let onRename: () -> Void
+    let onDuplicate: () -> Void
+    let onDelete: () -> Void
+
+    var body: some View {
+        Button(action: onTap) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(template.name)
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(Theme.text)
+                    .lineLimit(2)
+                    .multilineTextAlignment(.leading)
+                    .padding(.trailing, 40)
+                Text(template.sortedExercises.compactMap { $0.exercise?.name }.joined(separator: ", "))
+                    .font(.system(size: 12))
+                    .foregroundStyle(Theme.textDim)
+                    .lineLimit(3)
+                    .multilineTextAlignment(.leading)
+                Spacer(minLength: 8)
+                HStack(spacing: 4) {
+                    Image(systemName: isDoneToday ? "checkmark.circle.fill" : "clock.fill")
+                        .foregroundStyle(isDoneToday ? Theme.good : Theme.textDim)
+                    Text(template.lastPerformedAt.map { Fmt.relative($0) } ?? "Never")
+                        .foregroundStyle(isDoneToday ? Theme.good : Theme.textDim)
+                        .italic()
+                }
+                .font(.system(size: 12))
+            }
+            .frame(maxWidth: .infinity, minHeight: 112, alignment: .topLeading)
+            .cardStyle()
+            .overlay(isDoneToday ? RoundedRectangle(cornerRadius: Theme.cornerRadius).stroke(Theme.good.opacity(0.6), lineWidth: 1) : nil)
+            .contentShape(RoundedRectangle(cornerRadius: Theme.cornerRadius))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("\(template.name)\(isDoneToday ? ", done today" : "")")
+        .accessibilityHint("Starts the workout")
+        .overlay(alignment: .topTrailing) {
+            Menu {
+                Button("Preview", systemImage: "eye", action: onPreview)
+                Button("Edit Template", systemImage: "pencil", action: onEdit)
+                Button("Rename", systemImage: "character.cursor.ibeam", action: onRename)
+                Button("Duplicate", systemImage: "plus.square.on.square", action: onDuplicate)
+                Button("Delete", systemImage: "trash", role: .destructive, action: onDelete)
+            } label: { ChipLabel() }
+            .frame(width: 48, height: 44)
+            .padding(.top, 2)
+            .accessibilityLabel("Options for \(template.name)")
+        }
+    }
+}
+
+/// Tap-a-card preview (when one-tap start is off, or from the card menu): exercises, last performed, Start.
+struct TemplatePreviewSheet: View {
+    let template: WorkoutTemplate
+    let onStart: () -> Void
+    let onEdit: () -> Void
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            VStack(alignment: .leading, spacing: 14) {
+                if let last = template.lastPerformedAt {
+                    Label("Last performed \(Fmt.relative(last).lowercased())", systemImage: "clock")
+                        .font(.system(size: 14)).foregroundStyle(Theme.textDim)
+                }
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 10) {
+                        ForEach(template.sortedExercises) { te in
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("\(te.sets.count) x \(te.exercise?.name ?? "Exercise")")
+                                    .font(.system(size: 16, weight: .semibold))
+                                Text(te.sortedSets.map { Fmt.set(weight: $0.weight, reps: $0.reps) }.joined(separator: ", "))
+                                    .font(.system(size: 13)).foregroundStyle(Theme.textDim)
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                    }
+                }
+                Button("Start Workout", action: onStart).buttonStyle(.primary)
+            }
+            .padding(16)
+            .background(Theme.bg)
+            .navigationTitle(template.name)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button { dismiss() } label: { Image(systemName: "xmark") }.accessibilityLabel("Close")
+                }
+                ToolbarItem(placement: .primaryAction) { Button("Edit", action: onEdit) }
+            }
+        }
+        .presentationDetents([.medium, .large])
+        .presentationBackground(Theme.bg)
     }
 }

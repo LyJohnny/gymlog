@@ -1,0 +1,38 @@
+#if DEBUG
+import GymCore
+import SwiftData
+import SwiftUI
+
+/// DEBUG launch argument `-gymlogScreen <name>` to reach workout states without tapping:
+/// start, active, editing, activeResting, minimized, summary,
+/// restToast (set 2 rests 4 s, so the "Rest complete" toast shows about 4 s after launch). Each (except start) discards any active workout and
+/// starts the "Chest Press Machine" template.
+enum WorkoutDebug {
+    static var screen: String? { UserDefaults.standard.string(forKey: "gymlogScreen") }
+
+    @MainActor
+    static func apply(session: WorkoutSession, context: ModelContext, tab: Binding<AppTab>) {
+        guard let screen, ["start", "active", "editing", "activeResting", "minimized", "summary", "restToast"].contains(screen) else { return }
+        tab.wrappedValue = .start
+        session.cancel()
+        guard screen != "start" else { return }
+        var d = FetchDescriptor<WorkoutTemplate>(predicate: #Predicate { $0.name == "Chest Press Machine" })
+        d.fetchLimit = 1
+        guard let template = (try? context.fetch(d).first) ?? (try? context.fetch(FetchDescriptor<WorkoutTemplate>()).first) else { return }
+        let workout = session.start(template: template, now: Date().addingTimeInterval(-185))
+        let sets = workout.sortedEntries.flatMap(\.sortedSets)
+        switch screen {
+        case "activeResting", "minimized":
+            for set in sets.prefix(2) { session.toggleSetDone(set, now: Date().addingTimeInterval(-20)) }
+            if screen == "minimized" { session.isExpanded = false }
+        case "restToast":
+            session.setRest(4, for: sets[1])
+            for set in sets.prefix(2) { session.toggleSetDone(set) }
+        case "summary":
+            for set in sets { session.toggleSetDone(set) }
+            session.finish(discardUnfinished: false)
+        default: break
+        }
+    }
+}
+#endif

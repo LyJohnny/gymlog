@@ -1,0 +1,71 @@
+import GymCore
+import SwiftData
+import SwiftUI
+
+/// Searchable exercise list. `multiple`: check several then "Add (n)"; otherwise a tap picks one and closes.
+struct ExercisePickerView: View {
+    let title: String
+    let multiple: Bool
+    let onPick: ([Exercise]) -> Void
+
+    @Environment(\.dismiss) private var dismiss
+    @Query(sort: \Exercise.name) private var exercises: [Exercise]
+    @State private var search = ""
+    @State private var selected: [Exercise] = []
+
+    private var filtered: [Exercise] {
+        let q = search.trimmingCharacters(in: .whitespaces)
+        guard !q.isEmpty else { return exercises }
+        return exercises.filter { $0.name.localizedCaseInsensitiveContains(q) || $0.bodyPart.displayName.localizedCaseInsensitiveContains(q) }
+    }
+
+    var body: some View {
+        NavigationStack {
+            List(filtered) { exercise in
+                Button {
+                    if multiple {
+                        if let i = selected.firstIndex(where: { $0 === exercise }) { selected.remove(at: i) } else { selected.append(exercise) }
+                    } else {
+                        onPick([exercise])
+                        dismiss()
+                    }
+                } label: {
+                    HStack {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(exercise.name).font(.system(size: 16, weight: .semibold)).foregroundStyle(Theme.text)
+                            Text(exercise.bodyPart.displayName).font(.system(size: 13)).foregroundStyle(Theme.textDim)
+                        }
+                        Spacer()
+                        if selected.contains(where: { $0 === exercise }) {
+                            Image(systemName: "checkmark.circle.fill").foregroundStyle(Theme.accent)
+                        }
+                    }
+                    .contentShape(Rectangle())
+                }
+                .listRowBackground(Theme.bg)
+            }
+            .listStyle(.plain)
+            .scrollContentBackground(.hidden)
+            .background(Theme.bg)
+            .overlay {
+                if filtered.isEmpty { ContentUnavailableView.search(text: search) }
+            }
+            .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search exercises")
+            .navigationTitle(title)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                if multiple {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button(selected.isEmpty ? "Add" : "Add (\(selected.count))") {
+                            onPick(selected)
+                            dismiss()
+                        }
+                        .disabled(selected.isEmpty)
+                    }
+                }
+            }
+        }
+        .presentationBackground(Theme.bg)
+    }
+}

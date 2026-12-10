@@ -2,11 +2,12 @@ import Foundation
 import GymCore
 import Observation
 import SwiftData
+import UIKit
 
 /// The single app-wide API for changing the active workout. Screens read models directly but mutate only through here.
 @MainActor @Observable
 final class WorkoutSession {
-    struct FinishSummary {
+    struct FinishSummary: Identifiable {
         let workout: Workout
         let duration: TimeInterval
         let volume: Double
@@ -17,16 +18,32 @@ final class WorkoutSession {
         let differsFromTemplate: Bool
         /// The template was updated automatically (AppSettings.alwaysUpdateTemplate).
         let templateUpdated: Bool
+        var id: PersistentIdentifier { workout.persistentModelID }
+    }
+
+    struct Toast: Identifiable, Equatable {
+        let id = UUID()
+        let text: String
     }
 
     /// The unfinished workout (`endedAt == nil`), restored from the store on launch.
     private(set) var activeWorkout: Workout?
     /// The running/paused rest timer, nil when not resting.
     private(set) var restTimer: RestTimerState?
+    /// The active workout sheet is expanded (false = minimised bar above the tab bar).
+    var isExpanded = false
+    /// Summary of the workout just finished; the workout sheet shows it until Done.
+    var presentedSummary: FinishSummary?
+    /// Foreground "Rest complete" toast.
+    private(set) var toast: Toast?
+    /// End time picked in "Adjust Start/End Time" for the active workout; used by `finish` instead of now.
+    var plannedEnd: Date?
 
     let context: ModelContext
     let settings: AppSettings
     private let timer: RestTimerController
+    private var completionTask: Task<Void, Never>?
+    private var toastTask: Task<Void, Never>?
 
     init(context: ModelContext, settings: AppSettings = AppSettings(), timer: RestTimerController? = nil) {
         self.context = context
@@ -36,8 +53,20 @@ final class WorkoutSession {
                                               sortBy: [SortDescriptor(\.startedAt, order: .reverse)])
         active.fetchLimit = 1
         activeWorkout = try? context.fetch(active).first
-        restTimer = activeWorkout == nil ? nil : self.timer.loadPersisted()
-        if activeWorkout == nil { self.timer.restTimerDidChange(from: nil, to: nil) }
+        isExpanded = activeWorkout != nil
+        let saved = activeWorkout == nil ? nil : self.timer.loadPersisted()
+        if let saved, saved.isFinished(), !saved.isPaused {
+            // The rest ran out while the app was not running: it was taken in full.
+            restTimer = saved
+            set(id: saved.setID)?.restTakenSeconds = Int(saved.total)
+            setTimer(nil)
+            save()
+        } else if let saved {
+            restTimer = saved
+            scheduleCompletion()
+        } else {
+            self.timer.restTimerDidChange(from: nil, to: nil)
+        }
     }
 
     // MARK: Starting
@@ -45,7 +74,7 @@ final class WorkoutSession {
     /// Starts a workout from a template (sets/rests copied, weight/reps left empty so the template values are placeholders). Returns the existing active workout unchanged if there is one.
     @discardableResult
     func start(template: WorkoutTemplate, now: Date = Date()) -> Workout {
-        if let activeWorkout { return activeWorkout }
+        if let activeWorkout { isExpanded = true; return activeWorkout }
         let workout = Workout(name: template.name, startedAt: now, templateID: template.id)
         context.insert(workout)
         for te in template.sortedExercises {
@@ -55,26 +84,51 @@ final class WorkoutSession {
                 entry.sets.append(SetEntry(order: ts.order, type: ts.type, seconds: ts.seconds, restSeconds: ts.restSeconds))
             }
         }
-        template.lastPerformedAt = now
-        activeWorkout = workout
-        save()
+        begin(workout)
         return workout
     }
 
     /// Starts an empty workout named by time of day ("Evening Workout"). Returns the existing active workout if there is one.
     @discardableResult
     func startEmpty(now: Date = Date()) -> Workout {
-        if let activeWorkout { return activeWorkout }
+        if let activeWorkout { isExpanded = true; return activeWorkout }
         let hour = Calendar.current.component(.hour, from: now)
         let name = hour < 12 ? "Morning Workout" : hour < 17 ? "Afternoon Workout" : "Evening Workout"
         let workout = Workout(name: name, startedAt: now)
         context.insert(workout)
-        activeWorkout = workout
-        save()
+        begin(workout)
         return workout
     }
 
-    // MARK: Editing
+    private func begin(_ workout: Workout) {
+        presentedSummary = nil
+        plannedEnd = nil
+        activeWorkout = workout
+        isExpanded = true
+        save()
+    }
+
+    // MARK: Workout edits
+
+    func rename(_ name: String) {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let activeWorkout, !trimmed.isEmpty else { return }
+        activeWorkout.name = trimmed
+        save()
+    }
+
+    func setNotes(_ notes: String) {
+        activeWorkout?.notes = notes
+        save()
+    }
+
+    func setStart(_ date: Date) {
+        activeWorkout?.startedAt = date
+        save()
+        if let restTimer { setTimer(restTimer) } // refresh the elapsed time on the Live Activity
+    }
+
+    // MARK: Exercise edits
 
     /// Appends an exercise with as many empty sets as last time (at least 1), using last time's rests or the default rest.
     @discardableResult
@@ -91,18 +145,39 @@ final class WorkoutSession {
         return entry
     }
 
+    /// Swaps the exercise of an entry, keeping its sets and rests.
+    func replaceExercise(_ entry: WorkoutExercise, with exercise: Exercise) {
+        entry.exercise = exercise
+        save()
+    }
+
     /// Removes an exercise and its sets from the active workout.
     func removeExercise(_ entry: WorkoutExercise) {
         if let owner = restTimer?.setID, entry.sets.contains(where: { $0.id == owner }) { setTimer(nil) }
+        activeWorkout?.entries.removeAll { $0 === entry }
         context.delete(entry)
         save()
     }
+
+    func setNotes(_ notes: String, for entry: WorkoutExercise) {
+        entry.notes = notes
+        save()
+    }
+
+    /// "Set rest for all sets": every set of the exercise gets `seconds` (0 = off).
+    func setRestForAll(_ entry: WorkoutExercise, seconds: Int) {
+        for set in entry.sets { set.restSeconds = seconds }
+        save()
+    }
+
+    // MARK: Set edits
 
     /// Appends a set copying the last set's weight, reps and rest ("+ Add Set (1:40)").
     @discardableResult
     func addSet(to entry: WorkoutExercise) -> SetEntry {
         let last = entry.sortedSets.last
-        let set = SetEntry(order: (last?.order ?? -1) + 1, weight: last?.weight, reps: last?.reps, seconds: last?.seconds,
+        let set = SetEntry(order: (last?.order ?? -1) + 1, type: last?.type == .warmup ? .normal : (last?.type ?? .normal),
+                           weight: last?.weight, reps: last?.reps, seconds: last?.seconds,
                            restSeconds: last?.restSeconds ?? entry.exercise?.defaultRestSeconds ?? settings.defaultRest)
         entry.sets.append(set)
         save()
@@ -119,17 +194,58 @@ final class WorkoutSession {
         save()
     }
 
-    /// Dim placeholder values for a set: the template's set at the same position, else last time's set at the same position.
-    func placeholder(for set: SetEntry) -> (weight: Double?, reps: Int?) {
-        guard let entry = set.workoutExercise, let exercise = entry.exercise,
-              let index = entry.sortedSets.firstIndex(where: { $0.id == set.id }) else { return (nil, nil) }
-        if let template = template(for: entry.workout),
-           let te = template.sortedExercises.first(where: { $0.exercise?.persistentModelID == exercise.persistentModelID }) {
-            let sets = te.sortedSets
-            if index < sets.count, sets[index].weight != nil || sets[index].reps != nil { return (sets[index].weight, sets[index].reps) }
-        }
+    func setWeight(_ weight: Double?, for set: SetEntry) {
+        set.weight = weight
+        save()
+    }
+
+    func setReps(_ reps: Int?, for set: SetEntry) {
+        set.reps = reps
+        save()
+    }
+
+    func setRPE(_ rpe: Double?, for set: SetEntry) {
+        set.rpe = rpe
+        save()
+    }
+
+    func setType(_ type: SetType, for set: SetEntry) {
+        set.type = type
+        save()
+    }
+
+    /// The rest after one set (0 = off). Changing the running timer's own set does not restart it.
+    func setRest(_ seconds: Int, for set: SetEntry) {
+        set.restSeconds = seconds
+        save()
+    }
+
+    /// Tap on "Previous": copies last time's values into the set.
+    func copy(_ previous: SetEntry, into set: SetEntry) {
+        set.weight = previous.weight
+        set.reps = previous.reps
+        save()
+    }
+
+    /// Dim placeholder values for each set of an entry, in order: the template's set at the same position, else last
+    /// time's set at the same position. Compute once per exercise per render (it reads history).
+    func placeholders(for entry: WorkoutExercise) -> [(weight: Double?, reps: Int?)] {
+        let sets = entry.sortedSets
+        guard let exercise = entry.exercise else { return sets.map { _ in (nil, nil) } }
+        let templateSets = template(for: entry.workout)?.sortedExercises
+            .first { $0.exercise?.persistentModelID == exercise.persistentModelID }?.sortedSets ?? []
         let previous = Stats.previousSets(for: exercise, excluding: entry.workout)
-        return index < previous.count ? (previous[index].weight, previous[index].reps) : (nil, nil)
+        return sets.indices.map { i in
+            if i < templateSets.count, templateSets[i].weight != nil || templateSets[i].reps != nil {
+                return (templateSets[i].weight, templateSets[i].reps)
+            }
+            return i < previous.count ? (previous[i].weight, previous[i].reps) : (nil, nil)
+        }
+    }
+
+    func placeholder(for set: SetEntry) -> (weight: Double?, reps: Int?) {
+        guard let entry = set.workoutExercise, let i = entry.sortedSets.firstIndex(where: { $0.id == set.id }) else { return (nil, nil) }
+        return placeholders(for: entry)[i]
     }
 
     /// Checks a set (empty fields take the placeholders, starts its rest timer) or unchecks it (cancels its timer).
@@ -143,9 +259,9 @@ final class WorkoutSession {
             if set.reps == nil { set.reps = p.reps }
             set.completedAt = now
             recordRestTaken(now: now)
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
             if set.restSeconds > 0 {
-                setTimer(.start(seconds: TimeInterval(set.restSeconds), now: now, setID: set.id,
-                                exerciseName: set.workoutExercise?.exercise?.name ?? "", nextSetText: nextSetText(after: set)))
+                setTimer(timerState(seconds: TimeInterval(set.restSeconds), owner: set, now: now))
             } else {
                 setTimer(nil)
             }
@@ -156,22 +272,24 @@ final class WorkoutSession {
     // MARK: Finishing
 
     /// Ends the active workout: unfinished sets are discarded or completed with placeholders, PRs recomputed, template
-    /// updated if `settings.alwaysUpdateTemplate` and it changed. Nil when there is no active workout.
+    /// updated if `settings.alwaysUpdateTemplate` and it changed. Sets `presentedSummary` when `present`.
+    /// A workout left with no sets is discarded (returns nil).
     @discardableResult
-    func finish(discardUnfinished: Bool, now: Date = Date()) -> FinishSummary? {
+    func finish(discardUnfinished: Bool, present: Bool = true, now: Date = Date()) -> FinishSummary? {
         guard let workout = activeWorkout else { return nil }
+        let end = plannedEnd ?? now
         recordRestTaken(now: now)
         setTimer(nil)
         for entry in workout.entries {
-            for set in entry.sets where !set.isCompleted {
+            let placeholders = placeholders(for: entry)
+            for (i, set) in entry.sortedSets.enumerated() where !set.isCompleted {
                 if discardUnfinished {
                     entry.sets.removeAll { $0.id == set.id }
                     context.delete(set)
                 } else {
-                    let p = placeholder(for: set)
-                    if set.weight == nil { set.weight = p.weight }
-                    if set.reps == nil { set.reps = p.reps }
-                    set.completedAt = now
+                    if set.weight == nil { set.weight = placeholders[i].weight }
+                    if set.reps == nil { set.reps = placeholders[i].reps }
+                    set.completedAt = end
                 }
             }
             for (i, s) in entry.sortedSets.enumerated() { s.order = i }
@@ -180,8 +298,10 @@ final class WorkoutSession {
             workout.entries.removeAll { $0 === entry }
             context.delete(entry)
         }
-        workout.endedAt = now
+        guard !workout.entries.isEmpty else { cancel(); return nil }
+        workout.endedAt = max(end, workout.startedAt)
         activeWorkout = nil
+        plannedEnd = nil
         let template = template(for: workout)
         template?.lastPerformedAt = workout.startedAt
         save()
@@ -191,9 +311,11 @@ final class WorkoutSession {
         let autoUpdate = differs && settings.alwaysUpdateTemplate
         if autoUpdate { updateTemplateFromWorkout(workout) }
         let number = (try? context.fetchCount(FetchDescriptor<Workout>(predicate: #Predicate { $0.endedAt != nil }))) ?? 0
-        return FinishSummary(workout: workout, duration: workout.duration(), volume: Stats.volume(workout),
-                             prCount: Stats.prCount(workout), workoutNumber: number,
-                             differsFromTemplate: differs, templateUpdated: autoUpdate)
+        let summary = FinishSummary(workout: workout, duration: workout.duration(), volume: Stats.volume(workout),
+                                    prCount: Stats.prCount(workout), workoutNumber: number,
+                                    differsFromTemplate: differs, templateUpdated: autoUpdate)
+        if present { presentedSummary = summary } else { isExpanded = false }
+        return summary
     }
 
     /// Discards the active workout entirely ("Discard this workout?").
@@ -201,8 +323,16 @@ final class WorkoutSession {
         guard let workout = activeWorkout else { return }
         setTimer(nil)
         activeWorkout = nil
+        plannedEnd = nil
+        isExpanded = false
         context.delete(workout)
         save()
+    }
+
+    /// Closes the summary ("Done").
+    func dismissSummary() {
+        presentedSummary = nil
+        isExpanded = false
     }
 
     /// Rewrites the workout's template (exercises, set values, rests) from the workout ("Update Values").
@@ -245,36 +375,113 @@ final class WorkoutSession {
         setTimer(restTimer.resumed(at: now))
     }
 
+    /// Back to the full length, running.
+    func resetRest(now: Date = Date()) {
+        guard let restTimer else { return }
+        setTimer(restTimer.reset(now: now))
+    }
+
+    /// A timer not tied to a set (timer panel presets while not resting).
+    func startManualRest(seconds: Int, now: Date = Date()) {
+        guard activeWorkout != nil, seconds > 0 else { return }
+        setTimer(timerState(seconds: TimeInterval(seconds), owner: nil, now: now))
+    }
+
     // MARK: Private
 
     private func setTimer(_ new: RestTimerState?) {
         let old = restTimer
         restTimer = new
         timer.restTimerDidChange(from: old, to: new)
+        scheduleCompletion()
+    }
+
+    /// Watches the running timer's end date and fires `restDidComplete` when it passes. Recreated on every change.
+    private func scheduleCompletion() {
+        completionTask?.cancel()
+        guard let watched = restTimer, !watched.isPaused else { return }
+        completionTask = Task { [weak self] in
+            while !Task.isCancelled {
+                guard let self, self.restTimer == watched else { return }
+                let left = watched.remaining()
+                if left <= 0 { self.restDidComplete(watched); return }
+                try? await Task.sleep(for: .milliseconds(Int(min(left, 0.5) * 1000) + 1))
+            }
+        }
+    }
+
+    /// The rest ran out in the foreground: record it, clear the timer, haptic + toast (skipped when the app only
+    /// noticed it long after, e.g. on return from the background where the notification already told him).
+    private func restDidComplete(_ state: RestTimerState) {
+        let late = -state.endsAt.timeIntervalSinceNow
+        set(id: state.setID)?.restTakenSeconds = Int(state.total)
+        let next = nextSet(after: set(id: state.setID))
+        setTimer(nil)
+        save()
+        guard late < 5 else { return }
+        if settings.haptics { UINotificationFeedbackGenerator().notificationOccurred(.success) }
+        show(Toast(text: next.map { "Rest complete. Next: \($0.text)" } ?? "Rest complete."))
+    }
+
+    private func show(_ toast: Toast) {
+        self.toast = toast
+        toastTask?.cancel()
+        toastTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(4))
+            guard !Task.isCancelled, self?.toast == toast else { return }
+            self?.toast = nil
+        }
+    }
+
+    func dismissToast() { toast = nil }
+
+    private func timerState(seconds: TimeInterval, owner: SetEntry?, now: Date) -> RestTimerState {
+        let next = nextSet(after: owner)
+        return .start(seconds: seconds, now: now, setID: owner?.id,
+                      exerciseName: next?.exerciseName ?? owner?.workoutExercise?.exercise?.name ?? "",
+                      nextSetText: next?.text ?? (owner == nil ? "" : "Last set done"),
+                      nextSetNumber: next?.number, setCount: next?.count,
+                      workoutName: activeWorkout?.name, workoutStartedAt: activeWorkout?.startedAt)
+    }
+
+    /// The next unchecked set of the same exercise after `set`: "90 lb x 8 (set 3 of 4)" with placeholders filled in.
+    /// When the exercise is done, the next exercise's first set.
+    private func nextSet(after set: SetEntry?) -> (text: String, exerciseName: String, number: Int?, count: Int?)? {
+        guard let set, let entry = set.workoutExercise, let index = entry.sortedSets.firstIndex(where: { $0.id == set.id })
+        else { return nil }
+        let p = placeholders(for: entry)
+        let values = entry.sortedSets.enumerated().map { i, s in
+            SetValues(type: s.type, weight: s.weight ?? p[i].weight, reps: s.reps ?? p[i].reps,
+                      restSeconds: s.restSeconds, isCompleted: s.isCompleted)
+        }
+        let name = entry.exercise?.name ?? ""
+        if let n = WorkoutLogic.nextSet(after: index, in: values) {
+            return (WorkoutLogic.nextSetText(weight: n.values.weight, reps: n.values.reps, number: n.number, count: n.count),
+                    name, n.number, n.count)
+        }
+        if let nextEntry = entry.workout?.sortedEntries.first(where: { $0.order > entry.order }),
+           let first = nextEntry.sortedSets.first {
+            let np = placeholders(for: nextEntry)[0]
+            let nextName = nextEntry.exercise?.name ?? ""
+            let text = "\(nextName) - " + WorkoutLogic.nextSetText(weight: first.weight ?? np.weight, reps: first.reps ?? np.reps,
+                                                                   number: 1, count: nextEntry.sets.count)
+            return (text, nextName, 1, nextEntry.sets.count)
+        }
+        return nil
+    }
+
+    private func set(id: UUID?) -> SetEntry? {
+        guard let id, let workout = activeWorkout else { return nil }
+        return workout.entries.lazy.flatMap(\.sets).first { $0.id == id }
     }
 
     /// Saves the seconds since the running rest started on the set that owns it.
     private func recordRestTaken(now: Date) {
-        guard let restTimer, let owner = restTimer.setID, let workout = activeWorkout else { return }
-        let set = workout.entries.lazy.flatMap(\.sets).first { $0.id == owner }
-        set?.restTakenSeconds = max(0, Int(now.timeIntervalSince(restTimer.startedAt)))
+        guard let restTimer, let owner = set(id: restTimer.setID) else { return }
+        owner.restTakenSeconds = max(0, Int(min(now.timeIntervalSince(restTimer.startedAt), restTimer.total + 3600)))
     }
 
-    /// "90 lb x 8 (set 3 of 4)" for the next unchecked set of the same exercise, else of the next exercise.
-    private func nextSetText(after set: SetEntry) -> String {
-        guard let entry = set.workoutExercise else { return "" }
-        let sets = entry.sortedSets
-        if let next = sets.first(where: { $0.order > set.order && !$0.isCompleted }), let i = sets.firstIndex(where: { $0 === next }) {
-            let p = placeholder(for: next)
-            return "\(Fmt.set(weight: next.weight ?? p.weight, reps: next.reps ?? p.reps)) (set \(i + 1) of \(sets.count))"
-        }
-        if let nextEntry = entry.workout?.sortedEntries.first(where: { $0.order > entry.order }) {
-            return nextEntry.exercise?.name ?? ""
-        }
-        return "Last set done"
-    }
-
-    private func template(for workout: Workout?) -> WorkoutTemplate? {
+    func template(for workout: Workout?) -> WorkoutTemplate? {
         guard let id = workout?.templateID else { return nil }
         var d = FetchDescriptor<WorkoutTemplate>(predicate: #Predicate { $0.id == id })
         d.fetchLimit = 1
@@ -282,16 +489,13 @@ final class WorkoutSession {
     }
 
     private func differs(_ workout: Workout, from template: WorkoutTemplate) -> Bool {
-        let entries = workout.sortedEntries, tes = template.sortedExercises
-        guard entries.map({ $0.exercise?.name }) == tes.map({ $0.exercise?.name }) else { return true }
-        for (entry, te) in zip(entries, tes) {
-            let a = entry.sortedSets, b = te.sortedSets
-            if a.count != b.count { return true }
-            for (s, t) in zip(a, b) where s.type != t.type || s.weight != t.weight || s.reps != t.reps || s.restSeconds != t.restSeconds {
-                return true
-            }
+        let w = workout.sortedEntries.map { e in
+            (e.exercise?.name, e.sortedSets.map { SetValues(type: $0.type, weight: $0.weight, reps: $0.reps, restSeconds: $0.restSeconds) })
         }
-        return false
+        let t = template.sortedExercises.map { e in
+            (e.exercise?.name, e.sortedSets.map { SetValues(type: $0.type, weight: $0.weight, reps: $0.reps, restSeconds: $0.restSeconds) })
+        }
+        return WorkoutLogic.differs(w, from: t)
     }
 
     private func save() {

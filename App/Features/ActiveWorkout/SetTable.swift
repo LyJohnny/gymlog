@@ -1,0 +1,409 @@
+import GymCore
+import SwiftData
+import SwiftUI
+
+/// Column widths of the set table (header and rows share them).
+enum SetColumns {
+    static let set: CGFloat = 40
+    static let pill: CGFloat = 62
+    static let check: CGFloat = 40
+    static let spacing: CGFloat = 8
+}
+
+enum FocusMetric: String, CaseIterable {
+    case totalVolume, volumeIncrease, totalReps, weightPerRep
+    var title: String {
+        switch self {
+        case .totalVolume: "Total Volume"
+        case .volumeIncrease: "Volume Increase"
+        case .totalReps: "Total Reps"
+        case .weightPerRep: "Weight/Rep"
+        }
+    }
+}
+
+/// One exercise of the active workout: header, column titles, set rows with rest lines, "+ Add Set".
+struct ExerciseSection: View {
+    @Environment(WorkoutSession.self) private var session
+    let entry: WorkoutExercise
+    let screen: WorkoutScreenState
+
+    @AppStorage("focusMetric") private var focusMetricRaw = ""
+    @State private var showsMetrics = false
+    @State private var editingNote = false
+    @State private var replacing = false
+    @State private var settingRestForAll = false
+    @State private var askRemove = false
+    @State private var restTarget: SetEntry?
+
+    var body: some View {
+        let sets = entry.sortedSets
+        let placeholders = session.placeholders(for: entry)
+        let previous = entry.exercise.map { Stats.previousSets(for: $0, excluding: entry.workout) } ?? []
+        Group {
+            exerciseHeader(sets: sets, placeholders: placeholders, previous: previous)
+                .sheet(isPresented: $replacing) {
+                    ExercisePickerView(title: "Replace Exercise", multiple: false) { picked in
+                        if let first = picked.first { session.replaceExercise(entry, with: first) }
+                    }
+                }
+                .sheet(item: $restTarget) { set in
+                    RestPickerSheet(title: "Rest after set", seconds: set.restSeconds) { session.setRest($0, for: set) }
+                }
+                .sheet(isPresented: $settingRestForAll) {
+                    RestPickerSheet(title: "Rest for all sets", seconds: sets.first?.restSeconds ?? session.settings.defaultRest) {
+                        session.setRestForAll(entry, seconds: $0)
+                    }
+                }
+                .confirmationDialog("Remove \(entry.exercise?.name ?? "exercise")?", isPresented: $askRemove,
+                                    titleVisibility: .visible) {
+                    Button("Remove Exercise", role: .destructive) {
+                        screen.focus = nil
+                        session.removeExercise(entry)
+                    }
+                    Button("Cancel", role: .cancel) {}
+                }
+            columnHeader
+            ForEach(Array(sets.enumerated()), id: \.element.id) { index, set in
+                SetRow(set: set, number: sets[..<index].filter { $0.type != .warmup }.count + 1,
+                       placeholder: index < placeholders.count ? placeholders[index] : (nil, nil),
+                       previous: index < previous.count ? previous[index] : nil,
+                       screen: screen, editRest: { restTarget = set })
+                    .id(set.id)
+                    .plainRow(background: set.isCompleted ? Theme.goodRow : .clear)
+                    .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                        Button("Delete", role: .destructive) {
+                            if screen.focus?.setID == set.id { screen.focus = nil }
+                            session.deleteSet(set)
+                        }
+                    }
+            }
+            Button {
+                screen.focus = nil
+                session.addSet(to: entry)
+            } label: {
+                Text("+ Add Set (\(Fmt.clock(TimeInterval(sets.last?.restSeconds ?? session.settings.defaultRest))))")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(Theme.text)
+                    .frame(maxWidth: .infinity, minHeight: 34)
+                    .background(Theme.field, in: RoundedRectangle(cornerRadius: 8))
+            }
+            .padding(.horizontal, 16)
+            .padding(.top, 6)
+            .padding(.bottom, 18)
+            .plainRow()
+        }
+    }
+
+    private func exerciseHeader(sets: [SetEntry], placeholders: [(weight: Double?, reps: Int?)], previous: [SetEntry]) -> some View {
+        let values = metricValues(sets: sets, placeholders: placeholders, previous: previous)
+        let metric = FocusMetric(rawValue: focusMetricRaw)
+        return VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 8) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(entry.exercise?.name ?? "Exercise")
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(Theme.accent)
+                    if let metric {
+                        Text("\(metric.title): \(values[metric] ?? "-")")
+                            .font(.system(size: 12)).foregroundStyle(Theme.textDim)
+                    }
+                }
+                Spacer()
+                Button { showsMetrics = true } label: { ChipLabel(systemImage: "chart.line.uptrend.xyaxis") }
+                    .frame(minWidth: 44, minHeight: 44)
+                    .accessibilityLabel("Focus metric")
+                    .popover(isPresented: $showsMetrics) {
+                        FocusMetricPopover(values: values, selected: $focusMetricRaw)
+                            .presentationCompactAdaptation(.popover)
+                    }
+                Menu {
+                    Button(entry.notes.isEmpty ? "Add Note" : "Edit Note", systemImage: "note.text") { editingNote = true }
+                    Button("Replace Exercise", systemImage: "arrow.triangle.2.circlepath") { replacing = true }
+                    Button("Set Rest Timer for All Sets", systemImage: "timer") { settingRestForAll = true }
+                    Button("Remove Exercise", systemImage: "xmark", role: .destructive) { askRemove = true }
+                } label: { ChipLabel() }
+                .frame(minWidth: 44, minHeight: 44)
+                .accessibilityLabel("Exercise options")
+            }
+            if editingNote || !entry.notes.isEmpty {
+                TextField("Exercise note", text: Binding(get: { entry.notes }, set: { session.setNotes($0, for: entry) }), axis: .vertical)
+                    .font(.system(size: 14))
+                    .padding(8)
+                    .background(Theme.field, in: RoundedRectangle(cornerRadius: 8))
+                    .onSubmit { editingNote = false }
+            }
+        }
+        .padding(.leading, 16).padding(.trailing, 8)
+        .plainRow()
+    }
+
+    private var columnHeader: some View {
+        HStack(spacing: SetColumns.spacing) {
+            Text("Set").frame(width: SetColumns.set)
+            Text("Previous").frame(maxWidth: .infinity)
+            Text("lbs").frame(width: SetColumns.pill)
+            Text("Reps").frame(width: SetColumns.pill)
+            Image(systemName: "checkmark").frame(width: SetColumns.check)
+        }
+        .font(.system(size: 14, weight: .semibold))
+        .foregroundStyle(Theme.text)
+        .padding(.horizontal, 8)
+        .frame(height: 30)
+        .plainRow()
+    }
+
+    /// Strong-style focus metrics, counting typed values or placeholders of every non-warm-up set.
+    private func metricValues(sets: [SetEntry], placeholders: [(weight: Double?, reps: Int?)], previous: [SetEntry]) -> [FocusMetric: String] {
+        var volume = 0.0, reps = 0
+        for (i, s) in sets.enumerated() where s.type != .warmup {
+            let w = s.weight ?? (i < placeholders.count ? placeholders[i].weight : nil) ?? 0
+            let r = s.reps ?? (i < placeholders.count ? placeholders[i].reps : nil) ?? 0
+            volume += w * Double(r)
+            reps += r
+        }
+        let last = Stats.volume(previous)
+        let increase = last > 0 ? (volume - last) / last * 100 : 0
+        return [
+            .totalVolume: "\(Fmt.weight(volume)) lb",
+            .volumeIncrease: "\(Fmt.weight(increase.rounded()))%",
+            .totalReps: "\(reps) reps",
+            .weightPerRep: reps > 0 ? "\(Fmt.weight((volume / Double(reps)).rounded())) lb" : "-",
+        ]
+    }
+}
+
+private struct FocusMetricPopover: View {
+    let values: [FocusMetric: String]
+    @Binding var selected: String
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text("Set a Focus Metric").font(.system(size: 15, weight: .semibold)).frame(maxWidth: .infinity).padding(.vertical, 10)
+            ForEach(FocusMetric.allCases, id: \.self) { metric in
+                Button {
+                    selected = selected == metric.rawValue ? "" : metric.rawValue
+                    dismiss()
+                } label: {
+                    HStack {
+                        Text(metric.title).font(.system(size: 15, weight: .semibold))
+                        Spacer()
+                        Text(values[metric] ?? "-").foregroundStyle(Theme.textDim)
+                        Image(systemName: "checkmark").opacity(selected == metric.rawValue ? 1 : 0).foregroundStyle(Theme.accent)
+                    }
+                    .foregroundStyle(Theme.text)
+                    .padding(.horizontal, 14)
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .frame(width: 260)
+        .padding(.bottom, 6)
+    }
+}
+
+/// One set row plus the rest line (or running rest bar) under it.
+struct SetRow: View {
+    @Environment(WorkoutSession.self) private var session
+    let set: SetEntry
+    /// Working-set number (warm-ups show "W" and are not counted).
+    let number: Int
+    let placeholder: (weight: Double?, reps: Int?)
+    let previous: SetEntry?
+    let screen: WorkoutScreenState
+    let editRest: () -> Void
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: SetColumns.spacing) {
+                typeMenu
+                Button {
+                    if let previous { session.copy(previous, into: set) }
+                } label: {
+                    Text(previous.map { Fmt.set(weight: $0.weight, reps: $0.reps) } ?? "-")
+                        .font(.system(size: 14))
+                        .foregroundStyle(Theme.textDim)
+                        .lineLimit(1).minimumScaleFactor(0.7)
+                        .frame(maxWidth: .infinity, minHeight: 40)
+                        .contentShape(Rectangle())
+                }
+                .disabled(previous == nil)
+                .accessibilityLabel(previous == nil ? "No previous set" : "Copy previous set")
+                pill(.weight, text: set.weight.map(Fmt.plain), placeholder: placeholder.weight.map(Fmt.plain))
+                pill(.reps, text: set.reps.map(String.init), placeholder: placeholder.reps.map(String.init), rpe: set.rpe)
+                checkButton
+            }
+            .padding(.horizontal, 8)
+            .frame(height: 44)
+            restLine
+        }
+    }
+
+    private var typeMenu: some View {
+        Menu {
+            Picker("Set type", selection: Binding(get: { set.type }, set: { session.setType($0, for: set) })) {
+                Text("Normal").tag(SetType.normal)
+                Text("Warm-up (W)").tag(SetType.warmup)
+                Text("Drop Set (D)").tag(SetType.drop)
+                Text("Failure (F)").tag(SetType.failure)
+            }
+            Button("Delete Set", systemImage: "trash", role: .destructive) {
+                if screen.focus?.setID == set.id { screen.focus = nil }
+                session.deleteSet(set)
+            }
+        } label: {
+            Text(set.type.letter ?? "\(number)")
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundStyle(typeColor)
+                .frame(width: SetColumns.set, height: 40)
+                .background(set.type == .normal ? .clear : Theme.field, in: RoundedRectangle(cornerRadius: 6))
+                .contentShape(Rectangle())
+        }
+        .accessibilityLabel("Set \(number), type")
+    }
+
+    private var typeColor: Color {
+        switch set.type {
+        case .normal: Theme.text
+        case .warmup: Theme.warmup
+        case .drop: Theme.drop
+        case .failure: Theme.failure
+        }
+    }
+
+    private func pill(_ kind: SetFieldKind, text: String?, placeholder: String?, rpe: Double? = nil) -> some View {
+        let field = SetField(setID: set.id, kind: kind)
+        let focused = screen.focus == field
+        let shown: String? = focused ? (screen.editor?.text).flatMap { $0.isEmpty ? nil : $0 } : text
+        return Button {
+            screen.showsRPE = false
+            screen.editor = KeypadEditor(kind: kind, weight: set.weight, reps: set.reps)
+            screen.focus = field
+        } label: {
+            ZStack(alignment: .topTrailing) {
+                Text(shown ?? placeholder ?? "")
+                    .font(.system(size: 16, weight: .semibold))
+                    .monospacedDigit()
+                    .foregroundStyle(shown == nil ? Theme.textDim : Theme.text)
+                    .frame(width: SetColumns.pill, height: 30)
+                if let rpe {
+                    Text("@\(Fmt.plain(rpe))").font(.system(size: 9, weight: .bold)).foregroundStyle(Theme.accent).padding(2)
+                }
+            }
+            .background(set.isCompleted && !focused ? .clear : Theme.field, in: RoundedRectangle(cornerRadius: 6))
+            .overlay(RoundedRectangle(cornerRadius: 6).stroke(focused ? Theme.text : .clear, lineWidth: 2))
+            .frame(height: 44)
+            .contentShape(Rectangle())
+        }
+        .accessibilityLabel(kind == .weight ? "Weight" : "Reps")
+        .accessibilityValue(shown ?? placeholder ?? "empty")
+    }
+
+    private var checkButton: some View {
+        Button {
+            if screen.focus?.setID == set.id { screen.focus = nil }
+            if !set.isCompleted { screen.focus = nil }
+            session.toggleSetDone(set)
+        } label: {
+            Image(systemName: "checkmark")
+                .font(.system(size: 14, weight: .bold))
+                .foregroundStyle(.white)
+                .frame(width: 30, height: 28)
+                .background(set.isCompleted ? Theme.good : Theme.field, in: RoundedRectangle(cornerRadius: 6))
+                .frame(width: SetColumns.check, height: 44)
+                .contentShape(Rectangle())
+        }
+        .accessibilityLabel(set.isCompleted ? "Uncheck set" : "Complete set")
+    }
+
+    @ViewBuilder private var restLine: some View {
+        if let timer = session.restTimer, timer.setID == set.id {
+            RestBar(timer: timer)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 3)
+                .onTapGesture { screen.focus = nil; screen.timerPanelHidden = false }
+        } else if set.restSeconds > 0 {
+            Button(action: editRest) {
+                HStack(spacing: 8) {
+                    line
+                    Text(Fmt.clock(TimeInterval(set.restSeconds)))
+                        .font(.system(size: 13, weight: .semibold)).monospacedDigit()
+                    line
+                }
+                .foregroundStyle(set.isCompleted ? Theme.good : Theme.accent)
+                .padding(.horizontal, 12)
+                .frame(height: 22)
+                .contentShape(Rectangle())
+            }
+            .accessibilityLabel("Rest \(Fmt.clock(TimeInterval(set.restSeconds))), edit")
+        } else {
+            Button(action: editRest) {
+                Text("Rest off").font(.system(size: 11)).foregroundStyle(Theme.textDim).frame(maxWidth: .infinity, minHeight: 16)
+            }
+        }
+    }
+
+    private var line: some View { Rectangle().frame(height: 2).opacity(0.6) }
+}
+
+/// The running rest: tall accent bar emptying toward the left with the live countdown, driven by the end date.
+struct RestBar: View {
+    let timer: RestTimerState
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 0.1)) { context in
+            let progress = timer.progress(at: context.date)
+            ZStack {
+                GeometryReader { geo in
+                    ZStack(alignment: .leading) {
+                        Theme.accentTint
+                        Theme.accent.frame(width: geo.size.width * progress)
+                    }
+                }
+                Text(Fmt.clock(timer.remaining(at: context.date).rounded(.up)) + (timer.isPaused ? "  Paused" : ""))
+                    .font(.system(size: 14, weight: .semibold)).monospacedDigit()
+                    .foregroundStyle(.white)
+            }
+            .frame(height: 28)
+            .clipShape(RoundedRectangle(cornerRadius: 6))
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("Rest remaining")
+    }
+}
+
+/// Wheel picker for a rest duration (5 s steps, or off).
+struct RestPickerSheet: View {
+    let title: String
+    @State var seconds: Int
+    let onSave: (Int) -> Void
+    @Environment(\.dismiss) private var dismiss
+
+    init(title: String, seconds: Int, onSave: @escaping (Int) -> Void) {
+        self.title = title
+        _seconds = State(initialValue: WorkoutLogic.restChoices.min { abs($0 - seconds) < abs($1 - seconds) } ?? seconds)
+        self.onSave = onSave
+    }
+
+    var body: some View {
+        NavigationStack {
+            Picker(title, selection: $seconds) {
+                ForEach(WorkoutLogic.restChoices, id: \.self) { s in
+                    Text(s == 0 ? "Off" : Fmt.clock(TimeInterval(s))).tag(s)
+                }
+            }
+            .pickerStyle(.wheel)
+            .navigationTitle(title)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) { Button("Save") { onSave(seconds); dismiss() } }
+            }
+        }
+        .presentationDetents([.height(300)])
+        .presentationBackground(Theme.bg)
+    }
+}
