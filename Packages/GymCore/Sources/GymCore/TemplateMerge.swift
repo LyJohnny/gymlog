@@ -48,6 +48,15 @@ public enum TemplateMerge {
         }
     }
 
+    /// Swaps the exercise of a workout entry, keeping its sets and rests. The entry stops pointing at the template
+    /// rows of the exercise it replaced, so their values are never ticked in or merged under the new exercise.
+    public static func replaceExercise(_ entry: WorkoutExercise, with exercise: Exercise) {
+        guard entry.exercise !== exercise else { return }
+        entry.exercise = exercise
+        entry.templateExerciseID = nil
+        for set in entry.sets { set.templateSetID = nil }
+    }
+
     /// Placeholder (tick-without-typing value) for one set: its OWN template set's values when it came from one that
     /// still has values, else last time's set at the same position (the "Previous" column). Tied to the set, so
     /// deleting another set or repeating an exercise in the template never hands it a neighbour's values.

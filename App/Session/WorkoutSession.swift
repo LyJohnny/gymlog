@@ -191,7 +191,7 @@ final class WorkoutSession {
 
     /// Swaps the exercise of an entry, keeping its sets and rests.
     func replaceExercise(_ entry: WorkoutExercise, with exercise: Exercise) {
-        entry.exercise = exercise
+        TemplateMerge.replaceExercise(entry, with: exercise)
         save()
     }
 

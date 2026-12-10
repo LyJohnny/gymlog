@@ -59,3 +59,16 @@ Known limits: an exercise added to a workout started from a template whose templ
 the workout has no origins left, so that workout is treated like a legacy one (template untouched). Perform Again
 keeps origins whose template row was deleted since, so the merge skips them instead of re-adding the deleted row.
 
+
+# Round 4 (2026-12-10, re-check of 66ca8ed)
+
+Verdict on the id-based merge: all six round-3 repros pass, 300-mix fuzz (dry run == real run, second merge changes nothing) clean, stores from 314d97d and 79cc1dc open and backfill ids.
+
+| # | Sev | Finding | Fix | Status |
+|---|---|---|---|---|
+| R4-1 | P2 | Replacing an exercise mid-workout kept the old exercise's origins: ticks recorded the old template values (Chest 135x5 under Curl) and the merge appended them as a new template exercise | `TemplateMerge.replaceExercise` clears the entry's and its sets' origins; `WorkoutSession.replaceExercise` uses it | fixed (lead). Test `replacedExerciseDropsOrigins`, failed first with 2 issues |
+| R4-2 | P3 | `ensureIDs` does not repair duplicate ids (no code path creates them) | none | open, accepted |
+| R4-3 | P3 | Blank template sets fall back to last time's values by position | none | open, accepted |
+| R4-4 | P3 | A workout in progress during the upgrade loses its origins (not merged; ticks use last time) | none | known limit |
+
+Not checked in any round: the store upgrade on a real device, watch transport, the "Finish It and Start New" update prompt in the simulator.

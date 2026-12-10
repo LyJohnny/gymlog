@@ -50,6 +50,33 @@ import Testing
         TemplateMerge.mergeIntoTemplate(workout, into: f.template)
     }
 
+    /// Round 4: replacing an exercise mid-workout must drop the old exercise's origins, so ticks take the NEW
+    /// exercise's last values and the old exercise's template sets are never copied under the new one.
+    @Test func replacedExerciseDropsOrigins() throws {
+        let f = try fixture([(135, 5), (135, 5)])
+        let curl = Exercise(name: "Bicep Curl (Machine)", category: .machine, bodyPart: .arms)
+        f.context.insert(curl)
+        let past = Workout(name: "Curls", startedAt: Date(timeIntervalSinceNow: -86_400),
+                           endedAt: Date(timeIntervalSinceNow: -80_000))
+        f.context.insert(past)
+        let pe = WorkoutExercise(order: 0, exercise: curl)
+        past.entries.append(pe)
+        for i in 0..<2 {
+            let s = SetEntry(order: i, weight: 40, reps: 12, restSeconds: 100)
+            s.completedAt = past.endedAt
+            pe.sets.append(s)
+        }
+        try f.context.save()
+
+        let entry = f.workout.sortedEntries[0]
+        TemplateMerge.replaceExercise(entry, with: curl)
+        try f.context.save()
+        for s in entry.sortedSets { tick(s, f.context) }
+        #expect(entry.sortedSets.map { "\(Fmt.plain($0.weight ?? 0))x\($0.reps ?? 0)" } == ["40x12", "40x12"])
+        finishAndMerge(f.workout, f)
+        #expect(values(f.template) == [["135x5", "135x5"]])
+    }
+
     /// P1-a: Perform Again on an old imported workout (no origins) must not guess origins by position.
     @Test func performAgainOnLegacyWorkoutLeavesTemplateAlone() throws {
         let f = try fixture()
