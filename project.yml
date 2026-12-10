@@ -26,6 +26,9 @@ targets:
     platform: iOS
     sources:
       - App
+      # Muscle diagram outlines (MIT, see Vendor/MuscleMap/LICENSE); Swift files only.
+      - path: Vendor/MuscleMap
+        excludes: ["*.md", "LICENSE"]
       # Live Activity attributes, lock-screen intents and widget faces, shared with GymLogWidgets.
       - Widgets/Shared
       - path: data/strong_workouts.csv

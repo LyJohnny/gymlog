@@ -6,8 +6,9 @@
 - Start Workout, active workout sheet with set table and custom keypad, rest timer (absolute end time, survives relaunch), finish summary, History with day headers, Calendar, Exercises (used first), Profile, Measure.
 - Widgets, rest-timer Live Activity with Skip/Done, watch app with phone bridge.
 - Template saving: finished sets are written back to the template by stable id (`TemplateMerge`). Four verifier rounds; see `VERIFIER_FINDINGS.md` (three P3s accepted, listed under Round 4).
-- Exercise pictures and how-tos: `data/exercise-media/` (73 of 158 exercises have line drawings, 65 text only, 20 nothing). About tab with tap-to-flip drawing, steps, muscles; thumbnails in lists, picker and template preview; "?" / How To from the workout; your own photo per exercise; a "Machine settings" note per exercise shown under the title in a workout; Credits in Settings.
-- Rebuild or check the media bundle: `python3 -I tools/exercise-media/build_media.py build` / `check`. Mapping is `tools/exercise-media/mapping.json`.
+- Exercise pictures and how-tos: `data/exercise-media/` (8 MB). Every one of the 158 built-in exercises has at least 3 steps, a primary muscle and a picture of some kind: 72 exact everkinetic drawings, 14 exact wger.de pictures, 44 "Similar" drawings of the same movement (captioned "Similar: ..." under the picture), 28 muscle diagram only. Every About tab has a front/back muscle diagram (primary bright blue, secondary lighter); exercises with no picture use a small diagram as their list thumbnail. About tab with tap-to-flip drawing, steps, muscles; thumbnails in lists, picker and template preview; "?" / How To from the workout; your own photo per exercise; a "Machine settings" note per exercise shown under the title in a workout; Credits in Settings.
+- Rebuild or check the media bundle: `python3 -I tools/exercise-media/build_media.py build` / `check` (check fails on fewer than 3 steps, no primary muscle, a muscle name the diagram can't draw, or a missing "Similar" caption). Picture tiers are set in `tools/exercise-media/mapping.json`; hand-written steps (24 exercises, incl. Triceps Extension as an overhead rope extension) in `tools/exercise-media/authored.json`. Muscle diagram outlines are vendored from MuscleMap (MIT) in `Vendor/MuscleMap/`.
+- Media lookup uses a stable `libraryKey` (original built-in name, backfilled at launch), so renaming a built-in keeps its pictures. Deleting an exercise or "Delete all data" also deletes the photo files.
 
 ## Not verified (needs a real iPhone / watch)
 
@@ -17,11 +18,8 @@
 
 ## Known rough edges
 
-- Renaming a built-in exercise loses its drawings (lookup is by exact name).
-- "Delete all data" leaves exercise photo files in the App Group folder.
-- `-gymlogScreen settings` debug shortcut does not open Settings.
-- Lat Pulldown drawing shows a V-bar grip; "Triceps Extension" (no suffix) how-to assumes an overhead rope extension, unconfirmed.
-- No drawing: Shoulder Press (Machine), Lateral Raise (Cable), Face Pull, Wrist Roller, Triceps Extension, Pull Up (Assisted). Add your own photo.
+- No exact picture exists (CC BY-SA / CC0 only) for: Lat Pulldown wide bar and Lateral Raise (Cable) and Pull Up (Assisted) (shown as "Similar"), Face Pull and Wrist Roller (muscle diagram only). Add your own photo for these.
+- Several older everkinetic drawings are cropped close-ups in one of their two frames (e.g. Deadlift (Dumbbell), Romanian Deadlift, Squat (Barbell), Chest Dip).
 - Watch saves the HealthKit workout; the phone must not also save one.
 
 ## Installing on the iPhone (needs Johnny)
@@ -34,4 +32,4 @@
 
 - App name ("GymLog" is a working name).
 - Free or paid Apple developer account.
-- Later: machine/gym tag with separate history, muscle diagram, gym check-in email, iCloud sync.
+- Later: machine/gym tag with separate history, gym check-in email, iCloud sync.

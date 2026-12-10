@@ -18,7 +18,7 @@ enum MediaLibrary {
         return base.appending(path: "ExercisePhotos")
     }
 
-    static func entry(for exercise: Exercise) -> ExerciseMedia.Entry? { media?.entry(named: exercise.name) }
+    static func entry(for exercise: Exercise) -> ExerciseMedia.Entry? { media?.entry(for: exercise) }
 
     static func drawings(for exercise: Exercise) -> [URL] {
         guard let folder, let entry = entry(for: exercise) else { return [] }
@@ -83,20 +83,31 @@ private struct MediaPicture: View {
     }
 }
 
-/// Small rounded thumbnail for list rows: own photo, else the first drawing, else a quiet initial-letter tile.
-/// Always the same size so rows never shift.
+/// Small rounded thumbnail for list rows: own photo, else the first drawing, else a muscle diagram, else a quiet
+/// initial-letter tile (custom exercises). Always the same size so rows never shift.
 struct ExerciseThumb: View {
     let exercise: Exercise?
     var size: CGFloat = 40
-    /// UI tests: exposes the thumbnail as "<identifier>-picture" or "<identifier>-letter". Hidden from VoiceOver otherwise.
+    /// UI tests: exposes the thumbnail as "<identifier>-picture", "-diagram" or "-letter". Hidden from VoiceOver otherwise.
     var identifier: String?
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: 6)
         let url = exercise.flatMap { MediaLibrary.pictures(for: $0).first }
+        let muscles = url == nil ? exercise.flatMap(MediaLibrary.entry(for:)).map {
+            MuscleRegions.highlight(primary: $0.primaryMuscles, secondary: $0.secondaryMuscles)
+        } : nil
+        let diagram = muscles.flatMap { $0.primary.isEmpty ? nil : $0 }
         Group {
             if let exercise, let url {
                 MediaPicture(url: url, isPhoto: exercise.photoFileName != nil, maxPixel: Int(size * 3))
+            } else if let diagram {
+                ZStack {
+                    Theme.field
+                    MuscleDiagram(primary: diagram.primary, secondary: diagram.secondary,
+                                  faces: [MuscleDiagram.bestFace(primary: diagram.primary, secondary: diagram.secondary)])
+                        .padding(size * 0.06)
+                }
             } else {
                 ZStack {
                     Theme.field
@@ -111,7 +122,7 @@ struct ExerciseThumb: View {
         .accessibilityElement()
         .accessibilityLabel("Exercise picture")
         .accessibilityHidden(identifier == nil)
-        .accessibilityIdentifier(identifier.map { "\($0)-\(url == nil ? "letter" : "picture")" } ?? "")
+        .accessibilityIdentifier(identifier.map { "\($0)-\(url != nil ? "picture" : diagram != nil ? "diagram" : "letter")" } ?? "")
     }
 }
 
@@ -164,7 +175,12 @@ struct ExerciseAboutView: View {
         let entry = MediaLibrary.entry(for: exercise)
         VStack(alignment: .leading, spacing: 18) {
             let pictures = MediaLibrary.pictures(for: exercise)
-            if !pictures.isEmpty { pictureCard(pictures) }
+            if !pictures.isEmpty {
+                pictureCard(pictures, note: entry?.imageNote)
+            } else if let entry, !entry.primaryMuscles.isEmpty {
+                // No picture at all: the muscle diagram takes the picture's place at the top.
+                MuscleDiagramSection(primary: entry.primaryMuscles, secondary: entry.secondaryMuscles)
+            }
             photoActions
             pinnedNoteField
             if let entry, !entry.steps.isEmpty {
@@ -194,6 +210,11 @@ struct ExerciseAboutView: View {
                     .font(.callout).foregroundStyle(Theme.textDim)
             }
             if let entry {
+                if !pictures.isEmpty, !entry.primaryMuscles.isEmpty {
+                    section("Muscles") {
+                        MuscleDiagramSection(primary: entry.primaryMuscles, secondary: entry.secondaryMuscles)
+                    }
+                }
                 muscles("Primary muscles", entry.primaryMuscles)
                 muscles("Secondary muscles", entry.secondaryMuscles)
             }
@@ -225,10 +246,23 @@ struct ExerciseAboutView: View {
 
     // MARK: Pictures
 
-    private func pictureCard(_ pictures: [URL]) -> some View {
+    private func pictureCard(_ pictures: [URL], note: String?) -> some View {
         let index = min(page, pictures.count - 1)
         let isPhoto = exercise.photoFileName != nil && index == 0
-        return Button {
+        return VStack(alignment: .leading, spacing: 6) {
+            pictureButton(pictures, index: index, isPhoto: isPhoto)
+            // A related movement's drawing must never pass as this exercise: say so under it.
+            if let note, !isPhoto {
+                Label(note, systemImage: "info.circle")
+                    .font(.footnote)
+                    .foregroundStyle(Theme.textDim)
+                    .accessibilityIdentifier("similarCaption")
+            }
+        }
+    }
+
+    private func pictureButton(_ pictures: [URL], index: Int, isPhoto: Bool) -> some View {
+        Button {
             withAnimation(.easeInOut(duration: 0.25)) { page = (index + 1) % pictures.count }
         } label: {
             MediaPicture(url: pictures[index], isPhoto: isPhoto, maxPixel: 1200, inset: 14)
@@ -250,11 +284,18 @@ struct ExerciseAboutView: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .disabled(pictures.count < 2)
-        .accessibilityLabel(isPhoto ? "Your photo" : (index == (exercise.photoFileName == nil ? 0 : 1) ? "Drawing, start position" : "Drawing, end position"))
+        .allowsHitTesting(pictures.count > 1) // not .disabled: that would dim a single picture
+        .accessibilityLabel(drawingLabel(pictures, index: index, isPhoto: isPhoto))
         .accessibilityValue("\(index + 1) of \(pictures.count)")
         .accessibilityHint(pictures.count > 1 ? "Shows the next picture" : "")
         .accessibilityIdentifier("aboutPicture")
+    }
+
+    private func drawingLabel(_ pictures: [URL], index: Int, isPhoto: Bool) -> String {
+        if isPhoto { return "Your photo" }
+        let first = exercise.photoFileName == nil ? 0 : 1
+        if pictures.count - first == 1 { return "Drawing" }
+        return index == first ? "Drawing, start position" : "Drawing, end position"
     }
 
     private var photoActions: some View {

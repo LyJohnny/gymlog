@@ -147,9 +147,19 @@ struct ExercisesView: View {
         .frame(minHeight: 44)
     }
 
+    /// UI tests (`-gymlogThumbIDs YES`) read which kind of thumbnail a row shows; otherwise the thumbnail stays out of
+    /// the row's VoiceOver label.
+    private static let thumbIdentifier: String? = {
+        #if DEBUG
+        return UserDefaults.standard.bool(forKey: "gymlogThumbIDs") ? "exerciseThumb" : nil
+        #else
+        return nil
+        #endif
+    }()
+
     private func row(_ e: Exercise) -> some View {
         HStack(spacing: 12) {
-            ExerciseThumb(exercise: e, identifier: "exerciseThumb")
+            ExerciseThumb(exercise: e, identifier: Self.thumbIdentifier)
             VStack(alignment: .leading, spacing: 2) {
                 Text(e.name).font(.system(size: 16, weight: .semibold)).foregroundStyle(Theme.text)
                 Text(e.bodyPart.displayName).font(.system(size: 14)).foregroundStyle(Theme.textDim)
