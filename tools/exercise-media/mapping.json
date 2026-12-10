@@ -1,0 +1,687 @@
+{
+  "Ab Wheel": {
+    "drawing": null,
+    "text": "fedb:Ab_Roller",
+    "note": "barbell rollout drawing (0285) rejected: different equipment"
+  },
+  "Arnold Press (Dumbbell)": {
+    "drawing": null,
+    "text": "everkinetic:0006",
+    "note": "everkinetic has no drawing for 0006"
+  },
+  "Back Extension": {
+    "drawing": "0103",
+    "text": "everkinetic:0103"
+  },
+  "Back Extension (Machine)": {
+    "drawing": null,
+    "text": null,
+    "note": "no machine version in either source"
+  },
+  "Ball Slams": {
+    "drawing": null,
+    "text": "fedb:Overhead_Slam"
+  },
+  "Battle Ropes": {
+    "drawing": null,
+    "text": "fedb:Battling_Ropes"
+  },
+  "Bench Dip": {
+    "drawing": "0162",
+    "text": "everkinetic:0162"
+  },
+  "Bench Press (Barbell)": {
+    "drawing": "0042",
+    "text": "everkinetic:0042"
+  },
+  "Bench Press (Cable)": {
+    "drawing": null,
+    "text": null,
+    "note": "fedb Cable_Chest_Press is a seated machine-style press, not lying on a bench"
+  },
+  "Bench Press (Dumbbell)": {
+    "drawing": "0055",
+    "text": "everkinetic:0055"
+  },
+  "Bench Press (Smith Machine)": {
+    "drawing": "0078",
+    "text": "everkinetic:0078"
+  },
+  "Bench Press - Close Grip (Barbell)": {
+    "drawing": "0049",
+    "text": "everkinetic:0049"
+  },
+  "Bent Over One Arm Row (Dumbbell)": {
+    "drawing": null,
+    "text": "fedb:One-Arm_Dumbbell_Row"
+  },
+  "Bent Over Row (Barbell)": {
+    "drawing": null,
+    "text": "everkinetic:0298",
+    "note": "everkinetic has no drawing for 0298"
+  },
+  "Bent Over Row (Dumbbell)": {
+    "drawing": null,
+    "text": "fedb:Bent_Over_Two-Dumbbell_Row"
+  },
+  "Bicep Curl (Barbell)": {
+    "drawing": "0211",
+    "text": "everkinetic:0211"
+  },
+  "Bicep Curl (Cable)": {
+    "drawing": "0212",
+    "text": "everkinetic:0212"
+  },
+  "Bicep Curl (Dumbbell)": {
+    "drawing": "0224",
+    "text": "everkinetic:0224"
+  },
+  "Bicep Curl (Machine)": {
+    "drawing": "0253",
+    "text": "everkinetic:0253"
+  },
+  "Bicycle Crunch": {
+    "drawing": "0284",
+    "text": "everkinetic:0284",
+    "note": "everkinetic calls it Air Bike"
+  },
+  "Box Jump": {
+    "drawing": null,
+    "text": "fedb:Front_Box_Jump"
+  },
+  "Bulgarian Split Squat": {
+    "drawing": null,
+    "text": "fedb:Split_Squat_with_Dumbbells",
+    "note": "rear foot elevated split squat with dumbbells"
+  },
+  "Cable Crossover": {
+    "drawing": "0048",
+    "text": "everkinetic:0048"
+  },
+  "Cable Crunch": {
+    "drawing": null,
+    "text": "fedb:Cable_Crunch",
+    "note": "everkinetic 0288 is seated, not kneeling"
+  },
+  "Cable Kickback": {
+    "drawing": null,
+    "text": "everkinetic:0112",
+    "note": "drawing 0112 dropped: no cable visible, reads as a bodyweight kickback"
+  },
+  "Calf Press on Leg Press": {
+    "drawing": "0273",
+    "text": "everkinetic:0273"
+  },
+  "Calf Raise (Machine)": {
+    "drawing": "0282",
+    "text": "everkinetic:0282"
+  },
+  "Chest Dip": {
+    "drawing": "0054",
+    "text": "everkinetic:0054"
+  },
+  "Chest Dip (Assisted)": {
+    "drawing": null,
+    "text": null,
+    "note": "no assisted-machine version"
+  },
+  "Chest Fly (Dumbbell)": {
+    "drawing": "0056",
+    "text": "everkinetic:0056"
+  },
+  "Chest Fly (Machine)": {
+    "drawing": null,
+    "text": "everkinetic:0047",
+    "note": "Butterfly Machine; everkinetic has no drawing for 0047"
+  },
+  "Chest Press (Machine)": {
+    "drawing": "0066",
+    "text": "everkinetic:0066"
+  },
+  "Chin Up": {
+    "drawing": null,
+    "text": "everkinetic:0089",
+    "note": "everkinetic has no drawing for 0089"
+  },
+  "Chin Up (Assisted)": {
+    "drawing": null,
+    "text": null,
+    "note": "band-assisted text rejected: different equipment"
+  },
+  "Concentration Curl (Dumbbell)": {
+    "drawing": "0220",
+    "text": "everkinetic:0220"
+  },
+  "Crunch": {
+    "drawing": "0291",
+    "text": "everkinetic:0291"
+  },
+  "Crunch (Machine)": {
+    "drawing": null,
+    "text": "fedb:Ab_Crunch_Machine"
+  },
+  "Cycling": {
+    "drawing": null,
+    "text": "fedb:Bicycling"
+  },
+  "Cycling (Indoor)": {
+    "drawing": null,
+    "text": "fedb:Bicycling_Stationary"
+  },
+  "Deadlift (Barbell)": {
+    "drawing": "0099",
+    "text": "everkinetic:0099"
+  },
+  "Deadlift (Dumbbell)": {
+    "drawing": "0107",
+    "text": "everkinetic:0107"
+  },
+  "Deadlift (Trap Bar)": {
+    "drawing": null,
+    "text": "fedb:Trap_Bar_Deadlift"
+  },
+  "Decline Bench Press (Barbell)": {
+    "drawing": "0051",
+    "text": "everkinetic:0051"
+  },
+  "Decline Crunch": {
+    "drawing": "0292",
+    "text": "everkinetic:0292"
+  },
+  "Elliptical Machine": {
+    "drawing": null,
+    "text": "fedb:Elliptical_Trainer"
+  },
+  "Face Pull (Cable)": {
+    "drawing": null,
+    "text": "fedb:Face_Pull"
+  },
+  "Front Raise (Cable)": {
+    "drawing": "0008",
+    "text": "everkinetic:0008"
+  },
+  "Front Raise (Dumbbell)": {
+    "drawing": "0033",
+    "text": "everkinetic:0033"
+  },
+  "Front Raise (Plate)": {
+    "drawing": null,
+    "text": "fedb:Front_Plate_Raise"
+  },
+  "Front Squat (Barbell)": {
+    "drawing": "0138",
+    "text": "everkinetic:0138"
+  },
+  "Glute Ham Raise": {
+    "drawing": null,
+    "text": "fedb:Glute_Ham_Raise"
+  },
+  "Glute Kickback (Machine)": {
+    "drawing": null,
+    "text": null,
+    "note": "only bodyweight versions in sources"
+  },
+  "Goblet Squat (Kettlebell)": {
+    "drawing": null,
+    "text": "fedb:Goblet_Squat"
+  },
+  "Good Morning (Barbell)": {
+    "drawing": "0101",
+    "text": "everkinetic:0101"
+  },
+  "Hack Squat": {
+    "drawing": "0123",
+    "text": "everkinetic:0123"
+  },
+  "Hack Squat (Barbell)": {
+    "drawing": null,
+    "text": "everkinetic:0125",
+    "note": "drawing 0125 dropped: start picture is cropped, legs and bar cut off"
+  },
+  "Hammer Curl (Cable)": {
+    "drawing": "0216",
+    "text": "everkinetic:0216"
+  },
+  "Hammer Curl (Dumbbell)": {
+    "drawing": "0227",
+    "text": "everkinetic:0227"
+  },
+  "Hanging Knee Raise": {
+    "drawing": null,
+    "text": null,
+    "note": "no exact match (hanging leg raise and captain's chair are separate entries)"
+  },
+  "Hanging Leg Raise": {
+    "drawing": null,
+    "text": "fedb:Hanging_Leg_Raise"
+  },
+  "Hip Abductor (Machine)": {
+    "drawing": "0156",
+    "text": "everkinetic:0156",
+    "muscles": "fedb:Thigh_Abductor",
+    "note": "muscles from fedb (everkinetic lists quadriceps)"
+  },
+  "Hip Adductor (Machine)": {
+    "drawing": "0157",
+    "text": "everkinetic:0157",
+    "muscles": "fedb:Thigh_Adductor",
+    "note": "muscles from fedb (everkinetic lists quadriceps)"
+  },
+  "Hip Thrust (Barbell)": {
+    "drawing": null,
+    "text": "fedb:Barbell_Hip_Thrust"
+  },
+  "Hip Thrust (Machine)": {
+    "drawing": null,
+    "text": null,
+    "note": "no machine version"
+  },
+  "Incline Bench Press (Barbell)": {
+    "drawing": "0043",
+    "text": "everkinetic:0043"
+  },
+  "Incline Bench Press (Dumbbell)": {
+    "drawing": "0061",
+    "text": "everkinetic:0061"
+  },
+  "Incline Chest Fly (Dumbbell)": {
+    "drawing": "0062",
+    "text": "everkinetic:0062"
+  },
+  "Incline Chest Press (Machine)": {
+    "drawing": null,
+    "text": "everkinetic:0084",
+    "note": "everkinetic has no drawing for 0084"
+  },
+  "Incline Curl (Dumbbell)": {
+    "drawing": "0214",
+    "text": "everkinetic:0214",
+    "note": "alternating-arm version"
+  },
+  "Incline Row (Dumbbell)": {
+    "drawing": null,
+    "text": "fedb:Dumbbell_Incline_Row"
+  },
+  "Iso-Lateral Chest Press (Machine)": {
+    "drawing": null,
+    "text": "fedb:Leverage_Chest_Press",
+    "note": "plate-loaded lever chest press"
+  },
+  "Iso-Lateral Row (Machine)": {
+    "drawing": null,
+    "text": "fedb:Leverage_Iso_Row"
+  },
+  "Jump Rope": {
+    "drawing": null,
+    "text": "fedb:Rope_Jumping"
+  },
+  "Jump Squat": {
+    "drawing": null,
+    "text": "fedb:Freehand_Jump_Squat"
+  },
+  "Kettlebell Swing": {
+    "drawing": null,
+    "text": null,
+    "note": "fedb One-Arm_Kettlebell_Swings has no instructions"
+  },
+  "Knee Raise (Captain's Chair)": {
+    "drawing": null,
+    "text": "fedb:Knee_Hip_Raise_On_Parallel_Bars"
+  },
+  "Lat Pulldown (Cable)": {
+    "drawing": "0096",
+    "text": "everkinetic:0097",
+    "note": "drawing is the V-bar pulldown (0096); steps are the wide-bar version (0097, which has no drawing)"
+  },
+  "Lat Pulldown (Machine)": {
+    "drawing": null,
+    "text": null,
+    "note": "no plate-loaded pulldown in sources"
+  },
+  "Lat Pulldown - Close Grip (Cable)": {
+    "drawing": "0096",
+    "text": "everkinetic:0096",
+    "note": "V-bar close grip"
+  },
+  "Lat Pulldown - Underhand (Cable)": {
+    "drawing": "0093",
+    "text": "everkinetic:0093"
+  },
+  "Lateral Raise (Cable)": {
+    "drawing": null,
+    "text": "fedb:Standing_Low-Pulley_Deltoid_Raise",
+    "note": "everkinetic 0017 is a bent-over rear-delt raise, rejected"
+  },
+  "Lateral Raise (Dumbbell)": {
+    "drawing": "0018",
+    "text": "everkinetic:0018"
+  },
+  "Lateral Raise (Machine)": {
+    "drawing": null,
+    "text": null,
+    "note": "no machine version"
+  },
+  "Leg Extension (Machine)": {
+    "drawing": "0142",
+    "text": "everkinetic:0142"
+  },
+  "Leg Press": {
+    "drawing": "0127",
+    "text": "everkinetic:0127"
+  },
+  "Leg Press (Machine)": {
+    "drawing": "0127",
+    "text": "everkinetic:0127"
+  },
+  "Lunge (Barbell)": {
+    "drawing": "0114",
+    "text": "everkinetic:0114"
+  },
+  "Lunge (Bodyweight)": {
+    "drawing": null,
+    "text": "fedb:Bodyweight_Walking_Lunge",
+    "note": "walking version"
+  },
+  "Lunge (Dumbbell)": {
+    "drawing": null,
+    "text": "everkinetic:0115",
+    "note": "drawing 0115 dropped: end picture is a cropped close-up, dumbbells barely visible"
+  },
+  "Lying Leg Curl (Machine)": {
+    "drawing": "0117",
+    "text": "everkinetic:0117"
+  },
+  "Mountain Climber": {
+    "drawing": null,
+    "text": "fedb:Mountain_Climbers"
+  },
+  "Overhead Press (Barbell)": {
+    "drawing": null,
+    "text": "fedb:Standing_Military_Press",
+    "note": "everkinetic only has seated barbell presses"
+  },
+  "Overhead Press (Dumbbell)": {
+    "drawing": null,
+    "text": "fedb:Standing_Dumbbell_Press",
+    "note": "everkinetic 0012 is seated"
+  },
+  "Overhead Press (Smith Machine)": {
+    "drawing": null,
+    "text": "fedb:Smith_Machine_Overhead_Shoulder_Press"
+  },
+  "Pec Deck (Machine)": {
+    "drawing": null,
+    "text": "everkinetic:0047",
+    "note": "Butterfly Machine; no drawing"
+  },
+  "Pendlay Row (Barbell)": {
+    "drawing": null,
+    "text": null,
+    "note": "no match"
+  },
+  "Plank": {
+    "drawing": null,
+    "text": "fedb:Plank"
+  },
+  "Preacher Curl (Barbell)": {
+    "drawing": "0239",
+    "text": "everkinetic:0239"
+  },
+  "Preacher Curl (Dumbbell)": {
+    "drawing": "0237",
+    "text": "everkinetic:0237",
+    "note": "one-arm version"
+  },
+  "Preacher Curl (Machine)": {
+    "drawing": "0236",
+    "text": "everkinetic:0236"
+  },
+  "Pull Up": {
+    "drawing": "0087",
+    "text": "everkinetic:0087"
+  },
+  "Pull Up (Assisted)": {
+    "drawing": null,
+    "text": null,
+    "note": "no assisted-machine version"
+  },
+  "Pull Up (Weighted)": {
+    "drawing": null,
+    "text": "fedb:Weighted_Pull_Ups"
+  },
+  "Pullover (Dumbbell)": {
+    "drawing": "0079",
+    "text": "everkinetic:0079"
+  },
+  "Push Press": {
+    "drawing": null,
+    "text": null,
+    "note": "fedb Push_Press has no instructions; behind-the-neck version rejected"
+  },
+  "Push Up": {
+    "drawing": "0077",
+    "text": "everkinetic:0077"
+  },
+  "Rack Pull": {
+    "drawing": null,
+    "text": "fedb:Rack_Pulls"
+  },
+  "Rear Delt Fly (Cable)": {
+    "drawing": null,
+    "text": "fedb:Cable_Rear_Delt_Fly"
+  },
+  "Rear Delt Fly (Dumbbell)": {
+    "drawing": "0032",
+    "text": "everkinetic:0032",
+    "note": "bent over with head on bench"
+  },
+  "Rear Delt Fly (Machine)": {
+    "drawing": null,
+    "text": "fedb:Reverse_Machine_Flyes"
+  },
+  "Reverse Crunch": {
+    "drawing": null,
+    "text": "fedb:Reverse_Crunch"
+  },
+  "Reverse Curl (Barbell)": {
+    "drawing": null,
+    "text": "fedb:Reverse_Barbell_Curl"
+  },
+  "Reverse Fly (Machine)": {
+    "drawing": null,
+    "text": "fedb:Reverse_Machine_Flyes"
+  },
+  "Romanian Deadlift (Barbell)": {
+    "drawing": "0118",
+    "text": "everkinetic:0118"
+  },
+  "Romanian Deadlift (Dumbbell)": {
+    "drawing": null,
+    "text": null,
+    "note": "only stiff-legged dumbbell deadlift in sources"
+  },
+  "Rowing (Machine)": {
+    "drawing": null,
+    "text": "fedb:Rowing_Stationary"
+  },
+  "Running": {
+    "drawing": null,
+    "text": null,
+    "note": "only treadmill/trail text in sources"
+  },
+  "Running (Treadmill)": {
+    "drawing": null,
+    "text": "fedb:Running_Treadmill"
+  },
+  "Russian Twist": {
+    "drawing": null,
+    "text": "fedb:Russian_Twist"
+  },
+  "Seated Calf Raise (Machine)": {
+    "drawing": "0279",
+    "text": "everkinetic:0279"
+  },
+  "Seated Leg Curl (Machine)": {
+    "drawing": "0119",
+    "text": "everkinetic:0119"
+  },
+  "Seated Leg Press (Machine)": {
+    "drawing": null,
+    "text": null,
+    "note": "sources only have the 45-degree sled"
+  },
+  "Seated Overhead Press (Dumbbell)": {
+    "drawing": null,
+    "text": "everkinetic:0012",
+    "note": "everkinetic has no drawing for 0012"
+  },
+  "Seated Row (Cable)": {
+    "drawing": "0025",
+    "text": "everkinetic:0025"
+  },
+  "Seated Row (Machine)": {
+    "drawing": null,
+    "text": null,
+    "note": "no machine version"
+  },
+  "Shoulder Press (Machine)": {
+    "drawing": null,
+    "text": "everkinetic:0003",
+    "note": "everkinetic has no drawing for 0003"
+  },
+  "Shrug (Barbell)": {
+    "drawing": "0030",
+    "text": "everkinetic:0030"
+  },
+  "Shrug (Dumbbell)": {
+    "drawing": "0005",
+    "text": "everkinetic:0005"
+  },
+  "Side Plank": {
+    "drawing": "0113",
+    "text": "everkinetic:0113"
+  },
+  "Single Leg Romanian Deadlift (Dumbbell)": {
+    "drawing": null,
+    "text": null,
+    "note": "only kettlebell version in sources"
+  },
+  "Sit Up": {
+    "drawing": null,
+    "text": "fedb:Sit-Up"
+  },
+  "Skullcrusher (Barbell)": {
+    "drawing": "0183",
+    "text": "everkinetic:0183"
+  },
+  "Skullcrusher (Dumbbell)": {
+    "drawing": "0184",
+    "text": "everkinetic:0184"
+  },
+  "Squat (Barbell)": {
+    "drawing": "0122",
+    "text": "everkinetic:0122"
+  },
+  "Squat (Bodyweight)": {
+    "drawing": null,
+    "text": "fedb:Bodyweight_Squat"
+  },
+  "Squat (Dumbbell)": {
+    "drawing": null,
+    "text": "everkinetic:0130",
+    "note": "drawing 0130 dropped: start picture is a cropped close-up, no dumbbells visible"
+  },
+  "Squat (Smith Machine)": {
+    "drawing": "0124",
+    "text": "everkinetic:0124"
+  },
+  "Stair Climber": {
+    "drawing": null,
+    "text": "fedb:Stairmaster"
+  },
+  "Standing Calf Raise (Dumbbell)": {
+    "drawing": null,
+    "text": "everkinetic:0283",
+    "note": "everkinetic has no drawing for 0283"
+  },
+  "Standing Calf Raise (Machine)": {
+    "drawing": "0282",
+    "text": "everkinetic:0282"
+  },
+  "Step-up (Dumbbell)": {
+    "drawing": "0137",
+    "text": "everkinetic:0137"
+  },
+  "Stiff Leg Deadlift (Barbell)": {
+    "drawing": null,
+    "text": "fedb:Stiff-Legged_Barbell_Deadlift"
+  },
+  "Straight Arm Pulldown (Cable)": {
+    "drawing": "0092",
+    "text": "everkinetic:0092"
+  },
+  "Sumo Deadlift (Barbell)": {
+    "drawing": null,
+    "text": "fedb:Sumo_Deadlift"
+  },
+  "T Bar Row": {
+    "drawing": "0029",
+    "text": "everkinetic:0029",
+    "note": "T-bar row station"
+  },
+  "Triceps Dip": {
+    "drawing": "0172",
+    "text": "everkinetic:0172"
+  },
+  "Triceps Dip (Assisted)": {
+    "drawing": null,
+    "text": null,
+    "note": "no assisted-machine version"
+  },
+  "Triceps Extension": {
+    "drawing": null,
+    "text": "fedb:Cable_Rope_Overhead_Triceps_Extension",
+    "note": "GUESS: library says cable with no attachment; assumed overhead rope like Triceps Extension (Cable)"
+  },
+  "Triceps Extension (Cable)": {
+    "drawing": null,
+    "text": "fedb:Cable_Rope_Overhead_Triceps_Extension"
+  },
+  "Triceps Extension (Dumbbell)": {
+    "drawing": "0198",
+    "text": "everkinetic:0198"
+  },
+  "Triceps Extension (Machine)": {
+    "drawing": "0210",
+    "text": "everkinetic:0210"
+  },
+  "Triceps Pushdown (Cable - Straight Bar)": {
+    "drawing": "0205",
+    "text": "everkinetic:0205"
+  },
+  "Upright Row (Barbell)": {
+    "drawing": "0014",
+    "text": "everkinetic:0014"
+  },
+  "Upright Row (Cable)": {
+    "drawing": "0015",
+    "text": "everkinetic:0015"
+  },
+  "Walking": {
+    "drawing": null,
+    "text": null,
+    "note": "only treadmill walking in sources"
+  },
+  "Wrist Curl (Barbell)": {
+    "drawing": null,
+    "text": "fedb:Seated_Palm-Up_Barbell_Wrist_Curl"
+  },
+  "Wrist Curl (Dumbbell)": {
+    "drawing": null,
+    "text": "fedb:Seated_Dumbbell_Palms-Up_Wrist_Curl"
+  },
+  "Wrist Roller": {
+    "drawing": null,
+    "text": "fedb:Wrist_Roller"
+  }
+}
