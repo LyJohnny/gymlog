@@ -19,6 +19,7 @@ struct GymLogApp: App {
         WindowGroup {
             RootView()
                 .environment(session)
+                .task { PhoneWatchBridge.shared.start(session: session) }
                 .preferredColorScheme(.dark)
                 .tint(Theme.accent)
         }

@@ -125,22 +125,11 @@ enum HistoryActions {
 
     enum PerformResult { case started, busy }
 
-    /// Starts the workout's template again, or (template gone) an empty workout with the same exercises.
+    /// Starts a new workout with the same name, exercises, set values and rests as this one.
     @MainActor
     static func performAgain(_ workout: Workout, session: WorkoutSession, context: ModelContext) -> PerformResult {
         guard session.activeWorkout == nil else { return .busy }
-        if let id = workout.templateID {
-            var d = FetchDescriptor<WorkoutTemplate>(predicate: #Predicate { $0.id == id })
-            d.fetchLimit = 1
-            if let template = try? context.fetch(d).first {
-                session.start(template: template)
-                return .started
-            }
-        }
-        session.startEmpty()
-        for entry in workout.sortedEntries {
-            if let exercise = entry.exercise { session.addExercise(exercise) }
-        }
+        session.start(repeating: workout)
         return .started
     }
 }
