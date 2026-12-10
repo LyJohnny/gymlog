@@ -9,6 +9,7 @@ struct RootView: View {
     @Environment(WorkoutSession.self) private var session
     @State private var tab: AppTab = .start
     @State private var importer = FirstLaunchImport()
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         @Bindable var session = session
@@ -36,8 +37,19 @@ struct RootView: View {
         .task {
             await importer.runIfNeeded(container: context.container)
             #if DEBUG
+            switch WorkoutDebug.screen {
+            case "profile": tab = .profile
+            case "history": tab = .history
+            case "start": tab = .start
+            case "exercises": tab = .exercises
+            case "measure": tab = .measure
+            default: break
+            }
             WorkoutDebug.apply(session: session, context: context, tab: $tab)
             #endif
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { session.reloadRestTimerFromStore() }
         }
     }
 

@@ -35,6 +35,7 @@ struct ExerciseSection: View {
     @State private var settingRestForAll = false
     @State private var askRemove = false
     @State private var restTarget: SetEntry?
+    @State private var showsDetail = false
 
     var body: some View {
         let sets = entry.sortedSets
@@ -42,6 +43,9 @@ struct ExerciseSection: View {
         let previous = entry.exercise.map { Stats.previousSets(for: $0, excluding: entry.workout) } ?? []
         Group {
             exerciseHeader(sets: sets, placeholders: placeholders, previous: previous)
+                .sheet(isPresented: $showsDetail) {
+                    if let exercise = entry.exercise { ExerciseDetailSheet(exercise: exercise) }
+                }
                 .sheet(isPresented: $replacing) {
                     ExercisePickerView(title: "Replace Exercise", multiple: false) { picked in
                         if let first = picked.first { session.replaceExercise(entry, with: first) }
@@ -70,7 +74,7 @@ struct ExerciseSection: View {
                        previous: index < previous.count ? previous[index] : nil,
                        screen: screen, editRest: { restTarget = set })
                     .id(set.id)
-                    .plainRow(background: set.isCompleted ? Theme.goodRow : .clear)
+                    .plainRow()
                     .swipeActions(edge: .trailing, allowsFullSwipe: true) {
                         Button("Delete", role: .destructive) {
                             if screen.focus?.setID == set.id { screen.focus = nil }
@@ -101,9 +105,14 @@ struct ExerciseSection: View {
         return VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 8) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(entry.exercise?.name ?? "Exercise")
-                        .font(.system(size: 16, weight: .semibold))
-                        .foregroundStyle(Theme.accent)
+                    Button { showsDetail = true } label: {
+                        Text(entry.exercise?.name ?? "Exercise")
+                            .font(.system(size: 16, weight: .semibold))
+                            .foregroundStyle(Theme.accent)
+                            .multilineTextAlignment(.leading)
+                    }
+                    .disabled(entry.exercise == nil)
+                    .accessibilityHint("Shows the exercise history, charts and records")
                     if let metric {
                         Text("\(metric.title): \(values[metric] ?? "-")")
                             .font(.system(size: 12)).foregroundStyle(Theme.textDim)
@@ -173,6 +182,22 @@ struct ExerciseSection: View {
     }
 }
 
+/// The Exercises tab's detail screen in a sheet over the workout.
+private struct ExerciseDetailSheet: View {
+    let exercise: Exercise
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            ExerciseDetailView(exercise: exercise)
+                .toolbar {
+                    ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+                }
+        }
+        .presentationBackground(Theme.bg)
+    }
+}
+
 private struct FocusMetricPopover: View {
     let values: [FocusMetric: String]
     @Binding var selected: String
@@ -225,7 +250,7 @@ struct SetRow: View {
                 } label: {
                     Text(previous.map { Fmt.set(weight: $0.weight, reps: $0.reps) } ?? "-")
                         .font(.system(size: 14))
-                        .foregroundStyle(Theme.textDim)
+                        .foregroundStyle(Theme.textDim.opacity(0.55))
                         .lineLimit(1).minimumScaleFactor(0.7)
                         .frame(maxWidth: .infinity, minHeight: 40)
                         .contentShape(Rectangle())
@@ -237,10 +262,14 @@ struct SetRow: View {
                 checkButton
             }
             .padding(.horizontal, 8)
-            .frame(height: 44)
+            .frame(height: 42)
+            .background(tint)
             restLine
         }
     }
+
+    /// Completed rows (and their rest line) are tinted; the running rest bar sits on the plain background like Strong.
+    private var tint: Color { self.set.isCompleted ? Theme.goodRow : .clear }
 
     private var typeMenu: some View {
         Menu {
@@ -335,8 +364,9 @@ struct SetRow: View {
                 }
                 .foregroundStyle(set.isCompleted ? Theme.good : Theme.accent)
                 .padding(.horizontal, 12)
-                .frame(height: 22)
+                .frame(height: 20)
                 .contentShape(Rectangle())
+                .background(tint)
             }
             .accessibilityLabel("Rest \(Fmt.clock(TimeInterval(set.restSeconds))), edit")
         } else {

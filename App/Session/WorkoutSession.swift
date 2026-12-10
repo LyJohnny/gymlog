@@ -44,6 +44,8 @@ final class WorkoutSession {
     private let timer: RestTimerController
     private var completionTask: Task<Void, Never>?
     private var toastTask: Task<Void, Never>?
+    private var changePosted = false
+    private var externalObserver: NSObjectProtocol?
 
     init(context: ModelContext, settings: AppSettings = AppSettings(), timer: RestTimerController? = nil) {
         self.context = context
@@ -67,6 +69,25 @@ final class WorkoutSession {
         } else {
             self.timer.restTimerDidChange(from: nil, to: nil)
         }
+        // Lock-screen intents change the store and the timer behind our back.
+        externalObserver = NotificationCenter.default.addObserver(forName: .gymlogExternalChange, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.reloadRestTimerFromStore() }
+        }
+    }
+
+    /// Re-reads the rest timer (app-group defaults) and the active workout from the store after something outside this
+    /// session changed them (lock-screen Skip/Done intents), or when the app comes back to the foreground.
+    func reloadRestTimerFromStore() {
+        var active = FetchDescriptor<Workout>(predicate: #Predicate { $0.endedAt == nil },
+                                              sortBy: [SortDescriptor(\.startedAt, order: .reverse)])
+        active.fetchLimit = 1
+        let workout = try? context.fetch(active).first
+        if workout?.persistentModelID != activeWorkout?.persistentModelID { activeWorkout = workout }
+        // Set values need no refetch: intents write through the app's main context (SharedStoreAccess.appContainer).
+        let stored = activeWorkout == nil ? nil : RestTimerStore().load()
+        if stored != restTimer { restTimer = stored }
+        scheduleCompletion()
+        notifyChanged()
     }
 
     // MARK: Starting
@@ -96,6 +117,35 @@ final class WorkoutSession {
         let name = hour < 12 ? "Morning Workout" : hour < 17 ? "Afternoon Workout" : "Evening Workout"
         let workout = Workout(name: name, startedAt: now)
         context.insert(workout)
+        begin(workout)
+        return workout
+    }
+
+    /// Starts the template with this id (watch). Nil when it does not exist; the active workout when there is one.
+    @discardableResult
+    func start(templateID: UUID, now: Date = Date()) -> Workout? {
+        if let activeWorkout { isExpanded = true; return activeWorkout }
+        var d = FetchDescriptor<WorkoutTemplate>(predicate: #Predicate { $0.id == templateID })
+        d.fetchLimit = 1
+        guard let template = try? context.fetch(d).first else { return nil }
+        return start(template: template, now: now)
+    }
+
+    /// "Perform again": a new workout with the same name, exercises, set types, values and rests as a past one.
+    /// Returns the existing active workout unchanged if there is one.
+    @discardableResult
+    func start(repeating past: Workout, now: Date = Date()) -> Workout {
+        if let activeWorkout { isExpanded = true; return activeWorkout }
+        let workout = Workout(name: past.name, startedAt: now, templateID: past.templateID)
+        context.insert(workout)
+        for (i, old) in past.sortedEntries.enumerated() {
+            let entry = WorkoutExercise(order: i, exercise: old.exercise, notes: old.notes)
+            workout.entries.append(entry)
+            for (j, s) in old.sortedSets.enumerated() {
+                entry.sets.append(SetEntry(order: j, type: s.type, weight: s.weight, reps: s.reps, distance: s.distance,
+                                           seconds: s.seconds, restSeconds: s.restSeconds))
+            }
+        }
         begin(workout)
         return workout
     }
@@ -230,22 +280,24 @@ final class WorkoutSession {
     /// Dim placeholder values for each set of an entry, in order: the template's set at the same position, else last
     /// time's set at the same position. Compute once per exercise per render (it reads history).
     func placeholders(for entry: WorkoutExercise) -> [(weight: Double?, reps: Int?)] {
-        let sets = entry.sortedSets
-        guard let exercise = entry.exercise else { return sets.map { _ in (nil, nil) } }
-        let templateSets = template(for: entry.workout)?.sortedExercises
-            .first { $0.exercise?.persistentModelID == exercise.persistentModelID }?.sortedSets ?? []
-        let previous = Stats.previousSets(for: exercise, excluding: entry.workout)
-        return sets.indices.map { i in
-            if i < templateSets.count, templateSets[i].weight != nil || templateSets[i].reps != nil {
-                return (templateSets[i].weight, templateSets[i].reps)
-            }
-            return i < previous.count ? (previous[i].weight, previous[i].reps) : (nil, nil)
-        }
+        entry.sortedSets.map { placeholder(for: $0) }
     }
 
+    /// Same rule as the lock screen and watch (`QuickSet.placeholder`), so they cannot drift.
     func placeholder(for set: SetEntry) -> (weight: Double?, reps: Int?) {
-        guard let entry = set.workoutExercise, let i = entry.sortedSets.firstIndex(where: { $0.id == set.id }) else { return (nil, nil) }
-        return placeholders(for: entry)[i]
+        QuickSet.placeholder(for: set, in: context)
+    }
+
+    /// Checks one set by id with optional typed values (watch). Idempotent: an already-checked set is left alone,
+    /// never un-checked. False when the set is not in the active workout.
+    @discardableResult
+    func completeSet(id: UUID, weight: Double?, reps: Int?, now: Date = Date()) -> Bool {
+        guard let set = set(id: id) else { return false }
+        guard !set.isCompleted else { return true }
+        if let weight { set.weight = weight }
+        if let reps { set.reps = reps }
+        toggleSetDone(set, now: now)
+        return true
     }
 
     /// Checks a set (empty fields take the placeholders, starts its rest timer) or unchecks it (cancels its timer).
@@ -305,7 +357,7 @@ final class WorkoutSession {
         let template = template(for: workout)
         template?.lastPerformedAt = workout.startedAt
         save()
-        try? Stats.recomputePRs(in: context)
+        try? Stats.recomputePRs(for: workout.entries.compactMap(\.exercise), in: context)
 
         let differs = template.map { differs(workout, from: $0) } ?? false
         let autoUpdate = differs && settings.alwaysUpdateTemplate
@@ -394,6 +446,17 @@ final class WorkoutSession {
         restTimer = new
         timer.restTimerDidChange(from: old, to: new)
         scheduleCompletion()
+        notifyChanged()
+    }
+
+    /// Posts `.gymlogSessionChanged` once per run-loop turn (a set check changes the timer and saves).
+    private func notifyChanged() {
+        guard !changePosted else { return }
+        changePosted = true
+        DispatchQueue.main.async { [weak self] in
+            self?.changePosted = false
+            NotificationCenter.default.post(name: .gymlogSessionChanged, object: nil)
+        }
     }
 
     /// Watches the running timer's end date and fires `restDidComplete` when it passes. Recreated on every change.
@@ -500,5 +563,6 @@ final class WorkoutSession {
 
     private func save() {
         do { try context.save() } catch { assertionFailure("Save failed: \(error)") }
+        notifyChanged()
     }
 }

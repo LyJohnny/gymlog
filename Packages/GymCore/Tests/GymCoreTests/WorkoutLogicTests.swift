@@ -140,3 +140,46 @@ import Testing
         #expect(decoded.workoutName == nil && decoded.nextSetNumber == nil)
     }
 }
+
+@Suite struct ScopedPRTests {
+    private func flags(_ workouts: [Workout]) -> [[Bool]] {
+        workouts.flatMap { $0.sortedEntries.flatMap { $0.sortedSets.map { [$0.isWeightPR, $0.isOneRMPR, $0.isVolumePR, $0.isRepPR] } } }
+    }
+
+    @Test func scopedPassMatchesFullPassAndLeavesOtherExercisesAlone() throws {
+        let ctx = try makeContext()
+        let press = Exercise(name: "Chest Press (Machine)", category: .machine, bodyPart: .chest)
+        let pull = Exercise(name: "Pull Up (Assisted)", category: .assistedBodyweight, bodyPart: .back)
+        ctx.insert(press); ctx.insert(pull)
+        var workouts: [Workout] = []
+        var seed: UInt64 = 42
+        func next(_ n: Int) -> Int { seed = seed &* 6364136223846793005 &+ 1442695040888963407; return Int(seed >> 33) % n }
+        for day in 0..<30 {
+            let start = Date(timeIntervalSince1970: 1_700_000_000 + Double(day) * 86_400)
+            let w = Workout(name: "W\(day)", startedAt: start, endedAt: start.addingTimeInterval(600))
+            ctx.insert(w)
+            for (order, ex) in (day % 3 == 0 ? [press, pull] : [day % 2 == 0 ? press : pull]).enumerated() {
+                let e = WorkoutExercise(order: order, exercise: ex)
+                w.entries.append(e)
+                for i in 0..<(2 + next(3)) {
+                    e.sets.append(SetEntry(order: i, type: next(6) == 0 ? .warmup : .normal, weight: Double(60 + 5 * next(8)),
+                                           reps: 4 + next(10), completedAt: start))
+                }
+            }
+            workouts.append(w)
+        }
+        try ctx.save()
+        try Stats.recomputePRs(in: ctx)
+        let full = flags(workouts)
+        #expect(full.joined().contains(true) && full.joined().contains(false)) // the sample has both outcomes
+
+        for set in workouts.flatMap({ $0.entries.flatMap(\.sets) }) {
+            set.isWeightPR = true; set.isOneRMPR = true; set.isVolumePR = true; set.isRepPR = true
+        }
+        try Stats.recomputePRs(for: [press, press], in: ctx) // duplicates are harmless
+        let pressOnly = workouts.flatMap { $0.sortedEntries.filter { $0.exercise === pull }.flatMap(\.sets) }
+        #expect(pressOnly.allSatisfy { $0.isWeightPR && $0.isRepPR }) // pull untouched
+        try Stats.recomputePRs(for: [pull], in: ctx)
+        #expect(flags(workouts) == full)
+    }
+}

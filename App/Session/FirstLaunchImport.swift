@@ -2,8 +2,8 @@ import GymCore
 import SwiftData
 import SwiftUI
 
-/// First launch: if the store has no workouts, import the bundled Strong CSV, seed the exercise library (the importer
-/// already ran the PR pass).
+/// First launch ever: import the bundled Strong CSV and seed the exercise library (the importer already ran the PR
+/// pass). Runs once: a flag in app-group defaults stops "Delete all data" from bringing the file back next launch.
 @MainActor @Observable
 final class FirstLaunchImport {
     private(set) var isRunning = false
@@ -11,9 +11,15 @@ final class FirstLaunchImport {
     private(set) var summary: ImportSummary?
     private(set) var error: String?
 
-    func runIfNeeded(container: ModelContainer) async {
+    static let doneKey = "bundledImportDone"
+
+    func runIfNeeded(container: ModelContainer, defaults: UserDefaults = GymStore.sharedDefaults) async {
         let context = container.mainContext
-        guard !isRunning, (try? context.fetchCount(FetchDescriptor<Workout>())) == 0,
+        guard !isRunning else { return }
+        if !defaults.bool(forKey: Self.doneKey), ((try? context.fetchCount(FetchDescriptor<Workout>())) ?? 0) > 0 {
+            defaults.set(true, forKey: Self.doneKey) // installed before the flag existed
+        }
+        guard !defaults.bool(forKey: Self.doneKey),
               let url = Bundle.main.url(forResource: "strong_workouts", withExtension: "csv"),
               let text = try? String(contentsOf: url, encoding: .utf8) else {
             _ = try? ExerciseLibrary.seed(into: context)
@@ -26,6 +32,7 @@ final class FirstLaunchImport {
                 Task { @MainActor in self.progress = max(self.progress, value) }
             }
             try ExerciseLibrary.seed(into: context)
+            defaults.set(true, forKey: Self.doneKey)
         } catch {
             self.error = error.localizedDescription
         }

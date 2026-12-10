@@ -191,7 +191,7 @@ struct ActiveWorkoutView: View {
             }
         }
         .padding(.horizontal, 16)
-        .padding(.top, 8)
+        .padding(.top, 20)
         .padding(.bottom, 10)
         .plainRow()
     }

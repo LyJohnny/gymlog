@@ -9,7 +9,7 @@ struct StartView: View {
     @Query private var templates: [WorkoutTemplate]
     @Query private var today: [Workout]
     @AppStorage(AppSettings.Key.oneTapStart, store: GymStore.sharedDefaults) private var oneTapStart = true
-    @AppStorage("templateSort") private var sortRaw = TemplateSort.custom.rawValue
+    @AppStorage("templateSortV2") private var sortRaw = TemplateSort.recent.rawValue
 
     @State private var searching = false
     @State private var search = ""
@@ -22,9 +22,10 @@ struct StartView: View {
     @State private var pendingStart: PendingStart?
 
     enum TemplateSort: String, CaseIterable {
-        case custom, name, lastPerformed
+        case recent, custom, name, lastPerformed
         var title: String {
             switch self {
+            case .recent: "Recent (Done Today Last)"
             case .custom: "Default Order"
             case .name: "Name"
             case .lastPerformed: "Last Performed"
@@ -50,10 +51,16 @@ struct StartView: View {
     }
 
     private var sorted: [WorkoutTemplate] {
-        switch TemplateSort(rawValue: sortRaw) ?? .custom {
-        case .custom: templates.sorted { ($0.sortOrder, $0.name) < ($1.sortOrder, $1.name) }
-        case .name: templates.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
-        case .lastPerformed: templates.sorted { ($0.lastPerformedAt ?? .distantPast) > ($1.lastPerformedAt ?? .distantPast) }
+        let byRecent = templates.sorted { ($0.lastPerformedAt ?? .distantPast) > ($1.lastPerformedAt ?? .distantPast) }
+        switch TemplateSort(rawValue: sortRaw) ?? .recent {
+        case .recent:
+            // Most recently performed first; what he already did today moves to the end (keeps its green check).
+            let done = doneToday
+            let isDone = { (t: WorkoutTemplate) in done.contains(t.id.uuidString) || done.contains(t.name.lowercased()) }
+            return byRecent.filter { !isDone($0) } + byRecent.filter(isDone)
+        case .custom: return templates.sorted { ($0.sortOrder, $0.name) < ($1.sortOrder, $1.name) }
+        case .name: return templates.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+        case .lastPerformed: return byRecent
         }
     }
 
@@ -167,8 +174,8 @@ struct StartView: View {
             Text("Today").font(.system(size: 15, weight: .semibold))
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
-                    ForEach(today) { workout in
-                        Label(todayText(workout), systemImage: "checkmark.circle.fill")
+                    ForEach(todayChips, id: \.self) { text in
+                        Label(text, systemImage: "checkmark.circle.fill")
                             .font(.system(size: 13, weight: .semibold))
                             .foregroundStyle(Theme.text)
                             .labelStyle(TintedIconLabelStyle())
@@ -223,10 +230,18 @@ struct StartView: View {
         if let template { session.start(template: template) } else { session.startEmpty() }
     }
 
-    private func todayText(_ workout: Workout) -> String {
-        let name = workout.sortedEntries.first?.exercise?.name.components(separatedBy: " (").first ?? workout.name
-        let sets = workout.entries.reduce(0) { $0 + $1.sets.count }
-        return "\(name) \(sets) set\(sets == 1 ? "" : "s")"
+    /// "Chest Press 4 sets" per exercise done today (repeats of the same exercise are summed), in order done.
+    private var todayChips: [String] {
+        var order: [String] = []
+        var sets: [String: Int] = [:]
+        for workout in today {
+            for entry in workout.sortedEntries {
+                let name = entry.exercise?.name.components(separatedBy: " (").first ?? workout.name
+                if sets[name] == nil { order.append(name) }
+                sets[name, default: 0] += entry.sets.count
+            }
+        }
+        return order.map { "\($0) \(sets[$0]!) set\(sets[$0] == 1 ? "" : "s")" }
     }
 }
 
@@ -254,7 +269,7 @@ struct TemplateCard: View {
         Button(action: onTap) {
             VStack(alignment: .leading, spacing: 4) {
                 Text(template.name)
-                    .font(.system(size: 15, weight: .semibold))
+                    .font(.system(size: 14, weight: .semibold))
                     .foregroundStyle(Theme.text)
                     .lineLimit(2)
                     .multilineTextAlignment(.leading)

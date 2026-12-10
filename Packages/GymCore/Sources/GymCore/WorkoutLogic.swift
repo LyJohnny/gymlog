@@ -137,3 +137,9 @@ extension Fmt {
         value == value.rounded() ? String(Int(value)) : String(format: "%g", value)
     }
 }
+
+extension Notification.Name {
+    /// Posted (object nil, main thread, at most once per run-loop turn) after any change to the active workout or its
+    /// rest timer made through `WorkoutSession`: start, set edits, rest start/skip/adjust/pause/resume, finish, cancel.
+    public static let gymlogSessionChanged = Notification.Name("gymlogSessionChanged")
+}

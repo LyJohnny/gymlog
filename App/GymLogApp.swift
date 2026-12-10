@@ -11,6 +11,7 @@ struct GymLogApp: App {
         let container: ModelContainer
         do { container = try GymStore.makeContainer() } catch { fatalError("Could not open the GymLog store: \(error)") }
         self.container = container
+        SharedStoreAccess.appContainer = container // lock-screen intents write through the app's main context
         _session = State(initialValue: WorkoutSession(context: container.mainContext))
     }
 

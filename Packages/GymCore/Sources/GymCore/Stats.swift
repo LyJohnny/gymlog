@@ -59,21 +59,42 @@ public enum Stats {
             for entry in workout.sortedEntries {
                 guard let exercise = entry.exercise else { continue }
                 var rec = records[exercise.persistentModelID] ?? ExerciseRecords()
-                let assisted = exercise.category == .assistedBodyweight
-                for set in entry.sortedSets {
-                    set.isWeightPR = false; set.isOneRMPR = false; set.isVolumePR = false; set.isRepPR = false
-                    guard counts(set), let reps = set.reps else { continue }
-                    let w = set.weight ?? 0
-                    if !assisted, w > 0 {
-                        if w > (rec.maxWeight ?? 0) { set.isWeightPR = true }
-                        if let e = oneRepMax(weight: w, reps: reps), e > (rec.bestOneRM ?? 0) { set.isOneRMPR = true }
-                        if set.volume > (rec.maxVolume ?? 0) { set.isVolumePR = true }
-                    }
-                    if reps > (rec.bestRepsByWeight[w] ?? 0) { set.isRepPR = true }
-                    rec.add(set)
-                }
+                flagPRs(in: entry, assisted: exercise.category == .assistedBodyweight, records: &rec)
                 records[exercise.persistentModelID] = rec
             }
+        }
+    }
+
+    /// Same flags as `recomputePRs(in:)` but only for `exercises` (finishing a workout touches only its own exercises,
+    /// so this avoids a pass over all history on the main thread). Saves.
+    public static func recomputePRs(for exercises: [Exercise], in context: ModelContext) throws {
+        var seen = Set<PersistentIdentifier>()
+        for exercise in exercises where seen.insert(exercise.persistentModelID).inserted {
+            let entries = exercise.workoutEntries
+                .filter { $0.workout?.endedAt != nil }
+                .sorted { a, b in
+                    let sa = a.workout?.startedAt ?? .distantPast, sb = b.workout?.startedAt ?? .distantPast
+                    return sa != sb ? sa < sb : a.order < b.order
+                }
+            var rec = ExerciseRecords()
+            for entry in entries { flagPRs(in: entry, assisted: exercise.category == .assistedBodyweight, records: &rec) }
+        }
+        try context.save()
+    }
+
+    /// Flags each set of one exercise entry against the records so far, then adds it to them.
+    private static func flagPRs(in entry: WorkoutExercise, assisted: Bool, records rec: inout ExerciseRecords) {
+        for set in entry.sortedSets {
+            set.isWeightPR = false; set.isOneRMPR = false; set.isVolumePR = false; set.isRepPR = false
+            guard counts(set), let reps = set.reps else { continue }
+            let w = set.weight ?? 0
+            if !assisted, w > 0 {
+                if w > (rec.maxWeight ?? 0) { set.isWeightPR = true }
+                if let e = oneRepMax(weight: w, reps: reps), e > (rec.bestOneRM ?? 0) { set.isOneRMPR = true }
+                if set.volume > (rec.maxVolume ?? 0) { set.isVolumePR = true }
+            }
+            if reps > (rec.bestRepsByWeight[w] ?? 0) { set.isRepPR = true }
+            rec.add(set)
         }
     }
 
