@@ -2,7 +2,8 @@ import GymCore
 import SwiftData
 import SwiftUI
 
-/// Exercises tab: searchable A-Z list, body part + category filters, times performed, new/edit/delete.
+/// Exercises tab: body-part sections (or "Used first" + A-Z), search, body part + category filters, a jump row of
+/// body-part chips, times performed, new/edit/delete.
 struct ExercisesView: View {
     @Environment(\.modelContext) private var context
     @Query(sort: \Exercise.name) private var exercises: [Exercise]
@@ -15,19 +16,62 @@ struct ExercisesView: View {
     @State private var creating = false
     @State private var pendingDelete: Exercise?
     @State private var blockedDelete: Exercise?
+    @AppStorage(ExercisesView.modeKey) private var modeRaw = ListMode.bodyPart.rawValue
     private let debugScreen: String?
+
+    enum ListMode: String, CaseIterable {
+        case bodyPart, usedFirst
+        var title: String { self == .bodyPart ? "By Body Part" : "Used First" }
+    }
+
+    static let modeKey = "exerciseListMode"
+    #if DEBUG
+    private static var didResetForTests = false
+    #endif
 
     init(debugScreen: String? = nil) {
         self.debugScreen = debugScreen
         #if DEBUG
         if debugScreen == nil { HistoryDebug.presentIfRequested() }
+        // UI tests launch with `-gymlogScreen start` and expect body-part mode, whatever an earlier test left.
+        if HistoryDebug.current == "start", !Self.didResetForTests {
+            Self.didResetForTests = true
+            UserDefaults.standard.set(ListMode.bodyPart.rawValue, forKey: Self.modeKey)
+        }
         #endif
     }
 
+    private var mode: ListMode { ListMode(rawValue: modeRaw) ?? .bodyPart }
+
+    /// Body part + category filters only (search is applied per mode).
+    private var filteredNoSearch: [Exercise] {
+        exercises.filter { e in (bodyPart == nil || e.bodyPart == bodyPart) && (category == nil || e.category == category) }
+    }
+
     private var filtered: [Exercise] {
-        exercises.filter { e in
-            (bodyPart == nil || e.bodyPart == bodyPart) && (category == nil || e.category == category)
-                && (search.isEmpty || e.name.localizedStandardContains(search))
+        filteredNoSearch.filter { search.isEmpty || $0.name.localizedStandardContains(search) }
+    }
+
+    /// One list section: `title` nil = no header (search results in body-part mode); `bodyPart` set = jump target.
+    struct ListSection {
+        let id: String
+        let title: String?
+        let bodyPart: BodyPart?
+        let items: [Exercise]
+    }
+
+    private var listSections: [ListSection] {
+        switch mode {
+        case .usedFirst:
+            return ([(letter: "Used (\(used.count))", items: used)].filter { !$0.items.isEmpty } + sections)
+                .map { ListSection(id: $0.letter, title: $0.letter, bodyPart: nil, items: $0.items) }
+        case .bodyPart:
+            return BodyPartGrouping.exerciseSections(filteredNoSearch, search: search, name: \.name,
+                                                     bodyPart: \.bodyPart, uses: { counts[$0.name] ?? 0 })
+                .map { s in
+                    ListSection(id: s.bodyPart?.rawValue ?? "results", title: s.bodyPart.map { "\($0.displayName)  \(s.items.count)" },
+                                bodyPart: s.bodyPart, items: s.items)
+                }
         }
     }
 
@@ -48,33 +92,36 @@ struct ExercisesView: View {
 
     var body: some View {
         NavigationStack(path: $path) {
+            ScrollViewReader { proxy in
+            let sections = listSections
             List {
                 filterBar
                     .listRowBackground(Theme.bg)
                     .listRowSeparator(.hidden)
+                let jumps = sections.compactMap(\.bodyPart)
+                if jumps.count > 1 {
+                    jumpRow(jumps, proxy: proxy)
+                        .listRowBackground(Theme.bg)
+                        .listRowSeparator(.hidden)
+                        .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 4, trailing: 0))
+                }
                 if filtered.isEmpty {
                     Text(exercises.isEmpty ? "No exercises yet." : "No exercises match these filters.")
                         .foregroundStyle(Theme.textDim)
                         .listRowBackground(Theme.bg)
                 }
-                ForEach([(letter: "Used (\(used.count))", items: used)].filter { !$0.items.isEmpty } + sections, id: \.letter) { section in
-                    Section {
-                        ForEach(section.items) { exercise in
-                            NavigationLink(value: exercise) { row(exercise) }
-                                .listRowBackground(Theme.bg)
-                                .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 16))
-                                .listRowSeparatorTint(Theme.cardBorder)
-                                .swipeActions {
-                                    Button("Delete", systemImage: "trash") { requestDelete(exercise) }.tint(Theme.danger)
-                                    Button("Edit", systemImage: "pencil") { editing = exercise }.tint(Theme.accent)
-                                }
-                                .contextMenu {
-                                    Button("Edit", systemImage: "pencil") { editing = exercise }
-                                    Button("Delete", systemImage: "trash", role: .destructive) { requestDelete(exercise) }
-                                }
+                ForEach(sections, id: \.id) { section in
+                    if let title = section.title {
+                        Section {
+                            rows(section.items)
+                        } header: {
+                            Text(title).font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.textDim)
+                                .accessibilityAddTraits(.isHeader)
+                                .accessibilityIdentifier("section-\(section.id)")
+                                .id("section-\(section.id)")
                         }
-                    } header: {
-                        Text(section.letter).font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.textDim)
+                    } else {
+                        Section { rows(section.items) }
                     }
                 }
             }
@@ -113,6 +160,43 @@ struct ExercisesView: View {
                 Task { await loadCounts() }
                 applyDebugScreen()
             }
+            }
+        }
+    }
+
+    private func rows(_ items: [Exercise]) -> some View {
+        ForEach(items) { exercise in
+            NavigationLink(value: exercise) { row(exercise) }
+                .listRowBackground(Theme.bg)
+                .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 16))
+                .listRowSeparatorTint(Theme.cardBorder)
+                .swipeActions {
+                    Button("Delete", systemImage: "trash") { requestDelete(exercise) }.tint(Theme.danger)
+                    Button("Edit", systemImage: "pencil") { editing = exercise }.tint(Theme.accent)
+                }
+                .contextMenu {
+                    Button("Edit", systemImage: "pencil") { editing = exercise }
+                    Button("Delete", systemImage: "trash", role: .destructive) { requestDelete(exercise) }
+                }
+        }
+    }
+
+    /// Body-part chips that scroll to that section.
+    private func jumpRow(_ parts: [BodyPart], proxy: ScrollViewProxy) -> some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(parts, id: \.self) { part in
+                    Button {
+                        withAnimation { proxy.scrollTo("section-\(part.rawValue)", anchor: .top) }
+                    } label: {
+                        FilterChipLabel(text: part.displayName, active: false, systemImage: "arrow.down")
+                    }
+                    .buttonStyle(.pressable)
+                    .accessibilityLabel("Jump to \(part.displayName)")
+                    .accessibilityIdentifier("jump-\(part.displayName)")
+                }
+            }
+            .padding(.horizontal, 16)
         }
     }
 
@@ -131,6 +215,17 @@ struct ExercisesView: View {
                 filterChip(category?.displayName ?? "Any Category", active: category != nil)
             }
             Spacer()
+            Menu {
+                Picker("Order", selection: $modeRaw) {
+                    ForEach(ListMode.allCases, id: \.self) { Text($0.title).tag($0.rawValue) }
+                }
+                .pickerStyle(.inline)
+            } label: {
+                ChipLabel(systemImage: "arrow.up.arrow.down").frame(width: 44, height: 44).contentShape(Rectangle())
+            }
+            .accessibilityLabel("Order exercises")
+            .accessibilityValue(mode.title)
+            .accessibilityIdentifier("exerciseOrder")
         }
     }
 

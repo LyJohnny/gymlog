@@ -12,6 +12,9 @@ struct StartView: View {
     @Query private var paused: [Workout]
     @AppStorage(AppSettings.Key.oneTapStart, store: GymStore.sharedDefaults) private var oneTapStart = true
     @AppStorage("templateSortV2") private var sortRaw = TemplateSort.recent.rawValue
+    @AppStorage(StartView.groupingKey) private var groupingRaw = TemplateGrouping.bodyPart.rawValue
+    /// Collapsed body-part groups, comma-separated `BodyPart` raw values.
+    @AppStorage(StartView.collapsedKey) private var collapsedRaw = ""
 
     @State private var searching = false
     @State private var search = ""
@@ -42,6 +45,18 @@ struct StartView: View {
         }
     }
 
+    /// "By Body Part" sections (default) or the flat grid ("Recent").
+    enum TemplateGrouping: String, CaseIterable {
+        case bodyPart, recent
+        var title: String { self == .bodyPart ? "By Body Part" : "Recent" }
+    }
+
+    static let groupingKey = "templateGrouping"
+    static let collapsedKey = "templateCollapsedGroups"
+    #if DEBUG
+    private static var didResetForTests = false
+    #endif
+
     struct EditorTarget: Identifiable {
         let id = UUID()
         let template: WorkoutTemplate?
@@ -67,6 +82,30 @@ struct StartView: View {
         _today = Query(filter: WorkoutPause.finished(endedSince: start), sort: \Workout.startedAt)
         _paused = Query(filter: #Predicate<Workout> { $0.endedAt == nil && $0.pausedAt != nil },
                         sort: \Workout.pausedAt, order: .reverse)
+        #if DEBUG
+        // UI tests launch with `-gymlogScreen start` and expect every group open in body-part mode, whatever an
+        // earlier test left. Once per launch: StartView is re-created on every parent update.
+        if WorkoutDebug.screen == "start", !Self.didResetForTests {
+            Self.didResetForTests = true
+            UserDefaults.standard.set(TemplateGrouping.bodyPart.rawValue, forKey: Self.groupingKey)
+            UserDefaults.standard.set("", forKey: Self.collapsedKey)
+        }
+        #endif
+    }
+
+    private var grouping: TemplateGrouping { TemplateGrouping(rawValue: groupingRaw) ?? .bodyPart }
+
+    private var collapsed: Set<String> { Set(collapsedRaw.split(separator: ",").map(String.init)) }
+
+    private func toggle(_ part: BodyPart) {
+        var set = collapsed
+        if set.contains(part.rawValue) { set.remove(part.rawValue) } else { set.insert(part.rawValue) }
+        withAnimation(.snappy(duration: 0.25)) { collapsedRaw = set.sorted().joined(separator: ",") }
+    }
+
+    /// Body-part sections of the current sort order (group = first exercise's body part, `BodyPartGrouping`).
+    private var groups: [BodyPartGrouping.Group<WorkoutTemplate>] {
+        BodyPartGrouping.templates(shown) { $0.sortedExercises.first?.exercise?.bodyPart }
     }
 
     private var sorted: [WorkoutTemplate] {
@@ -132,16 +171,14 @@ struct StartView: View {
                             .foregroundStyle(Theme.textDim)
                             .padding(.vertical, 20)
                     }
-                    LazyVGrid(columns: [GridItem(.flexible(), spacing: 14), GridItem(.flexible(), spacing: 14)], spacing: 14) {
-                        ForEach(shown) { template in
-                            TemplateCard(template: template, isDoneToday: isDoneToday(template),
-                                         onTap: { tap(template) },
-                                         onPreview: { preview = template },
-                                         onEdit: { editing = EditorTarget(template: template) },
-                                         onRename: { renameDraft = template.name; renaming = template },
-                                         onDuplicate: { TemplateActions.duplicate(template, in: context) },
-                                         onDelete: { deleting = template })
+                    if grouping == .bodyPart && !searching {
+                        ForEach(groups, id: \.bodyPart) { group in
+                            let isCollapsed = collapsed.contains(group.bodyPart.rawValue)
+                            groupHeader(group.bodyPart, count: group.items.count, collapsed: isCollapsed)
+                            if !isCollapsed { groupGrid(group.items).padding(.bottom, 6) }
                         }
+                    } else {
+                        grid(shown)
                     }
                 }
                 .padding(.horizontal, 16)
@@ -239,6 +276,57 @@ struct StartView: View {
         }
     }
 
+    private func grid(_ items: [WorkoutTemplate]) -> some View {
+        LazyVGrid(columns: [GridItem(.flexible(), spacing: 14), GridItem(.flexible(), spacing: 14)], spacing: 14) {
+            ForEach(items) { card($0) }
+        }
+    }
+
+    /// Same 2-column layout, not lazy: several lazy grids in one stack left later cards out of the accessibility
+    /// tree (UI tests could not find a visible card). 21 cards is cheap.
+    private func groupGrid(_ items: [WorkoutTemplate]) -> some View {
+        Grid(horizontalSpacing: 14, verticalSpacing: 14) {
+            ForEach(Array(stride(from: 0, to: items.count, by: 2)), id: \.self) { i in
+                GridRow {
+                    card(items[i])
+                    if i + 1 < items.count { card(items[i + 1]) } else { Color.clear.gridCellUnsizedAxes([.horizontal, .vertical]) }
+                }
+            }
+        }
+    }
+
+    private func card(_ template: WorkoutTemplate) -> some View {
+        TemplateCard(template: template, isDoneToday: isDoneToday(template),
+                     onTap: { tap(template) },
+                     onPreview: { preview = template },
+                     onEdit: { editing = EditorTarget(template: template) },
+                     onRename: { renameDraft = template.name; renaming = template },
+                     onDuplicate: { TemplateActions.duplicate(template, in: context) },
+                     onDelete: { deleting = template })
+    }
+
+    /// "Legs  6  ⌄": tap to collapse/expand (remembered across launches).
+    private func groupHeader(_ part: BodyPart, count: Int, collapsed: Bool) -> some View {
+        Button { toggle(part) } label: {
+            HStack(spacing: 8) {
+                Text(part.displayName).font(.system(size: 15, weight: .semibold)).foregroundStyle(Theme.text)
+                Text("\(count)").font(.system(size: 15, weight: .medium)).monospacedDigit().foregroundStyle(Theme.textDim)
+                Spacer()
+                Image(systemName: "chevron.down")
+                    .font(.system(size: 13, weight: .bold))
+                    .foregroundStyle(Theme.textDim)
+                    .rotationEffect(.degrees(collapsed ? -90 : 0))
+            }
+            .frame(maxWidth: .infinity, minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .padding(.vertical, -6)
+        .accessibilityLabel("\(part.displayName), \(HistoryFmt.plural(count, "template")), \(collapsed ? "collapsed" : "expanded")")
+        .accessibilityHint(collapsed ? "Shows these templates" : "Hides these templates")
+        .accessibilityIdentifier("group-\(part.displayName)")
+    }
+
     private var pausedSection: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("Paused").font(.system(size: 17, weight: .semibold))
@@ -300,6 +388,10 @@ struct StartView: View {
             Menu {
                 Button("New Template", systemImage: "plus") { editing = EditorTarget(template: nil) }
                 Toggle("Start with One Tap", isOn: $oneTapStart)
+                Picker("Show Templates", selection: $groupingRaw) {
+                    ForEach(TemplateGrouping.allCases, id: \.self) { Text($0.title).tag($0.rawValue) }
+                }
+                .pickerStyle(.inline)
             } label: { ChipLabel().frame(width: 44, height: 44).contentShape(Rectangle()) }
             .padding(.trailing, -5)
             .accessibilityLabel("Template options")

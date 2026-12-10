@@ -61,6 +61,16 @@ class GymLogUITestCase: XCTestCase {
         var n = 0
         while !(card.exists && card.isHittable) && n < 12 { app.swipeDown(velocity: .slow); n += 1 }
         XCTAssert(card.exists, "template \(name) not found")
+        // "Hittable" is also true for a card half under the inline nav bar or the workout mini bar; the tap then lands
+        // on the bar. Nudge it into the clear middle of the screen (body-part headers move cards around).
+        let top = app.navigationBars.firstMatch.frame.maxY + 10
+        let bottom = app.tabBars.firstMatch.frame.minY - 80
+        n = 0
+        while card.exists && (card.frame.midY < top || card.frame.midY > bottom) && n < 6 {
+            let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: card.frame.midY < top ? 220 : -220)))
+            n += 1
+        }
         return card
     }
 
