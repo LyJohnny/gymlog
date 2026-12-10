@@ -1,0 +1,271 @@
+{
+  "_about": "Hand-written how-to steps and muscles (original text for GymLog). build_media.py uses these instead of the mapped text source and marks them textSource \"authored\". Muscle names must be in the vocabulary in build_media.py.",
+  "Back Extension (Machine)": {
+    "steps": [
+      "Sit in the machine with your feet on the platform and the back pad across your upper back.",
+      "Cross your arms over your chest or hold the handles.",
+      "Push back against the pad by straightening your lower back until your body is upright or slightly past it.",
+      "Return slowly until you feel a light stretch in your lower back.",
+      "Move from the hips and lower back only; do not jerk the weight with your shoulders."
+    ],
+    "primaryMuscles": ["lower back"],
+    "secondaryMuscles": ["glutes", "hamstrings"]
+  },
+  "Bench Press (Cable)": {
+    "steps": [
+      "Set a flat bench between two low cable stations and lie on it with a handle in each hand.",
+      "Start with the handles beside your chest, elbows a little below shoulder height.",
+      "Press the handles up and slightly together until your arms are straight over your chest.",
+      "Lower them slowly back to chest level.",
+      "Keep your feet flat and your shoulder blades pulled back against the bench."
+    ],
+    "primaryMuscles": ["chest"],
+    "secondaryMuscles": ["triceps", "shoulders"]
+  },
+  "Chest Dip (Assisted)": {
+    "steps": [
+      "Set the assistance weight, kneel or stand on the pad and grip the dip handles with straight arms.",
+      "Lean your upper body slightly forward.",
+      "Bend your elbows and lower yourself until your upper arms are about level with the floor.",
+      "Push back up to straight arms.",
+      "More assistance weight makes it easier; lower it as you get stronger."
+    ],
+    "primaryMuscles": ["chest"],
+    "secondaryMuscles": ["triceps", "shoulders"]
+  },
+  "Chin Up (Assisted)": {
+    "steps": [
+      "Set the assistance weight, step onto the pad and grip the bar with palms facing you, about shoulder width apart.",
+      "Hang with straight arms.",
+      "Pull yourself up until your chin is over the bar.",
+      "Lower yourself slowly back to straight arms.",
+      "More assistance weight makes it easier; lower it as you get stronger."
+    ],
+    "primaryMuscles": ["lats"],
+    "secondaryMuscles": ["biceps", "middle back"]
+  },
+  "Cycling": {
+    "steps": [
+      "Set the saddle so your knee is only slightly bent at the bottom of the pedal stroke.",
+      "Ride at a steady pace you can keep for the whole session.",
+      "Push through the ball of the foot and keep your knees in line with your feet.",
+      "Keep a light grip on the bars and your shoulders relaxed.",
+      "Log the time and distance."
+    ],
+    "primaryMuscles": ["quadriceps"],
+    "secondaryMuscles": ["glutes", "hamstrings", "calves"]
+  },
+  "Face Pull (Cable)": {
+    "steps": [
+      "Attach a rope to a cable set at about head height and hold one end in each hand, palms facing in.",
+      "Step back until your arms are straight in front of you and the weight is off the stack.",
+      "Pull the rope toward your face, splitting the ends apart and driving your elbows out and back.",
+      "Finish with your hands beside your ears and squeeze your shoulder blades together.",
+      "Return slowly to straight arms.",
+      "Keep your elbows at shoulder height or higher and use a light weight."
+    ],
+    "primaryMuscles": ["shoulders"],
+    "secondaryMuscles": ["middle back", "traps"]
+  },
+  "Glute Kickback (Machine)": {
+    "steps": [
+      "Set the machine for one leg and place your forearms or hands on the pads.",
+      "Put one foot on the foot plate behind you with your knee bent.",
+      "Push the plate back and up by straightening your hip until your leg is in line with your body.",
+      "Return slowly until your knee is under your hip.",
+      "Keep your lower back still; the movement comes from the hip. Do all reps, then switch legs."
+    ],
+    "primaryMuscles": ["glutes"],
+    "secondaryMuscles": ["hamstrings"]
+  },
+  "Hanging Knee Raise": {
+    "steps": [
+      "Hang from a pull-up bar with straight arms and your legs together.",
+      "Bend your knees and raise them toward your chest.",
+      "Curl your hips up slightly at the top.",
+      "Lower your legs slowly back to straight.",
+      "Avoid swinging; pause at the bottom if you start to rock."
+    ],
+    "primaryMuscles": ["abdominals"],
+    "secondaryMuscles": ["forearms"]
+  },
+  "Hip Thrust (Machine)": {
+    "steps": [
+      "Sit on the machine with your upper back against the pad and the belt or pad across your hips.",
+      "Place your feet flat, about hip width apart, with your knees bent.",
+      "Drive through your heels and push your hips up until your body is straight from shoulders to knees.",
+      "Squeeze your glutes at the top, then lower slowly.",
+      "Keep your chin tucked and do not arch your lower back at the top."
+    ],
+    "primaryMuscles": ["glutes"],
+    "secondaryMuscles": ["hamstrings", "quadriceps"]
+  },
+  "Kettlebell Swing": {
+    "steps": [
+      "Stand with your feet a bit wider than your hips and a kettlebell on the floor just in front of you.",
+      "Hinge at the hips, grab the handle with both hands and hike it back between your legs.",
+      "Snap your hips forward to stand up tall and let the kettlebell swing up to about chest height.",
+      "Let it fall back between your legs as you hinge again, then repeat.",
+      "The power comes from your hips; your arms only guide the kettlebell."
+    ],
+    "primaryMuscles": ["glutes"],
+    "secondaryMuscles": ["hamstrings", "lower back", "shoulders"]
+  },
+  "Lat Pulldown (Machine)": {
+    "steps": [
+      "Sit in the machine with your thighs under the pads and grab the handles wide, palms facing forward.",
+      "Start with your arms straight overhead.",
+      "Pull the handles down to the top of your chest, driving your elbows down toward your sides.",
+      "Return slowly until your arms are straight again.",
+      "Keep your chest up and avoid leaning far back."
+    ],
+    "primaryMuscles": ["lats"],
+    "secondaryMuscles": ["biceps", "middle back"]
+  },
+  "Lateral Raise (Machine)": {
+    "steps": [
+      "Sit in the machine with your shoulders lined up with the pivot points and the pads against the outside of your arms.",
+      "Hold the handles lightly with your elbows slightly bent.",
+      "Raise your arms out to the sides until they reach shoulder height.",
+      "Lower them slowly.",
+      "Lead with your elbows and keep your shoulders down, away from your ears."
+    ],
+    "primaryMuscles": ["shoulders"],
+    "secondaryMuscles": ["traps"]
+  },
+  "Pendlay Row (Barbell)": {
+    "steps": [
+      "Stand over a barbell with your feet hip width apart and bend over until your back is nearly parallel to the floor.",
+      "Grip the bar a little wider than shoulder width with straight arms.",
+      "Pull the bar explosively to your lower chest.",
+      "Lower it all the way back to the floor and let it settle before the next rep.",
+      "Keep your back flat and your upper body still; do not stand up as you pull."
+    ],
+    "primaryMuscles": ["middle back"],
+    "secondaryMuscles": ["lats", "biceps", "lower back"]
+  },
+  "Plank": {
+    "steps": [
+      "Lie face down, then lift yourself onto your forearms and toes with your elbows under your shoulders.",
+      "Make a straight line from your head to your heels.",
+      "Tighten your stomach and glutes and breathe normally.",
+      "Hold for the set time, then lower your knees to rest.",
+      "Do not let your hips sag or rise up."
+    ],
+    "primaryMuscles": ["abdominals"],
+    "secondaryMuscles": ["shoulders", "lower back"]
+  },
+  "Pull Up (Assisted)": {
+    "steps": [
+      "Set the assistance weight, step or kneel onto the pad and grip the handles wide, palms facing forward.",
+      "Hang with straight arms.",
+      "Pull yourself up until your chin is over the handles.",
+      "Lower yourself slowly back to straight arms.",
+      "More assistance weight makes it easier; lower it as you get stronger."
+    ],
+    "primaryMuscles": ["lats"],
+    "secondaryMuscles": ["biceps", "middle back"]
+  },
+  "Push Press": {
+    "steps": [
+      "Stand with a barbell resting on the front of your shoulders, hands just wider than shoulder width.",
+      "Dip by bending your knees a little while keeping your upper body upright.",
+      "Drive up hard with your legs and use that push to press the bar overhead until your arms are straight.",
+      "Lower the bar back to your shoulders under control.",
+      "Keep the dip short and straight down; do not lean forward."
+    ],
+    "primaryMuscles": ["shoulders"],
+    "secondaryMuscles": ["triceps", "quadriceps", "glutes"]
+  },
+  "Romanian Deadlift (Dumbbell)": {
+    "steps": [
+      "Stand tall with a dumbbell in each hand in front of your thighs.",
+      "Unlock your knees slightly and push your hips back, sliding the dumbbells down the front of your legs.",
+      "Lower until you feel a strong stretch in your hamstrings, usually around mid-shin.",
+      "Drive your hips forward to stand back up.",
+      "Keep your back flat and the dumbbells close to your legs the whole time."
+    ],
+    "primaryMuscles": ["hamstrings"],
+    "secondaryMuscles": ["glutes", "lower back"]
+  },
+  "Running": {
+    "steps": [
+      "Warm up with a few minutes of brisk walking or easy jogging.",
+      "Run tall with a slight forward lean and relaxed shoulders.",
+      "Land with your foot under your body rather than far in front of it.",
+      "Keep a pace at which you could still say a short sentence, unless the session calls for faster.",
+      "Log the time and distance."
+    ],
+    "primaryMuscles": ["quadriceps"],
+    "secondaryMuscles": ["hamstrings", "glutes", "calves"]
+  },
+  "Seated Leg Press (Machine)": {
+    "steps": [
+      "Sit in the machine with your back against the pad and your feet flat on the platform, about hip width apart.",
+      "Release the safety handles if there are any.",
+      "Push the platform away by straightening your legs, stopping just short of locking your knees.",
+      "Bend your knees slowly until they are at about a right angle.",
+      "Keep your lower back against the pad and your knees in line with your feet."
+    ],
+    "primaryMuscles": ["quadriceps"],
+    "secondaryMuscles": ["glutes", "hamstrings"]
+  },
+  "Seated Row (Machine)": {
+    "steps": [
+      "Sit in the machine with your chest against the pad and adjust the seat so the handles are at chest height.",
+      "Grab the handles with straight arms.",
+      "Pull the handles toward you, driving your elbows back and squeezing your shoulder blades together.",
+      "Return slowly until your arms are straight.",
+      "Keep your chest on the pad; do not lean back to move the weight."
+    ],
+    "primaryMuscles": ["middle back"],
+    "secondaryMuscles": ["lats", "biceps"]
+  },
+  "Single Leg Romanian Deadlift (Dumbbell)": {
+    "steps": [
+      "Stand on one leg holding a dumbbell in the opposite hand, standing knee slightly bent.",
+      "Hinge at the hip, lowering the dumbbell toward the floor while your free leg rises straight behind you.",
+      "Stop when your body is close to parallel with the floor or you feel a strong hamstring stretch.",
+      "Drive your hip forward to stand back up.",
+      "Keep your hips level and your back flat. Do all reps, then switch legs."
+    ],
+    "primaryMuscles": ["hamstrings"],
+    "secondaryMuscles": ["glutes", "lower back"]
+  },
+  "Triceps Dip (Assisted)": {
+    "steps": [
+      "Set the assistance weight, kneel or stand on the pad and grip the dip handles with straight arms.",
+      "Keep your body upright.",
+      "Bend your elbows straight back and lower yourself until your elbows are at about a right angle.",
+      "Push back up to straight arms.",
+      "More assistance weight makes it easier; lower it as you get stronger."
+    ],
+    "primaryMuscles": ["triceps"],
+    "secondaryMuscles": ["chest", "shoulders"]
+  },
+  "Triceps Extension": {
+    "steps": [
+      "Attach a rope to a cable, hold one end in each hand and turn to face away from the stack.",
+      "Step forward into a split stance with the rope behind your head and your elbows bent and pointing up.",
+      "Extend your arms up and forward until they are straight.",
+      "Bend your elbows slowly to bring the rope back behind your head.",
+      "Keep your upper arms still and close to your head; only your forearms move."
+    ],
+    "tips": [
+      "Not a pushdown: a pushdown keeps your elbows at your sides and pushes the rope down. Here you face away from the stack with the rope behind your head and extend up and forward, which stretches the long head of the triceps more."
+    ],
+    "primaryMuscles": ["triceps"],
+    "secondaryMuscles": []
+  },
+  "Walking": {
+    "steps": [
+      "Walk tall with your head up and shoulders relaxed.",
+      "Swing your arms naturally and take comfortable strides.",
+      "Roll from your heel to your toes with each step.",
+      "Pick a pace that raises your breathing a little, unless it is an easy recovery walk.",
+      "Log the time and distance."
+    ],
+    "primaryMuscles": ["quadriceps"],
+    "secondaryMuscles": ["hamstrings", "glutes", "calves"]
+  }
+}

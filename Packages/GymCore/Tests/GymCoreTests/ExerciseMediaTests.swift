@@ -19,10 +19,26 @@ struct ExerciseMediaTests {
         #expect(media.entry(named: "Triceps Extension (Machine)")?.tips?.isEmpty == false)
     }
 
-    @Test func everyImageExistsAndEntriesHaveZeroOrTwo() throws {
+    @Test func similarPicturesAreLabelledAndTricepsExtensionIsOverhead() throws {
+        let media = try ExerciseMedia(url: Self.folder.appending(path: "exercises.json"))
+        let lat = try #require(media.entry(named: "Lat Pulldown (Cable)"))
+        #expect(lat.imageNote == "Similar: Lat Pulldown (V-bar)")
+        #expect(lat.images.count == 2)
+        #expect(media.entry(named: "Chest Press (Machine)")?.imageNote == nil)
+        let tri = try #require(media.entry(named: "Triceps Extension"))
+        #expect(tri.steps.contains { $0.contains("face away from the stack") })
+        #expect(tri.tips?.first?.contains("pushdown") == true)
+        let face = try #require(media.entry(named: "Face Pull (Cable)"))
+        #expect(face.images.isEmpty && face.steps.count >= 3)
+        for entry in media.entries.values where entry.imageNote != nil {
+            #expect(entry.imageNote!.hasPrefix("Similar: ") && !entry.images.isEmpty, "\(entry.name)")
+        }
+    }
+
+    @Test func everyImageExistsAndEntriesHaveAtMostTwo() throws {
         let media = try ExerciseMedia(url: Self.folder.appending(path: "exercises.json"))
         for entry in media.entries.values {
-            #expect(entry.images.count == 0 || entry.images.count == 2, "\(entry.name)")
+            #expect(entry.images.count <= 2, "\(entry.name)")
             for file in entry.images {
                 #expect(FileManager.default.fileExists(atPath: Self.folder.appending(path: "images/\(file)").path), "\(file)")
             }

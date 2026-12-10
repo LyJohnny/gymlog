@@ -11,11 +11,20 @@ cache folder outside the repo (default: $TMPDIR/gymlog-exercise-media-cache, or
 --cache DIR), then rewrites data/exercise-media/exercises.json and images/.
 Downloaded files are treated as data only: nothing from them is executed.
 
-mapping.json is hand-edited. One entry per app exercise name:
-    "drawing":  everkinetic id for the two pictures, or null
+mapping.json is hand-edited. One entry per app exercise name. Picture tiers, first match wins:
+    1 "drawing":   everkinetic id: its two drawings show exactly this exercise
+    2 "wger":      "<image id>[,<image id>]": wger.de pictures of exactly this exercise (CC BY-SA / CC0 only,
+                   not AI-generated; checked at build time; author + licence go into CREDITS.md)
+    3 "similar":   "everkinetic:<id>" or "wger:<ids>" of the same movement pattern, with "similarTo": "<label>";
+                   the app captions it "Similar: <label>" so it never passes as exact
+    4 none:        the app draws a muscle diagram from the primary/secondary muscles
+Other keys:
     "text":     "everkinetic:<id>" or "fedb:<id>" for steps, or null
     "muscles":  optional "everkinetic:<id>" / "fedb:<id>" override for muscle lists
     "note":     free text, ignored
+
+authored.json (same folder) holds hand-written steps/tips/muscles; an entry there replaces the mapped text and
+muscles (textSource "authored").
 """
 import argparse
 import html
@@ -31,6 +40,7 @@ import urllib.request
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.abspath(os.path.join(HERE, '..', '..'))
 MAPPING = os.path.join(HERE, 'mapping.json')
+AUTHORED = os.path.join(HERE, 'authored.json')
 OUT_DIR = os.path.join(REPO, 'data', 'exercise-media')
 OUT_JSON = os.path.join(OUT_DIR, 'exercises.json')
 IMG_DIR = os.path.join(OUT_DIR, 'images')
@@ -38,6 +48,18 @@ LIBRARY = os.path.join(REPO, 'Packages', 'GymCore', 'Sources', 'GymCore', 'Exerc
 
 EK_BASE = 'https://raw.githubusercontent.com/everkinetic/data/main/dist/'
 FEDB_JSON = 'https://raw.githubusercontent.com/yuhonas/free-exercise-db/main/dist/exercises.json'
+WGER_IMAGE_API = 'https://wger.de/api/v2/exerciseimage/{}/?format=json'
+# wger licence ids allowed in the bundle (others, e.g. CC BY 4.0 or ODbL, are refused).
+WGER_LICENCES = {1: ('CC BY-SA 3.0', 'https://creativecommons.org/licenses/by-sa/3.0/'),
+                 2: ('CC BY-SA 4.0', 'https://creativecommons.org/licenses/by-sa/4.0/'),
+                 3: ('CC0 1.0', 'https://creativecommons.org/publicdomain/zero/1.0/')}
+CREDITS = os.path.join(OUT_DIR, 'CREDITS.md')
+CREDITS_START, CREDITS_END = '<!-- wger-credits:start -->', '<!-- wger-credits:end -->'
+MIN_STEPS = 3
+# Every muscle name exercises.json may use. Keep in sync with MuscleRegions.table in GymCore (a unit test there
+# checks that every name used in exercises.json maps to a diagram region).
+MUSCLES = {'chest', 'shoulders', 'triceps', 'biceps', 'forearms', 'lats', 'middle back', 'traps', 'lower back',
+           'abdominals', 'glutes', 'abductors', 'adductors', 'quadriceps', 'hamstrings', 'calves', 'neck'}
 MAX_EDGE = 600
 
 # everkinetic uses anatomical names; free-exercise-db uses plain ones. Normalise to plain.
@@ -172,7 +194,11 @@ def build(args):
     ek = {e['id']: e for e in ek}
     fd = {e['id']: e for e in fd}
     mapping = json.load(open(MAPPING, encoding='utf-8'))
+    authored = {k: v for k, v in json.load(open(AUTHORED, encoding='utf-8')).items() if not k.startswith('_')}
     names = library_names()
+    unknown = [n for n in authored if n not in names]
+    if unknown:
+        sys.exit('authored.json names not in ExerciseLibrary.swift: ' + ', '.join(unknown))
 
     problems = [n for n in names if n not in mapping] + [f'not in library: {n}' for n in mapping if n not in names]
     if problems:
@@ -195,12 +221,50 @@ def build(args):
         p = uniq(p)
         return p, uniq(s, exclude=p)
 
+    wger_meta = {}
+
+    def wger_image(image_id):
+        """(downloaded file, metadata) for one wger image; refuses disallowed licences and AI-generated images."""
+        if image_id not in wger_meta:
+            meta_path = fetch(WGER_IMAGE_API.format(image_id), os.path.join(cache, 'wger', f'image-{image_id}.json'))
+            meta = json.load(open(meta_path, encoding='utf-8'))
+            if meta.get('license') not in WGER_LICENCES:
+                sys.exit(f'wger image {image_id}: licence {meta.get("license")} is not CC BY-SA or CC0')
+            if meta.get('is_ai_generated'):
+                sys.exit(f'wger image {image_id} is flagged AI-generated')
+            url = meta['image']
+            if not url.startswith('https://wger.de/media/'):
+                sys.exit(f'wger image {image_id}: unexpected URL {url}')
+            ext = os.path.splitext(url)[1].lower() or '.img'
+            wger_meta[image_id] = (fetch(url, os.path.join(cache, 'wger', f'image-{image_id}{ext}')), meta)
+        return wger_meta[image_id]
+
+    def picture_files(ref):
+        """Source files for "everkinetic:<id>" (relaxed, tension) or "wger:<id>[,<id>]"."""
+        src, _, ident = ref.partition(':')
+        if src == 'everkinetic':
+            _, e = resolve(ref)
+            pngs = e.get('png') or []
+            start = [p for p in pngs if p.endswith('-relaxation.png')]
+            end = [p for p in pngs if p.endswith('-tension.png')]
+            if not (start and end):
+                sys.exit(f'everkinetic {ident} has no relaxation/tension drawings')
+            return [fetch(EK_BASE + rel, os.path.join(cache, 'everkinetic', rel)) for rel in (start[0], end[0])]
+        if src == 'wger':
+            ids = [int(x) for x in ident.split(',') if x.strip()]
+            if not 1 <= len(ids) <= 2:
+                sys.exit(f'{ref}: give one or two wger image ids')
+            return [wger_image(i)[0] for i in ids]
+        sys.exit(f'unknown picture reference: {ref}')
+
+    used_wger = {}  # image id -> exercise names
+    pending = []  # entries with a picture, filled after the loop
     staging = tempfile.mkdtemp(prefix='exercise-media-')
     entries = []
     for name in names:
         m = mapping[name]
         entry = {'name': name, 'steps': [], 'tips': [], 'primaryMuscles': [], 'secondaryMuscles': [],
-                 'images': [], 'drawingSource': m.get('drawing'), 'textSource': m.get('text')}
+                 'images': [], 'pictureTier': 4, 'drawingSource': None, 'imageNote': None, 'textSource': m.get('text')}
         if m.get('text'):
             src, e = resolve(m['text'])
             if src == 'fedb':
@@ -212,21 +276,40 @@ def build(args):
         muscle_ref = m.get('muscles') or m.get('text') or (f'everkinetic:{m["drawing"]}' if m.get('drawing') else None)
         if muscle_ref:
             entry['primaryMuscles'], entry['secondaryMuscles'] = muscles(muscle_ref)
+        if name in authored:
+            a = authored[name]
+            entry['steps'], entry['tips'] = list(a['steps']), list(a.get('tips') or [])
+            entry['primaryMuscles'] = uniq(a['primaryMuscles'])
+            entry['secondaryMuscles'] = uniq(a.get('secondaryMuscles') or [], exclude=entry['primaryMuscles'])
+            entry['textSource'] = 'authored'
+        picture = None
         if m.get('drawing'):
-            _, e = resolve('everkinetic:' + m['drawing'])
-            pngs = e.get('png') or []
-            start = [p for p in pngs if p.endswith('-relaxation.png')]
-            end = [p for p in pngs if p.endswith('-tension.png')]
-            if not (start and end):
-                sys.exit(f'{name}: everkinetic {m["drawing"]} has no relaxation/tension drawings')
-            for idx, rel in enumerate((start[0], end[0])):
-                src_png = fetch(EK_BASE + rel, os.path.join(cache, 'everkinetic', rel))
-                out_name = f'{slug(name)}-{idx}.png'
-                resize_png(src_png, os.path.join(staging, out_name), args.max_edge)
-                entry['images'].append(out_name)
+            picture = (1, 'everkinetic:' + m['drawing'], None)
+        elif m.get('wger'):
+            picture = (2, 'wger:' + m['wger'], None)
+        elif m.get('similar'):
+            if not m.get('similarTo'):
+                sys.exit(f'{name}: "similar" needs a "similarTo" label')
+            picture = (3, m['similar'], 'Similar: ' + m['similarTo'])
+        if picture:
+            entry['pictureTier'], entry['drawingSource'], entry['imageNote'] = picture
+            pending.append(entry)
         if not entry['tips']:
             del entry['tips']
         entries.append(entry)
+
+    # A source picture used by several exercises is stored once, named after its best user (exact before similar).
+    written = {}  # source file -> output file name
+    for entry in sorted(pending, key=lambda e: (e['pictureTier'], e['name'])):
+        ref = entry['drawingSource']
+        for idx, src_file in enumerate(picture_files(ref)):
+            if src_file not in written:
+                written[src_file] = f'{slug(entry["name"])}-{idx}.png'
+                resize_png(src_file, os.path.join(staging, written[src_file]), args.max_edge)
+            entry['images'].append(written[src_file])
+        if ref.startswith('wger:'):
+            for i in ref[5:].split(','):
+                used_wger.setdefault(int(i), []).append(entry['name'])
 
     slugs = [slug(n) for n in names]
     if len(set(slugs)) != len(slugs):
@@ -240,13 +323,28 @@ def build(args):
     with open(OUT_JSON, 'w', encoding='utf-8') as f:
         json.dump(entries, f, indent=2, ensure_ascii=False)
         f.write('\n')
-    with_draw = sum(1 for e in entries if e['images'])
-    text_only = sum(1 for e in entries if not e['images'] and e['steps'])
-    nothing = [e['name'] for e in entries if not e['images'] and not e['steps']]
+    write_wger_credits(used_wger, {i: meta for i, (_, meta) in wger_meta.items()})
     size = sum(os.path.getsize(os.path.join(IMG_DIR, f)) for f in os.listdir(IMG_DIR))
-    print(f'built {len(entries)} entries: {with_draw} with drawings, {text_only} text only, {len(nothing)} nothing; '
-          f'images {size / 1e6:.1f} MB')
+    print(f'built {len(entries)} entries; images {size / 1e6:.1f} MB')
     return check(args)
+
+
+def write_wger_credits(used, metas):
+    lines = [CREDITS_START, '']
+    for image_id in sorted(used):
+        meta = metas[image_id]
+        licence, licence_url = WGER_LICENCES[meta['license']]
+        author = (meta.get('license_author') or '').strip() or 'not named on wger.de'
+        page = f'https://wger.de/en/exercise/{meta["exercise"]}/view/'
+        lines.append(f'- Image {image_id} ({meta["image"].rsplit("/", 1)[-1]}), used for: {", ".join(used[image_id])}. '
+                     f'Author: {author}. Licence: {licence} ({licence_url}). Source: {page}')
+    lines += ['', CREDITS_END]
+    text = open(CREDITS, encoding='utf-8').read()
+    start, end = text.find(CREDITS_START), text.find(CREDITS_END)
+    if start < 0 or end < 0:
+        sys.exit(f'{CREDITS} is missing the {CREDITS_START} / {CREDITS_END} markers')
+    with open(CREDITS, 'w', encoding='utf-8') as f:
+        f.write(text[:start] + '\n'.join(lines) + text[end + len(CREDITS_END):])
 
 
 # ---------------------------------------------------------------- check
@@ -268,8 +366,8 @@ def check(args=None):
         if n not in names:
             errors.append(f'name not in ExerciseLibrary.swift (exact match): {n!r}')
         imgs = e.get('images', [])
-        if len(imgs) not in (0, 2):
-            errors.append(f'{n}: images must list 0 or 2 files, has {len(imgs)}')
+        if len(imgs) > 2:
+            errors.append(f'{n}: images must list at most 2 files, has {len(imgs)}')
         for img in imgs:
             if not os.path.isfile(os.path.join(IMG_DIR, img)):
                 errors.append(f'{n}: missing image {img}')
@@ -277,6 +375,22 @@ def check(args=None):
             errors.append(f'{n}: images and drawingSource disagree')
         if bool(e.get('steps')) != bool(e.get('textSource')):
             errors.append(f'{n}: steps and textSource disagree')
+        if len(e.get('steps', [])) < MIN_STEPS:
+            errors.append(f'{n}: needs at least {MIN_STEPS} steps, has {len(e.get("steps", []))}')
+        if not e.get('primaryMuscles'):
+            errors.append(f'{n}: no primary muscle')
+        for muscle in e.get('primaryMuscles', []) + e.get('secondaryMuscles', []):
+            if muscle not in MUSCLES:
+                errors.append(f'{n}: muscle {muscle!r} is not in the vocabulary (no diagram region)')
+        tier = e.get('pictureTier')
+        if tier not in (1, 2, 3, 4):
+            errors.append(f'{n}: pictureTier must be 1-4, is {tier!r}')
+        elif (tier == 4) == bool(imgs):
+            errors.append(f'{n}: pictureTier {tier} disagrees with {len(imgs)} image(s)')
+        elif tier == 4 and not any(mu in MUSCLES for mu in e.get('primaryMuscles', [])):
+            errors.append(f'{n}: no picture and no mapped primary muscle for the diagram')
+        if (tier == 3) != bool(e.get('imageNote')) or (e.get('imageNote') and not e['imageNote'].startswith('Similar: ')):
+            errors.append(f'{n}: a similar picture (tier 3) needs imageNote "Similar: ...", and only it')
         for key in ('steps', 'primaryMuscles', 'secondaryMuscles', 'images'):
             if not isinstance(e.get(key), list):
                 errors.append(f'{n}: {key} must be a list')
@@ -296,11 +410,11 @@ def check(args=None):
         for err in errors:
             print('  ' + err)
         return 1
-    with_draw = sum(1 for e in entries if e['images'])
-    text_only = sum(1 for e in entries if not e['images'] and e['steps'])
-    print(f'OK: {len(entries)} entries match {len(names)} library exercises; '
-          f'{with_draw} with drawings, {text_only} text only, {len(entries) - with_draw - text_only} nothing; '
-          f'all {len(referenced)} images present')
+    tiers = [sum(1 for e in entries if e['pictureTier'] == t) for t in (1, 2, 3, 4)]
+    authored = sum(1 for e in entries if e.get('textSource') == 'authored')
+    print(f'OK: {len(entries)} entries match {len(names)} library exercises; pictures: {tiers[0]} exact drawing, '
+          f'{tiers[1]} exact wger, {tiers[2]} similar, {tiers[3]} muscle diagram only; all have >= {MIN_STEPS} steps '
+          f'({authored} authored) and a primary muscle; all {len(referenced)} images present')
     return 0
 
 
