@@ -62,10 +62,12 @@ final class HistoryTemplateTests: GymLogUITestCase {
 
         // Delete it from the card menu (confirm) and it disappears.
         let label = wait(firstCard).label
+        let same = app.buttons.matching(NSPredicate(format: "identifier == 'historyCard' AND label == %@", label))
+        let before = same.count // earlier runs today can leave identical cards
         app.buttons.matching(identifier: "historyCardMenu").firstMatch.tap()
         wait(app.buttons["Delete"]).tap()
         wait(app.buttons["Delete Workout"]).tap()
-        XCTAssert(waitUntil(3) { self.firstCard.label != label }, "workout still first after delete")
+        XCTAssert(waitUntil(3) { same.count == before - 1 }, "workout not removed (\(before) -> \(same.count))")
         shot("d", "05-deleted")
 
         // Deep scroll: 20 fast swipes, each must come back promptly.
