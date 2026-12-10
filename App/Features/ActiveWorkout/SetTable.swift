@@ -161,6 +161,7 @@ struct ExerciseSection: View {
                     Button(entry.notes.isEmpty ? "Add Note" : "Edit Note", systemImage: "note.text") { editingNote = true }
                     if entry.exercise != nil {
                         Button("How To", systemImage: "questionmark.circle") { screen.focus = nil; showsHowTo = true }
+                        Button("Watch Video", systemImage: "play.rectangle") { if let e = entry.exercise { ExerciseVideoLinks.watch(e) } }
                         Button("Machine Settings", systemImage: "slider.horizontal.3") {
                             settingsDraft = entry.exercise?.pinnedNote ?? ""
                             editingSettings = true

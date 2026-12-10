@@ -15,6 +15,7 @@ struct ProfileSettingsView: View {
     @AppStorage(AppSettings.Key.oneTapStart, store: store) private var oneTapStart = true
     @AppStorage(AppSettings.Key.alwaysUpdateTemplate, store: store) private var alwaysUpdateTemplate = true
     @AppStorage(AppSettings.Key.weeklyGoal, store: store) private var weeklyGoal = 3
+    @AppStorage(ExerciseVideo.channelKey, store: store) private var videoChannel = ExerciseVideo.defaultChannel
 
     @State private var showImporter = false
     @State private var importProgress: Double?
@@ -48,6 +49,20 @@ struct ProfileSettingsView: View {
                     Toggle("Haptics", isOn: $haptics)
                 }
                 Section {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("Video search: add channel name").font(.subheadline).foregroundStyle(Theme.textDim)
+                        TextField("Channel name (optional)", text: $videoChannel)
+                            .autocorrectionDisabled()
+                            .textInputAutocapitalization(.words)
+                            .frame(minHeight: 44)
+                            .accessibilityLabel("Video search: add channel name")
+                            .accessibilityIdentifier("videoChannelField")
+                    }
+                    .id("video")
+                } header: { Text("Exercise videos") } footer: {
+                    Text("Watch Video searches YouTube for the exercise name plus this channel. Leave it blank to search all of YouTube.")
+                }
+                Section {
                     HStack {
                         Text("Weight")
                         Spacer()
@@ -76,6 +91,11 @@ struct ProfileSettingsView: View {
                 } footer: { Text("Exercise drawings and how-tos: everkinetic (CC BY-SA 4.0) and free-exercise-db.") }
             }
             #if DEBUG
+            .task {
+                guard UserDefaults.standard.string(forKey: "gymlogScreen") == "settingsVideo" else { return }
+                try? await Task.sleep(for: .milliseconds(600))
+                withAnimation { proxy.scrollTo("video", anchor: .center) }
+            }
             .task {
                 // `-gymlogScreen settingsData`: export, re-import that file (should add 0), then show the results.
                 guard UserDefaults.standard.string(forKey: "gymlogScreen") == "settingsData" else { return }

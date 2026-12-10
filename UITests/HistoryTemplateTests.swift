@@ -18,10 +18,10 @@ final class HistoryTemplateTests: GymLogUITestCase {
         launch()
         quickWorkout("Leg Curls")
 
-        // Opens in about a second with 1,350 workouts. Baseline: the same tap + wait on the light Measure tab.
+        // Opens in about a second with 1,350 workouts. Baseline: the same tap + wait on the Exercises tab.
         var t0 = Date()
-        tab("Measure")
-        wait(app.navigationBars["Measure"], 5)
+        tab("Exercises")
+        wait(app.navigationBars["Exercises"], 5)
         let baseline = Date().timeIntervalSince(t0)
         t0 = Date()
         tab("History")
@@ -32,8 +32,8 @@ final class HistoryTemplateTests: GymLogUITestCase {
         tab("History")
         wait(firstCard, 5)
         let warmTime = Date().timeIntervalSince(t0)
-        print("[ui] tab open: Measure \(String(format: "%.2f", baseline)) s, History first \(String(format: "%.2f", openTime)) s, again \(String(format: "%.2f", warmTime)) s")
-        XCTAssertLessThan(openTime - baseline, 1.0, "History took \(openTime) s (Measure \(baseline) s)")
+        print("[ui] tab open: Exercises \(String(format: "%.2f", baseline)) s, History first \(String(format: "%.2f", openTime)) s, again \(String(format: "%.2f", warmTime)) s")
+        XCTAssertLessThan(openTime - baseline, 1.0, "History took \(openTime) s (Exercises \(baseline) s)")
         XCTAssert(firstCard.label.contains("Leg Curls"), firstCard.label)
         shot("d", "01-history")
 
@@ -86,16 +86,20 @@ final class HistoryTemplateTests: GymLogUITestCase {
         XCTAssert(app.buttons.matching(identifier: "historyCard").count > 0)
         shot("d", "06-scrolled")
 
-        // Calendar: tap a workout day -> History jumps to it.
-        app.navigationBars.buttons["Calendar"].tap()
-        let day = app.buttons.matching(NSPredicate(format: "label ENDSWITH ', workout'")).element(boundBy: 2)
-        wait(day, 5, "calendar workout day")
+        // Calendar view: tap a workout day -> that day's workouts.
+        app.swipeDown(velocity: .fast)
+        wait(app.buttons["Calendar"]).tap()
+        let days = app.buttons.matching(NSPredicate(format: "label ENDSWITH ', workout'"))
+        wait(days.firstMatch, 5, "calendar workout day")
+        let day = days.allElementsBoundByIndex.last { $0.isHittable } ?? days.firstMatch // newest on screen
         shot("d", "07-calendar")
         let dateText = day.label.replacingOccurrences(of: ", workout", with: "")
         day.tap()
-        XCTAssert(waitGone(app.navigationBars["Calendar"]))
+        wait(app.staticTexts[dateText], 5, "day view")
         let jumped = app.buttons.matching(NSPredicate(format: "identifier == 'historyCard' AND label CONTAINS %@", dateText)).firstMatch
-        XCTAssert(jumped.waitForExistence(timeout: 3) && jumped.isHittable, "History did not jump to \(dateText)")
+        XCTAssert(jumped.waitForExistence(timeout: 3) && jumped.isHittable, "day view does not show \(dateText)")
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        wait(app.buttons["List"]).tap() // the view choice is remembered: leave it on List
         shot("d", "08-jumped")
     }
 

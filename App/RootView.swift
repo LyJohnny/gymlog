@@ -2,7 +2,7 @@ import GymCore
 import SwiftData
 import SwiftUI
 
-enum AppTab: Hashable { case profile, history, start, exercises, measure }
+enum AppTab: Hashable { case profile, history, start, exercises }
 
 struct RootView: View {
     @Environment(\.modelContext) private var context
@@ -26,7 +26,6 @@ struct RootView: View {
                     Tab("History", systemImage: "clock.fill", value: .history) { HistoryView() }
                     Tab("Start Workout", systemImage: "plus", value: .start) { StartView() }
                     Tab("Exercises", systemImage: "dumbbell.fill", value: .exercises) { ExercisesView() }
-                    Tab("Measure", systemImage: "ruler.fill", value: .measure) { MeasureView() }
                 }
                 .modifier(WorkoutMiniBarAccessory(isEnabled: session.activeWorkout != nil && session.presentedSummary == nil) {
                     WorkoutMiniBar()
@@ -47,11 +46,10 @@ struct RootView: View {
             Task.detached(priority: .utility) { _ = MediaLibrary.media }
             #if DEBUG
             switch WorkoutDebug.screen {
-            case "profile": tab = .profile
+            case "profile", "measure", "measureDetail": tab = .profile
             case "history": tab = .history
             case "start": tab = .start
             case "exercises": tab = .exercises
-            case "measure": tab = .measure
             default: break
             }
             WorkoutDebug.resetTemplate(context: context)

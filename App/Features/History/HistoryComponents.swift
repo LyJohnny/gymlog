@@ -34,7 +34,43 @@ enum HistoryFmt {
     /// "11/24/26" style short date for chart/records rows ("Nov 24, 26")
     static func short(_ d: Date) -> String { shortDate.string(from: d) }
 
+    private static let monthDay = formatter("MMMd")
+    /// "Dec 7 – 13", "Nov 30 – Dec 6", "Dec 29, 2025 – Jan 4, 2026" (year shown when not this year).
+    static func weekRange(_ start: Date) -> String {
+        let cal = Stats.calendar
+        let end = cal.date(byAdding: .day, value: 6, to: start)!
+        let now = Date()
+        let startYear = cal.component(.year, from: start), endYear = cal.component(.year, from: end)
+        let thisYear = cal.component(.year, from: now)
+        let sameMonth = cal.isDate(start, equalTo: end, toGranularity: .month)
+        var a = monthDay.string(from: start)
+        var b = sameMonth ? "\(cal.component(.day, from: end))" : monthDay.string(from: end)
+        if startYear != endYear { a += ", \(startYear)"; b += ", \(endYear)" } else if endYear != thisYear { b += ", \(endYear)" }
+        return "\(a) – \(b)"
+    }
+
     static func plural(_ n: Int, _ word: String) -> String { "\(n) \(word)\(n == 1 ? "" : "s")" }
+}
+
+/// Pill label for filter menus (Exercises and History): tinted when idle, solid accent when a filter is on.
+struct FilterChipLabel: View {
+    let text: String
+    let active: Bool
+    var systemImage = "chevron.down"
+
+    var body: some View {
+        HStack(spacing: 4) {
+            Text(text).lineLimit(1)
+            Image(systemName: systemImage).font(.system(size: 11, weight: .bold))
+        }
+        .font(.system(size: 14, weight: .semibold))
+        .foregroundStyle(active ? .white : Theme.accent)
+        .padding(.horizontal, 12)
+        .frame(minHeight: 34)
+        .background(active ? Theme.accent : Theme.accentTint, in: Capsule())
+        .contentShape(Capsule())
+        .frame(minHeight: 44)
+    }
 }
 
 /// "1", "W", "D", "F" set marker coloured like the active-workout screen.
@@ -146,7 +182,8 @@ enum HistoryDebug {
     /// Called from HistoryView/ExercisesView init (both are built when the tab bar appears).
     static func presentIfRequested() {
         guard !started, let screen = current else { return }
-        let history = ["history", "historyDetail", "historyEdit", "calendar", "historyJump"]
+        let history = ["history", "historyDetail", "historyEdit", "calendar", "historyWeeks", "historyWeeksOpen",
+                       "historyFiltered", "historyNoMatch", "historyDay"]
         let exercises = ["exercises", "exerciseAbout", "exerciseHistory", "exerciseCharts", "exerciseRecords", "exerciseEmpty"]
         guard history.contains(screen) || exercises.contains(screen) else { return }
         started = true

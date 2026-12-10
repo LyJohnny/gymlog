@@ -124,8 +124,10 @@ final class OtherTabsTests: GymLogUITestCase {
         XCTAssert(waitGone(sheet), "share sheet did not close")
         app.navigationBars.buttons["Done"].tap()
 
-        // Measure: add, edit, delete a body weight entry.
-        tab("Measure")
+        // Body measurements (in Profile): add, edit, delete a body weight entry.
+        let measurements = app.buttons["bodyMeasurements"]
+        scrollTo(measurements, maxSwipes: 15)
+        measurements.tap()
         wait(row("Body Weight")).tap()
         app.navigationBars.buttons["Add entry"].tap()
         let value = wait(app.textFields["Value"])

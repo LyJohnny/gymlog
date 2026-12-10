@@ -49,7 +49,7 @@ private func workout(_ ctx: ModelContext, _ exercises: [Exercise], _ start: Stri
         #expect(d.totals == ProfileTotals())
         #expect(d.weekStreak == 0 && d.gymDaysThisMonth == 0)
         #expect(d.topExercises.isEmpty && d.muscles.isEmpty)
-        #expect(d.weeks.count == 8 && d.weeks.allSatisfy { $0.workouts == 0 })
+        #expect(d.weeks.count == 12 && d.weeks.allSatisfy { $0.workouts == 0 })
     }
 
     @Test func topExercisesBySessionsThenName() throws {

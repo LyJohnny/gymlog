@@ -14,6 +14,8 @@ public struct ExerciseMedia: Sendable {
         public var images: [String]
         /// "Similar: Lat Pulldown (V-bar)" when the pictures show a related movement, not this exact exercise.
         public var imageNote: String?
+        /// Optional default YouTube link for this exercise, used when the user has not pinned one of their own.
+        public var video: String?
     }
 
     public let entries: [String: Entry]

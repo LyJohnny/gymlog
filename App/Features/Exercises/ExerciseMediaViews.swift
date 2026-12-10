@@ -182,6 +182,7 @@ struct ExerciseAboutView: View {
                 MuscleDiagramSection(primary: entry.primaryMuscles, secondary: entry.secondaryMuscles)
             }
             photoActions
+            ExerciseVideoButtons(exercise: exercise)
             pinnedNoteField
             if let entry, !entry.steps.isEmpty {
                 section("Instructions") {

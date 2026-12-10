@@ -35,6 +35,14 @@ public struct ProfileDashboard: Sendable {
     public var gymDaysThisMonth = 0
     public var topExercises: [ExerciseUsage] = []
     public var muscles: [BodyPartSets] = []
+    public var comparison = WeekComparison()
+    public var longestStreak = 0
+    public var totalSets = 0
+    public var averageVisit: TimeInterval?
+    public var usualStartHour: Int?
+    public var bodyParts: [StatsRange: [BodyPartCount]] = [:]
+    public var topBySets: [StatsRange: [TopExercise]] = [:]
+    public var recentPRs: [RecentPR] = []
     public init() {}
 }
 
@@ -101,12 +109,23 @@ public enum ProfileStats {
     public static func dashboard(_ workouts: [Workout], now: Date = Date(), calendar: Calendar = Stats.calendar) -> ProfileDashboard {
         let finished = workouts.filter { $0.endedAt != nil }
         var d = ProfileDashboard()
-        d.weeks = Stats.perWeek(finished, weeks: 8, now: now, calendar: calendar)
+        d.weeks = Stats.perWeek(finished, weeks: 12, now: now, calendar: calendar)
         d.totals = totals(finished, calendar: calendar)
         d.weekStreak = Stats.weekStreak(finished, now: now, calendar: calendar)
         d.gymDaysThisMonth = gymDaysInMonth(finished, now: now, calendar: calendar)
         d.topExercises = topExercises(finished)
         d.muscles = bodyPartSets(finished, now: now, calendar: calendar)
+        d.comparison = weekComparison(finished, now: now, calendar: calendar)
+        d.longestStreak = longestWeekStreak(finished, calendar: calendar)
+        d.totalSets = finished.reduce(0) { $0 + $1.entries.reduce(0) { $0 + $1.sets.filter(Stats.counts).count } }
+        d.averageVisit = averageVisit(finished, calendar: calendar)
+        d.usualStartHour = usualStartHour(finished, calendar: calendar)
+        for range in StatsRange.allCases {
+            let start = range.start(now: now, calendar: calendar)
+            d.bodyParts[range] = bodyPartCounts(finished, since: start)
+            d.topBySets[range] = topExercisesBySets(finished, since: start, now: now)
+        }
+        d.recentPRs = recentPRs(finished)
         return d
     }
 

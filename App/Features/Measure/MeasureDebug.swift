@@ -22,14 +22,13 @@ enum MeasureDebug {
         try? context.save()
     }
 
-    /// `-gymlogScreen profile|muscles|settings|measure|measureDetail`: switches the tab bar to Profile or Measure,
-    /// because tab selection lives in RootView (not owned by this feature).
+    /// `-gymlogScreen profile|muscles|settings|measure|measureDetail|profile2...`: switches the tab bar to Profile
+    /// (Body measurements now live there).
     static func selectTabIfRequested() {
         guard !didSelect, let screen = UserDefaults.standard.string(forKey: "gymlogScreen") else { return }
         let index: Int
         switch screen {
-        case "profile", "muscles", "settings", "settingsData": index = 0
-        case "measure", "measureDetail": index = 4
+        case "profile", "muscles", "settings", "settingsData", "measure", "measureDetail", "profilePRs", "profileParts", "profileTop", "profileBottom", "settingsVideo": index = 0
         default: return
         }
         didSelect = true

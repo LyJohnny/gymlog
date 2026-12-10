@@ -133,19 +133,7 @@ struct ExercisesView: View {
         }
     }
 
-    private func filterChip(_ text: String, active: Bool) -> some View {
-        HStack(spacing: 4) {
-            Text(text).lineLimit(1)
-            Image(systemName: "chevron.down").font(.system(size: 11, weight: .bold))
-        }
-        .font(.system(size: 14, weight: .semibold))
-        .foregroundStyle(active ? .white : Theme.accent)
-        .padding(.horizontal, 12)
-        .frame(height: 34)
-        .background(active ? Theme.accent : Theme.accentTint, in: Capsule())
-        .contentShape(Capsule())
-        .frame(minHeight: 44)
-    }
+    private func filterChip(_ text: String, active: Bool) -> some View { FilterChipLabel(text: text, active: active) }
 
     /// UI tests (`-gymlogThumbIDs YES`) read which kind of thumbnail a row shows; otherwise the thumbnail stays out of
     /// the row's VoiceOver label.

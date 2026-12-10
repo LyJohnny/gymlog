@@ -18,6 +18,8 @@ public final class Exercise {
     /// Original built-in name ("Lat Pulldown (Cable)") for library exercises; nil for custom ones. Set when seeded or
     /// imported, backfilled by `ExerciseLibrary.seed`, never changed by a rename. Pictures and how-tos are looked up by it.
     public var libraryKey: String?
+    /// YouTube link the user pinned ("Set Video Link"); nil = none (optional: lightweight migration).
+    public var videoURL: String?
 
     @Relationship(deleteRule: .nullify, inverse: \WorkoutExercise.exercise)
     public var workoutEntries: [WorkoutExercise] = []

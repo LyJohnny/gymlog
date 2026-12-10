@@ -3,37 +3,28 @@ import GymCore
 import SwiftData
 import SwiftUI
 
+/// Body measurements list, pushed from Profile (it lives inside Profile's NavigationStack).
 struct MeasureView: View {
     @Environment(\.modelContext) private var context
     @Query(sort: \BodyMeasurement.date, order: .reverse) private var entries: [BodyMeasurement]
-    @State private var path: [MeasurementKind] = []
-
-    init() {
-        #if DEBUG
-        MeasureDebug.selectTabIfRequested()
-        #endif
-    }
 
     var body: some View {
-        NavigationStack(path: $path) {
-            List {
-                ForEach(MeasurementKind.allCases, id: \.self) { kind in
-                    NavigationLink(value: kind) { row(kind) }
-                        .listRowBackground(Theme.bg)
-                        .listRowSeparatorTint(Theme.cardBorder)
-                }
+        List {
+            ForEach(MeasurementKind.allCases, id: \.self) { kind in
+                NavigationLink(value: kind) { row(kind) }
+                    .listRowBackground(Theme.bg)
+                    .listRowSeparatorTint(Theme.cardBorder)
             }
-            .listStyle(.plain)
-            .scrollContentBackground(.hidden)
-            .background(Theme.bg)
-            .navigationTitle("Measure")
-            .navigationDestination(for: MeasurementKind.self) { MeasureDetailView(kind: $0) }
-            .task {
-                #if DEBUG
-                MeasureDebug.seedIfRequested(context: context)
-                if UserDefaults.standard.string(forKey: "gymlogScreen") == "measureDetail", path.isEmpty { path = [.bodyWeight] }
-                #endif
-            }
+        }
+        .listStyle(.plain)
+        .scrollContentBackground(.hidden)
+        .background(Theme.bg)
+        .navigationTitle("Body Measurements")
+        .navigationBarTitleDisplayMode(.inline)
+        .task {
+            #if DEBUG
+            MeasureDebug.seedIfRequested(context: context)
+            #endif
         }
     }
 

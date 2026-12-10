@@ -2,30 +2,19 @@ import GymCore
 import SwiftData
 import SwiftUI
 
-/// "Tue, Nov 24 - 5 exercises - 52 min - 9,340 lb". Stats are computed only when the row is on screen.
+/// "Tue, Nov 24 · 4 workouts · 16 sets · 52 min". Stats are computed only when the row is on screen.
 struct DayHeader: View {
     let workouts: [Workout]
 
     var body: some View {
-        let day = Stats.gymDays(workouts).first
-        HStack(spacing: 6) {
-            Text(HistoryFmt.dayHeader(workouts.first?.startedAt ?? Date()))
-                .foregroundStyle(Theme.text)
-            if let day {
-                Text("·")
-                Text(HistoryFmt.plural(day.exerciseCount, "exercise"))
-                Text("·")
-                Text(Fmt.duration(day.duration))
-                Text("·")
-                Text("\(Fmt.weight(day.volume)) lb")
-            }
-        }
-        .font(.system(size: 13, weight: .semibold))
-        .foregroundStyle(Theme.textDim)
-        .lineLimit(1)
-        .minimumScaleFactor(0.8)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.top, 10)
+        let s = HistoryWeeks.daySummary(workouts)
+        let date = Text(HistoryFmt.dayHeader(workouts.first?.startedAt ?? Date())).foregroundStyle(Theme.text)
+        Text("\(date) · \(HistoryFmt.plural(s.workouts, "workout")) · \(HistoryFmt.plural(s.sets, "set")) · \(Fmt.duration(s.duration))")
+            .font(.system(size: 13, weight: .semibold))
+            .foregroundStyle(Theme.textDim)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.top, 10)
+            .accessibilityAddTraits(.isHeader)
     }
 }
 

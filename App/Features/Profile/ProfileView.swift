@@ -30,6 +30,12 @@ final class ProfileDashboardModel {
     }
 }
 
+/// Pushed screens inside Profile's NavigationStack.
+enum ProfileRoute: Hashable {
+    case measurements
+    case records(Exercise)
+}
+
 struct ProfileView: View {
     @Environment(\.modelContext) private var context
     @Environment(WorkoutSession.self) private var session
@@ -37,6 +43,9 @@ struct ProfileView: View {
     @State private var model = ProfileDashboardModel.shared
     @State private var countMode: CountMode = .gymDays
     @State private var showSettings = false
+    @State private var path = NavigationPath()
+    @State private var partsRange: StatsRange = .weeks4
+    @State private var topRange: StatsRange = .months3
 
     init() {
         #if DEBUG
@@ -47,15 +56,23 @@ struct ProfileView: View {
     enum CountMode: String, CaseIterable { case gymDays = "Gym days", workouts = "Workouts" }
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $path) {
             ScrollViewReader { proxy in
                 ScrollView {
                     VStack(alignment: .leading, spacing: 24) {
                         if let d = model.dashboard {
-                            weekChart(d)
-                            statsGrid(d)
-                            MusclesSection(rows: d.muscles).id("muscles")
-                            topExercises(d)
+                            if d.totals.workouts == 0 {
+                                emptyState
+                            } else {
+                                weekCompare(d)
+                                weekChart(d)
+                                statsGrid(d)
+                                recentPRs(d).id("prs")
+                                bodyParts(d).id("bodyParts")
+                                topExercises(d).id("top")
+                                MusclesSection(rows: d.muscles).id("muscles")
+                            }
+                            measurementsRow.id("measurements")
                         } else {
                             skeleton
                         }
@@ -64,9 +81,10 @@ struct ProfileView: View {
                 }
                 .onAppear {
                     #if DEBUG
-                    let screen = UserDefaults.standard.string(forKey: "gymlogScreen")
-                    if screen == "muscles" {
-                        Task { try? await Task.sleep(for: .seconds(2)); withAnimation { proxy.scrollTo("muscles", anchor: .top) } }
+                    let anchors = ["muscles": "muscles", "profilePRs": "prs", "profileParts": "bodyParts",
+                                   "profileTop": "top", "profileBottom": "measurements"]
+                    if let screen = UserDefaults.standard.string(forKey: "gymlogScreen"), let anchor = anchors[screen] {
+                        Task { try? await Task.sleep(for: .seconds(2)); withAnimation { proxy.scrollTo(anchor, anchor: .top) } }
                     }
                     #endif
                 }
@@ -79,15 +97,28 @@ struct ProfileView: View {
                         .accessibilityLabel("Settings")
                 }
             }
+            .navigationDestination(for: ProfileRoute.self) { route in
+                switch route {
+                case .measurements: MeasureView()
+                case .records(let exercise): ExerciseDetailView(exercise: exercise, tab: .records)
+                }
+            }
+            .navigationDestination(for: MeasurementKind.self) { MeasureDetailView(kind: $0) }
             .sheet(isPresented: $showSettings) {
                 ProfileSettingsView()
             }
             #if DEBUG
             .task {
-                // `-gymlogScreen settings|settingsData`: a restored workout sheet is up at launch and SwiftUI drops a
-                // second sheet presented over it, so wait until it is minimised (WorkoutDebug does that) and gone.
                 let screen = UserDefaults.standard.string(forKey: "gymlogScreen")
-                guard screen == "settings" || screen == "settingsData" else { return }
+                if screen == "measure" || screen == "measureDetail" {
+                    try? await Task.sleep(for: .milliseconds(1200))
+                    path.append(ProfileRoute.measurements)
+                    if screen == "measureDetail" { path.append(MeasurementKind.bodyWeight) }
+                }
+                // `-gymlogScreen settings|settingsData|settingsVideo`: a restored workout sheet is up at launch and
+                // SwiftUI drops a second sheet presented over it, so wait until it is minimised (WorkoutDebug does
+                // that) and gone.
+                guard screen == "settings" || screen == "settingsData" || screen == "settingsVideo" else { return }
                 while session.isExpanded || session.presentedSummary != nil { try? await Task.sleep(for: .milliseconds(200)) }
                 try? await Task.sleep(for: .milliseconds(700))
                 showSettings = true
@@ -101,16 +132,49 @@ struct ProfileView: View {
 
     // MARK: Sections
 
+    private var emptyState: some View {
+        VStack(spacing: 8) {
+            Image(systemName: "chart.bar.xaxis").font(.system(size: 32)).foregroundStyle(Theme.textDim)
+            Text("No workouts yet").font(.headline)
+            Text("Finish a workout and your stats show up here.")
+                .font(.subheadline).foregroundStyle(Theme.textDim).multilineTextAlignment(.center)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 24)
+        .cardStyle()
+    }
+
+    private func weekCompare(_ d: ProfileDashboard) -> some View {
+        let now = d.comparison.thisWeek, last = d.comparison.lastWeek
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .firstTextBaseline) {
+                Text("This week").font(.headline)
+                Spacer()
+                Text("vs last week").font(.caption).foregroundStyle(Theme.textDim)
+            }
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)],
+                      alignment: .leading, spacing: 12) {
+                CompareCell(label: "Gym days", value: Double(now.gymDays), last: Double(last.gymDays))
+                CompareCell(label: "Workouts", value: Double(now.workouts), last: Double(last.workouts))
+                CompareCell(label: "Sets", value: Double(now.sets), last: Double(last.sets))
+                CompareCell(label: "Volume", value: now.volume, last: last.volume, format: Self.shortVolume)
+            }
+        }
+        .cardStyle()
+    }
+
     private func weekChart(_ d: ProfileDashboard) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Text("Per week").font(.headline)
-                Spacer()
-                Picker("Count", selection: $countMode) {
-                    ForEach(CountMode.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+            ViewThatFits(in: .horizontal) {
+                HStack {
+                    Text("Per week").font(.headline)
+                    Spacer()
+                    countPicker.frame(width: 190)
                 }
-                .pickerStyle(.segmented)
-                .frame(width: 190)
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Per week").font(.headline)
+                    countPicker
+                }
             }
             Chart {
                 ForEach(d.weeks) { week in
@@ -131,7 +195,8 @@ struct ProfileView: View {
                 }
             }
             .chartXAxis {
-                AxisMarks(values: d.weeks.map(\.weekStart)) { _ in
+                // Every 3rd week, ending on this week, so 12 labels don't collide.
+                AxisMarks(values: d.weeks.enumerated().filter { (d.weeks.count - 1 - $0.offset) % 3 == 0 }.map(\.element.weekStart)) { _ in
                     AxisValueLabel(format: .dateTime.month(.defaultDigits).day(), centered: true)
                         .foregroundStyle(Theme.textDim)
                 }
@@ -143,42 +208,159 @@ struct ProfileView: View {
                 }
             }
             .frame(height: 180)
-            Text(countMode == .gymDays ? "Days you trained each week. Weeks start Monday."
+            Text(countMode == .gymDays ? "Days you trained each week, last 12 weeks. Weeks start Monday."
                                        : "Each exercise you log is its own workout.")
                 .font(.caption).foregroundStyle(Theme.textDim)
         }
         .cardStyle()
     }
 
+    private var countPicker: some View {
+        Picker("Count", selection: $countMode) {
+            ForEach(CountMode.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+        }
+        .pickerStyle(.segmented)
+    }
+
     private func statsGrid(_ d: ProfileDashboard) -> some View {
         LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
             StatTile(value: "\(d.weekStreak)", label: "Week streak", icon: "flame.fill")
-            StatTile(value: "\(d.gymDaysThisMonth)", label: "Gym days this month", icon: "calendar")
-            StatTile(value: Fmt.weight(Double(d.totals.workouts)), label: "Workouts", icon: "list.bullet")
+            StatTile(value: "\(d.longestStreak)", label: "Longest streak", icon: "trophy")
             StatTile(value: Fmt.weight(Double(d.totals.gymDays)), label: "Gym days", icon: "figure.strengthtraining.traditional")
+            StatTile(value: Fmt.weight(Double(d.totals.workouts)), label: "Workouts", icon: "list.bullet")
+            StatTile(value: d.averageVisit.map(Fmt.duration) ?? "-", label: "Average visit", icon: "stopwatch")
+            StatTile(value: d.usualStartHour.map(Self.hourRange) ?? "-", label: "Usual start time", icon: "sun.max")
+            StatTile(value: "\(d.gymDaysThisMonth)", label: "Gym days this month", icon: "calendar")
+            StatTile(value: Fmt.weight(Double(d.totalSets)), label: "Total sets", icon: "square.stack.3d.up")
             StatTile(value: Self.shortVolume(d.totals.volume), label: "Total volume", icon: "scalemass")
             StatTile(value: Self.hours(d.totals.duration), label: "Total time", icon: "clock")
         }
     }
 
-    private func topExercises(_ d: ProfileDashboard) -> some View {
+    private func recentPRs(_ d: ProfileDashboard) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text("Most trained").font(.headline).padding(.bottom, 8)
-            if d.topExercises.isEmpty {
-                Text("No workouts yet.").foregroundStyle(Theme.textDim)
+            Text("Recent PRs").font(.headline).padding(.bottom, 4)
+            if d.recentPRs.isEmpty {
+                Text("No PRs yet.").foregroundStyle(Theme.textDim).padding(.vertical, 8)
             }
-            ForEach(Array(d.topExercises.enumerated()), id: \.element.id) { i, item in
-                HStack {
-                    Text("\(i + 1)").font(.subheadline.monospacedDigit()).foregroundStyle(Theme.textDim).frame(width: 20, alignment: .leading)
-                    Text(item.name).foregroundStyle(Theme.accent).lineLimit(1)
-                    Spacer()
-                    Text("\(Fmt.weight(Double(item.sessions))) sessions").font(.subheadline).foregroundStyle(Theme.textDim)
+            ForEach(Array(d.recentPRs.enumerated()), id: \.element.id) { i, pr in
+                Button { openRecords(pr.exerciseName) } label: {
+                    HStack(spacing: 10) {
+                        Image(systemName: "trophy.fill").font(.system(size: 14)).foregroundStyle(Color(hex: 0xFFC233))
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(pr.exerciseName).foregroundStyle(Theme.accent).multilineTextAlignment(.leading)
+                            Text("\(Fmt.set(weight: pr.weight, reps: pr.reps).timesSign) · \(pr.kinds.joined(separator: ", "))")
+                                .font(.caption).foregroundStyle(Theme.textDim)
+                        }
+                        Spacer(minLength: 8)
+                        Text(Fmt.relative(pr.date)).font(.caption).foregroundStyle(Theme.textDim)
+                        Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(Theme.textFaint)
+                    }
+                    .frame(minHeight: 44)
+                    .padding(.vertical, 4)
+                    .contentShape(Rectangle())
                 }
-                .padding(.vertical, 8)
-                if i < d.topExercises.count - 1 { Divider().overlay(Theme.cardBorder) }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("recentPR")
+                if i < d.recentPRs.count - 1 { Divider().overlay(Theme.cardBorder) }
             }
         }
         .cardStyle()
+    }
+
+    private func rangePicker(_ selection: Binding<StatsRange>) -> some View {
+        Picker("Range", selection: selection) {
+            ForEach(StatsRange.allCases) { Text($0.short).tag($0).accessibilityLabel($0.rawValue) }
+        }
+        .pickerStyle(.segmented)
+    }
+
+    private func bodyParts(_ d: ProfileDashboard) -> some View {
+        let rows = d.bodyParts[partsRange] ?? []
+        return VStack(alignment: .leading, spacing: 10) {
+            Text("Sets per body part").font(.headline)
+            rangePicker($partsRange)
+            Chart(rows) { row in
+                BarMark(x: .value("Sets", row.sets), y: .value("Body part", row.bodyPart.displayName))
+                    .foregroundStyle(row.sets == 0 ? Theme.textFaint : Theme.accent)
+                    .cornerRadius(3)
+                    .annotation(position: .trailing) {
+                        Text("\(row.sets)").font(.caption.monospacedDigit()).foregroundStyle(row.sets == 0 ? Theme.textDim : Theme.text)
+                    }
+            }
+            .chartXAxis(.hidden)
+            .chartYAxis {
+                AxisMarks { _ in AxisValueLabel().foregroundStyle(Theme.text).font(.subheadline) }
+            }
+            .chartXScale(domain: 0...max(1, Double(rows.map(\.sets).max() ?? 1) * 1.15))
+            .frame(height: CGFloat(max(rows.count, 1)) * 30)
+            Text("Working sets, warm-ups not counted. 0 = not trained in this range.")
+                .font(.caption).foregroundStyle(Theme.textDim)
+        }
+        .cardStyle()
+    }
+
+    private func topExercises(_ d: ProfileDashboard) -> some View {
+        let rows = d.topBySets[topRange] ?? []
+        return VStack(alignment: .leading, spacing: 0) {
+            Text("Top exercises").font(.headline).padding(.bottom, 10)
+            rangePicker($topRange).padding(.bottom, 6)
+            if rows.isEmpty {
+                Text("No sets in this range.").foregroundStyle(Theme.textDim).padding(.vertical, 8)
+            }
+            ForEach(Array(rows.enumerated()), id: \.element.id) { i, item in
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text("\(i + 1)").font(.subheadline.monospacedDigit()).foregroundStyle(Theme.textDim).frame(width: 20, alignment: .leading)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(item.name).foregroundStyle(Theme.accent)
+                        Text("\(Fmt.weight(Double(item.sets))) sets · \(HistoryFmt.plural(item.sessions, "session"))")
+                            .font(.caption).foregroundStyle(Theme.textDim)
+                    }
+                    Spacer(minLength: 8)
+                    if let e = item.bestOneRM {
+                        Text("1RM \(Fmt.weight(e.rounded()))").font(.subheadline.monospacedDigit())
+                    }
+                    trendIcon(item.trend)
+                }
+                .padding(.vertical, 8)
+                .accessibilityElement(children: .combine)
+                .accessibilityValue(item.trend.map { "est. 1RM trend \($0.rawValue)" } ?? "")
+                if i < rows.count - 1 { Divider().overlay(Theme.cardBorder) }
+            }
+            Text("Best estimated 1RM in the range; the arrow compares its second half with its first.")
+                .font(.caption).foregroundStyle(Theme.textDim).padding(.top, 6)
+        }
+        .cardStyle()
+    }
+
+    @ViewBuilder private func trendIcon(_ trend: Trend?) -> some View {
+        switch trend {
+        case .up: Image(systemName: "arrow.up.right").foregroundStyle(Theme.good)
+        case .down: Image(systemName: "arrow.down.right").foregroundStyle(Theme.danger)
+        case .flat: Image(systemName: "arrow.right").foregroundStyle(Theme.textDim)
+        case nil: Image(systemName: "minus").foregroundStyle(Theme.textFaint)
+        }
+    }
+
+    private var measurementsRow: some View {
+        NavigationLink(value: ProfileRoute.measurements) {
+            HStack(spacing: 10) {
+                Image(systemName: "ruler").foregroundStyle(Theme.accent)
+                Text("Body measurements").foregroundStyle(Theme.text)
+                Spacer()
+                Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(Theme.textFaint)
+            }
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+            .cardStyle()
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("bodyMeasurements")
+    }
+
+    private func openRecords(_ name: String) {
+        let fetch = FetchDescriptor<Exercise>(predicate: #Predicate { $0.name == name })
+        if let exercise = try? context.fetch(fetch).first { path.append(ProfileRoute.records(exercise)) }
     }
 
     private var skeleton: some View {
@@ -203,6 +385,45 @@ struct ProfileView: View {
     /// Whole hours ("231 h"), or minutes under an hour.
     static func hours(_ seconds: TimeInterval) -> String {
         seconds >= 3600 ? "\(Fmt.weight((seconds / 3600).rounded())) h" : Fmt.duration(seconds)
+    }
+
+    /// 18 -> "6-7 PM", 11 -> "11 AM-12 PM".
+    static func hourRange(_ h: Int) -> String {
+        func label(_ h: Int) -> (String, String) { ("\(h % 12 == 0 ? 12 : h % 12)", h % 24 < 12 ? "AM" : "PM") }
+        let (a, am) = label(h), (b, bm) = label(h + 1)
+        return am == bm ? "\(a)–\(b) \(bm)" : "\(a) \(am)–\(b) \(bm)"
+    }
+}
+
+/// "3" with "▲ 1 vs 2 last week" under it.
+private struct CompareCell: View {
+    let label: String
+    let value: Double
+    let last: Double
+    var format: (Double) -> String = { Fmt.weight($0) }
+
+    var body: some View {
+        let delta = value - last
+        VStack(alignment: .leading, spacing: 2) {
+            Text(label).font(.caption).foregroundStyle(Theme.textDim)
+            Text(format(value)).font(.title3.bold()).monospacedDigit()
+            HStack(spacing: 3) {
+                if delta != 0 {
+                    Image(systemName: delta > 0 ? "arrowtriangle.up.fill" : "arrowtriangle.down.fill").font(.system(size: 8))
+                    Text(format(abs(delta)))
+                } else {
+                    Text("same")
+                }
+                Text("· \(format(last)) last")
+                    .foregroundStyle(Theme.textDim)
+            }
+            .font(.caption.monospacedDigit())
+            .foregroundStyle(delta > 0 ? Theme.good : Theme.textDim)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(label)
+        .accessibilityValue("\(format(value)) this week, \(format(last)) last week")
     }
 }
 

@@ -2,11 +2,12 @@ import GymCore
 import SwiftUI
 
 /// Continuous vertical months (first workout -> this month), Monday first. Workout days are filled circles with a
-/// green check; today is outlined. Opens at the current month; tapping a workout day jumps History to it.
+/// green check; today is outlined. Opens at the current month; tapping a workout day opens that day.
 struct HistoryCalendarView: View {
     let workouts: [Workout]
+    /// Shown above the weekday letters (History's List / Calendar / Weeks picker).
+    var header: AnyView = AnyView(EmptyView())
     var onSelect: (Date) -> Void
-    @Environment(\.dismiss) private var dismiss
 
     private let cal = Stats.calendar
     private let columns = Array(repeating: GridItem(.flexible(), spacing: 0), count: 7)
@@ -14,35 +15,24 @@ struct HistoryCalendarView: View {
     var body: some View {
         let days = Set(workouts.map { cal.startOfDay(for: $0.startedAt) })
         let today = cal.startOfDay(for: Date())
-        NavigationStack {
-            VStack(spacing: 0) {
-                weekdayHeader
-                ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 18) {
-                        ForEach(months(), id: \.self) { month in
-                            monthView(month, workoutDays: days, today: today)
-                        }
-                    }
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 12)
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 18) {
+                ForEach(months(), id: \.self) { month in
+                    monthView(month, workoutDays: days, today: today)
                 }
-                .defaultScrollAnchor(.bottom)
             }
-            .background(Theme.bg)
-            .navigationTitle("Calendar")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    Button { dismiss() } label: {
-                        Image(systemName: "xmark").font(.system(size: 17, weight: .semibold)).foregroundStyle(Theme.text)
-                            .frame(width: 44, height: 44).contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Close")
-                }
-                .sharedBackgroundVisibility(.hidden)
-            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 12)
         }
+        .defaultScrollAnchor(.bottom)
+        .safeAreaInset(edge: .top, spacing: 0) {
+            VStack(spacing: 0) {
+                header
+                weekdayHeader
+            }
+            .background(Theme.bg, ignoresSafeAreaEdges: [])
+        }
+        .background(Theme.bg)
     }
 
     private var weekdayHeader: some View {
