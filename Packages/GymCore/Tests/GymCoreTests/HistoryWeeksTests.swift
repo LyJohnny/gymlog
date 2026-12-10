@@ -66,7 +66,24 @@ private func workout(_ ctx: ModelContext, _ ex: Exercise, _ start: String, minut
         let a = workout(ctx, ex, "2026-12-08 18:00:00", minutes: 12, sets: 4, warmups: 2)
         let b = workout(ctx, ex, "2026-12-08 18:40:00", minutes: 12, sets: 3)
         let s = HistoryWeeks.daySummary([a, b], calendar: cal)
-        #expect(s.workouts == 2 && s.sets == 7 && s.duration == 52 * 60)
+        #expect(s.workouts == 2 && s.sets == 7 && s.duration == 24 * 60) // not the 52 min span
+        // Paused time is left out: 10 min, paused 2 h, resumed, 5 more min = 15 min.
+        let c = workout(ctx, ex, "2026-12-09 10:00:00", minutes: 135, sets: 1)
+        c.pausedSeconds = 120 * 60
+        #expect(HistoryWeeks.daySummary([c], calendar: cal).duration == 15 * 60)
+    }
+
+    @Test func editedTimesReplaceRecordedPausesOnlyWhenChanged() throws {
+        let ctx = try makeContext()
+        let ex = Exercise(name: "Row", category: .machine, bodyPart: .back)
+        ctx.insert(ex)
+        let w = workout(ctx, ex, "2026-12-08 13:00:00", minutes: 150, sets: 1)
+        w.pausedSeconds = 2 * 3600
+        w.pauseSpans = [date("2026-12-08 13:10:00"), date("2026-12-08 15:10:00")]
+        HistoryEdit.applyTimes(to: w, start: w.startedAt, end: w.endedAt!) // untouched: pauses kept
+        #expect(w.duration() == 30 * 60)
+        HistoryEdit.applyTimes(to: w, start: date("2026-12-08 13:00:00"), end: date("2026-12-08 14:30:00"))
+        #expect(w.duration() == 90 * 60)
     }
 
     @Test func loadRunsOnBackgroundContext() async throws {

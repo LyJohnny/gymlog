@@ -294,8 +294,7 @@ struct WorkoutDetailView: View {
             }
         }
         workout.name = name
-        workout.startedAt = draft.start
-        workout.endedAt = draft.end
+        HistoryEdit.applyTimes(to: workout, start: draft.start, end: draft.end)
         workout.notes = draft.notes
         let exercises = draft.entries.compactMap(\.entry.exercise)
         for e in draft.entries {

@@ -57,10 +57,11 @@ public enum HistoryWeeks {
         }.value
     }
 
-    /// "Tue, Nov 24" header line: "4 workouts · 16 sets · 52 min" (counted sets; first start to last end).
+    /// "Tue, Nov 24" header line: "4 workouts · 16 sets · 52 min" (counted sets; time = sum of workout durations,
+    /// paused time and the walks between machines left out).
     public static func daySummary(_ workouts: [Workout], calendar: Calendar = Stats.calendar) -> (workouts: Int, sets: Int, duration: TimeInterval) {
         let finished = workouts.filter { $0.endedAt != nil }
         let sets = finished.reduce(0) { $0 + $1.entries.reduce(0) { $0 + $1.sets.filter(Stats.counts).count } }
-        return (finished.count, sets, Stats.gymDays(finished, calendar: calendar).first?.duration ?? 0)
+        return (finished.count, sets, WorkoutPause.activeTime(of: finished))
     }
 }

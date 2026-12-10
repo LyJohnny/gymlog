@@ -98,6 +98,16 @@ private func all(_ ctx: ModelContext) throws -> [Workout] { try ctx.fetch(FetchD
         #expect(ProfileStats.averageVisit(try all(ctx), calendar: cal) == 45 * 60)
     }
 
+    @Test func averageVisitIgnoresAWorkoutFinishedDaysLater() throws {
+        // Start 0:00, pause 0:10, resume 3 days later, finish 20 min after: must not make a 72 h visit.
+        let (ctx, chest, legs) = try setup()
+        let w = workout(ctx, chest, "2026-12-01 00:00:00", minutes: 3 * 24 * 60 + 30)
+        w.pausedSeconds = 3 * 24 * 3600 - 20 * 60
+        #expect(ProfileStats.averageVisit(try all(ctx), calendar: cal) == nil)
+        workout(ctx, legs, "2026-12-02 18:00:00", minutes: 40)
+        #expect(ProfileStats.averageVisit(try all(ctx), calendar: cal) == 40 * 60)
+    }
+
     @Test func usualStartHourIsTheCommonestFirstWorkoutHour() throws {
         let (ctx, chest, legs) = try setup()
         workout(ctx, chest, "2026-12-01 18:10:00"); workout(ctx, legs, "2026-12-01 19:30:00") // only 18 counts

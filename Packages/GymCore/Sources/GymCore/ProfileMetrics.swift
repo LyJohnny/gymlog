@@ -116,9 +116,12 @@ extension ProfileStats {
         return best
     }
 
-    /// Mean gym-day length (first workout start to last workout end that day); nil without gym days.
+    /// Mean visit length, door to door: first start to last end of the workouts that started and ended on the same
+    /// calendar day. A workout paused and finished on a later day is left out, so it can't stretch a visit to days.
+    /// nil without such days.
     public static func averageVisit(_ workouts: [Workout], calendar: Calendar = Stats.calendar) -> TimeInterval? {
-        let days = Stats.gymDays(workouts.filter { $0.endedAt != nil }, calendar: calendar)
+        let sameDay = workouts.filter { w in w.endedAt.map { calendar.isDate($0, inSameDayAs: w.startedAt) } ?? false }
+        let days = Stats.gymDays(sameDay, calendar: calendar)
         guard !days.isEmpty else { return nil }
         return days.reduce(0) { $0 + $1.duration } / Double(days.count)
     }
