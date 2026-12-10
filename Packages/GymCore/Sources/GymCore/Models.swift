@@ -11,6 +11,10 @@ public final class Exercise {
     public var isCustom: Bool = false
     public var weightIncrement: Double?
     public var defaultRestSeconds: Int?
+    /// File name of the user's own photo in the App Group "ExercisePhotos" folder (optional: lightweight migration).
+    public var photoFileName: String?
+    /// Machine settings that stay with the exercise ("Seat 4, pin 7"), shown under its name in a workout.
+    public var pinnedNote: String?
 
     @Relationship(deleteRule: .nullify, inverse: \WorkoutExercise.exercise)
     public var workoutEntries: [WorkoutExercise] = []

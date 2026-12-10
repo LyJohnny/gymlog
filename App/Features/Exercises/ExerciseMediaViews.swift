@@ -1,0 +1,378 @@
+import GymCore
+import ImageIO
+import PhotosUI
+import SwiftData
+import SwiftUI
+
+/// Bundled drawings/how-tos (`exercise-media/` folder in the app) and the user's own photos (App Group).
+enum MediaLibrary {
+    static let folder = Bundle.main.url(forResource: "exercise-media", withExtension: nil)
+    /// Decoded on first use (static lets are lazy and thread-safe); RootView warms it up off the main thread.
+    static let media: ExerciseMedia? = folder.flatMap { try? ExerciseMedia(url: $0.appending(path: "exercises.json")) }
+    /// The drawings are black line art on opaque white: shown on a white card (same white, so no inner box), never inverted.
+    static let paper = Color.white
+
+    static var photosDirectory: URL {
+        let base = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: GymStore.appGroupID)
+            ?? URL.documentsDirectory
+        return base.appending(path: "ExercisePhotos")
+    }
+
+    static func entry(for exercise: Exercise) -> ExerciseMedia.Entry? { media?.entry(named: exercise.name) }
+
+    static func drawings(for exercise: Exercise) -> [URL] {
+        guard let folder, let entry = entry(for: exercise) else { return [] }
+        return entry.images.map { folder.appending(path: "images/\($0)") }
+    }
+
+    static func photo(for exercise: Exercise) -> URL? {
+        exercise.photoFileName.map { photosDirectory.appending(path: $0) }
+    }
+
+    /// Own photo first, then the drawings (relaxed, contracted).
+    static func pictures(for exercise: Exercise) -> [URL] {
+        (photo(for: exercise).map { [$0] } ?? []) + drawings(for: exercise)
+    }
+
+    static var credits: String {
+        folder.flatMap { try? String(contentsOf: $0.appending(path: "CREDITS.md"), encoding: .utf8) } ?? ""
+    }
+}
+
+/// Decodes and downsamples pictures off the main thread; keeps the results in memory.
+enum MediaImages {
+    nonisolated(unsafe) private static let cache = NSCache<NSString, UIImage>()
+
+    static func load(_ url: URL, maxPixel: Int) async -> UIImage? {
+        let key = "\(url.path)#\(maxPixel)" as NSString
+        if let hit = cache.object(forKey: key) { return hit }
+        let image = await Task.detached(priority: .userInitiated) { () -> UIImage? in
+            guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+                  let cg = CGImageSourceCreateThumbnailAtIndex(source, 0, [
+                      kCGImageSourceCreateThumbnailFromImageAlways: true,
+                      kCGImageSourceCreateThumbnailWithTransform: true,
+                      kCGImageSourceThumbnailMaxPixelSize: maxPixel,
+                  ] as CFDictionary) else { return nil }
+            return UIImage(cgImage: cg)
+        }.value
+        if let image { cache.setObject(image, forKey: key) }
+        return image
+    }
+}
+
+/// One picture filling its frame: a drawing fits on the light card, a photo fills it.
+private struct MediaPicture: View {
+    let url: URL
+    let isPhoto: Bool
+    let maxPixel: Int
+    var inset: CGFloat = 2
+    @State private var image: UIImage?
+
+    var body: some View {
+        ZStack {
+            MediaLibrary.paper
+            if let image {
+                if isPhoto {
+                    Color.clear.overlay { Image(uiImage: image).resizable().scaledToFill() }.clipped()
+                } else {
+                    Image(uiImage: image).resizable().scaledToFit().padding(inset)
+                }
+            }
+        }
+        .task(id: url) { image = await MediaImages.load(url, maxPixel: maxPixel) }
+    }
+}
+
+/// Small rounded thumbnail for list rows: own photo, else the first drawing, else a quiet initial-letter tile.
+/// Always the same size so rows never shift.
+struct ExerciseThumb: View {
+    let exercise: Exercise?
+    var size: CGFloat = 40
+    /// UI tests: exposes the thumbnail as "<identifier>-picture" or "<identifier>-letter". Hidden from VoiceOver otherwise.
+    var identifier: String?
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 6)
+        let url = exercise.flatMap { MediaLibrary.pictures(for: $0).first }
+        Group {
+            if let exercise, let url {
+                MediaPicture(url: url, isPhoto: exercise.photoFileName != nil, maxPixel: Int(size * 3))
+            } else {
+                ZStack {
+                    Theme.field
+                    Text(exercise?.name.prefix(1).uppercased() ?? "?")
+                        .font(.system(size: size * 0.42, weight: .semibold))
+                        .foregroundStyle(Theme.textDim)
+                }
+            }
+        }
+        .frame(width: size, height: size)
+        .clipShape(shape)
+        .accessibilityElement()
+        .accessibilityLabel("Exercise picture")
+        .accessibilityHidden(identifier == nil)
+        .accessibilityIdentifier(identifier.map { "\($0)-\(url == nil ? "letter" : "picture")" } ?? "")
+    }
+}
+
+/// Strong-style "?" button (template preview rows).
+struct HowToButton: View {
+    let action: () -> Void
+    var body: some View {
+        Button(action: action) {
+            Text("?")
+                .font(.system(size: 18, weight: .semibold))
+                .foregroundStyle(Theme.accent)
+                .frame(width: 34, height: 30)
+                .background(Theme.accentTint, in: RoundedRectangle(cornerRadius: 8))
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("How to")
+    }
+}
+
+/// The About content as a sheet ("?" in the template preview, "How To" in the workout's exercise menu).
+struct ExerciseAboutSheet: View {
+    let exercise: Exercise
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            ScrollView { ExerciseAboutView(exercise: exercise).padding(16) }
+                .background(Theme.bg)
+                .navigationTitle(exercise.name)
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+        }
+        .presentationBackground(Theme.bg)
+    }
+}
+
+/// Pictures (tap to flip), own-photo actions, machine settings, how-to steps, tips and muscles.
+struct ExerciseAboutView: View {
+    @Bindable var exercise: Exercise
+    @Environment(\.modelContext) private var context
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var page = 0
+    @State private var pickerItem: PhotosPickerItem?
+    @State private var askRemove = false
+    @State private var photoError: String?
+
+    var body: some View {
+        let entry = MediaLibrary.entry(for: exercise)
+        VStack(alignment: .leading, spacing: 18) {
+            let pictures = MediaLibrary.pictures(for: exercise)
+            if !pictures.isEmpty { pictureCard(pictures) }
+            photoActions
+            pinnedNoteField
+            if let entry, !entry.steps.isEmpty {
+                section("Instructions") {
+                    ForEach(Array(entry.steps.enumerated()), id: \.offset) { i, step in
+                        HStack(alignment: .firstTextBaseline, spacing: 10) {
+                            Text("\(i + 1)").font(.callout.weight(.bold)).foregroundStyle(Theme.accent)
+                                .frame(minWidth: 16, alignment: .trailing)
+                            Text(step).font(.callout).foregroundStyle(Theme.text)
+                        }
+                        .accessibilityElement(children: .combine)
+                    }
+                }
+                if let tips = entry.tips, !tips.isEmpty {
+                    section("Tips") {
+                        ForEach(tips, id: \.self) { tip in
+                            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                                Text("•").foregroundStyle(Theme.textDim)
+                                Text(tip)
+                            }
+                            .font(.callout).foregroundStyle(Theme.text)
+                        }
+                    }
+                }
+            } else {
+                Text("No instructions for this exercise yet")
+                    .font(.callout).foregroundStyle(Theme.textDim)
+            }
+            if let entry {
+                muscles("Primary muscles", entry.primaryMuscles)
+                muscles("Secondary muscles", entry.secondaryMuscles)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .onChange(of: exercise.photoFileName) { _, _ in page = 0 }
+        .onChange(of: pickerItem) { _, item in
+            guard let item else { return }
+            pickerItem = nil
+            Task {
+                guard let data = try? await item.loadTransferable(type: Data.self) else {
+                    photoError = "Couldn't read that photo."
+                    return
+                }
+                setPhoto(data)
+            }
+        }
+        .confirmationDialog("Remove your photo?", isPresented: $askRemove, titleVisibility: .visible) {
+            Button("Remove Photo", role: .destructive) { removePhoto() }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("The drawing shows again, if there is one.")
+        }
+        .alert("Photo not saved", isPresented: Binding(get: { photoError != nil }, set: { if !$0 { photoError = nil } })) {
+            Button("OK", role: .cancel) {}
+        } message: { Text(photoError ?? "") }
+        .onDisappear { try? context.save() }
+    }
+
+    // MARK: Pictures
+
+    private func pictureCard(_ pictures: [URL]) -> some View {
+        let index = min(page, pictures.count - 1)
+        let isPhoto = exercise.photoFileName != nil && index == 0
+        return Button {
+            withAnimation(.easeInOut(duration: 0.25)) { page = (index + 1) % pictures.count }
+        } label: {
+            MediaPicture(url: pictures[index], isPhoto: isPhoto, maxPixel: 1200, inset: 14)
+                .id(pictures[index])
+                .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.97)))
+                .frame(maxWidth: .infinity)
+                .frame(height: 280)
+                .clipShape(RoundedRectangle(cornerRadius: 10))
+                .overlay(alignment: .bottomTrailing) {
+                    if pictures.count > 1 {
+                        Text("\(index + 1)/\(pictures.count)")
+                            .font(.caption.weight(.semibold)).monospacedDigit()
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 8).padding(.vertical, 3)
+                            .background(.black.opacity(0.55), in: Capsule())
+                            .padding(10)
+                    }
+                }
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(pictures.count < 2)
+        .accessibilityLabel(isPhoto ? "Your photo" : (index == (exercise.photoFileName == nil ? 0 : 1) ? "Drawing, start position" : "Drawing, end position"))
+        .accessibilityValue("\(index + 1) of \(pictures.count)")
+        .accessibilityHint(pictures.count > 1 ? "Shows the next picture" : "")
+        .accessibilityIdentifier("aboutPicture")
+    }
+
+    private var photoActions: some View {
+        HStack(spacing: 10) {
+            PhotosPicker(selection: $pickerItem, matching: .images) {
+                Label(exercise.photoFileName == nil ? "Add Photo" : "Change Photo", systemImage: "photo")
+            }
+            .buttonStyle(.primary(.tint, fullWidth: false))
+            .accessibilityIdentifier("addPhoto")
+            if exercise.photoFileName != nil {
+                Button("Remove Photo", role: .destructive) { askRemove = true }
+                    .buttonStyle(.primary(.danger, fullWidth: false))
+                    .accessibilityIdentifier("removePhoto")
+            }
+        }
+        .font(.system(size: 15, weight: .semibold))
+    }
+
+    private var pinnedNoteField: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Machine settings").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.textDim)
+            TextField("e.g. Seat 4, pin 7", text: Binding(
+                get: { exercise.pinnedNote ?? "" },
+                set: { exercise.pinnedNote = $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : $0 }))
+                .font(.callout)
+                .submitLabel(.done)
+                .onSubmit { try? context.save() }
+                .padding(.horizontal, 10)
+                .frame(minHeight: 44)
+                .background(Theme.field, in: RoundedRectangle(cornerRadius: 8))
+                .accessibilityIdentifier("pinnedNoteField")
+        }
+    }
+
+    // MARK: Text
+
+    private func section<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(title).font(.headline).foregroundStyle(Theme.text)
+            content()
+        }
+    }
+
+    @ViewBuilder private func muscles(_ title: String, _ names: [String]) -> some View {
+        if !names.isEmpty {
+            VStack(alignment: .leading, spacing: 8) {
+                Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.textDim)
+                ChipFlow(spacing: 6) {
+                    ForEach(names, id: \.self) { name in
+                        Text(name.capitalized)
+                            .font(.footnote.weight(.semibold))
+                            .foregroundStyle(Theme.text)
+                            .padding(.horizontal, 10).padding(.vertical, 5)
+                            .background(Theme.field, in: Capsule())
+                    }
+                }
+            }
+            .accessibilityElement(children: .combine)
+        }
+    }
+
+    // MARK: Photo files
+
+    private func setPhoto(_ data: Data) {
+        let dir = MediaLibrary.photosDirectory
+        Task {
+            do {
+                let name = try await Task.detached { try ExercisePhotoFiles.save(data, in: dir) }.value
+                if let old = exercise.photoFileName { ExercisePhotoFiles.remove(old, in: dir) }
+                exercise.photoFileName = name
+                try context.save()
+            } catch {
+                photoError = "That image couldn't be saved."
+            }
+        }
+    }
+
+    private func removePhoto() {
+        guard let name = exercise.photoFileName else { return }
+        ExercisePhotoFiles.remove(name, in: MediaLibrary.photosDirectory)
+        exercise.photoFileName = nil
+        try? context.save()
+    }
+}
+
+/// Wrapping row of chips (muscle names); grows taller instead of clipping at large text sizes.
+private struct ChipFlow: Layout {
+    var spacing: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let rows = arrange(width: proposal.width ?? .infinity, subviews: subviews)
+        return CGSize(width: proposal.width ?? rows.map(\.width).max() ?? 0,
+                      height: rows.map(\.height).reduce(0, +) + spacing * CGFloat(max(rows.count - 1, 0)))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        var y = bounds.minY
+        for row in arrange(width: bounds.width, subviews: subviews) {
+            var x = bounds.minX
+            for i in row.indices {
+                let size = subviews[i].sizeThatFits(.unspecified)
+                subviews[i].place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(size))
+                x += size.width + spacing
+            }
+            y += row.height + spacing
+        }
+    }
+
+    private func arrange(width: CGFloat, subviews: Subviews) -> [(indices: [Int], width: CGFloat, height: CGFloat)] {
+        var rows: [(indices: [Int], width: CGFloat, height: CGFloat)] = []
+        for (i, view) in subviews.enumerated() {
+            let size = view.sizeThatFits(.unspecified)
+            if let last = rows.last, last.width + spacing + size.width <= width {
+                rows[rows.count - 1] = (last.indices + [i], last.width + spacing + size.width, max(last.height, size.height))
+            } else {
+                rows.append(([i], size.width, size.height))
+            }
+        }
+        return rows
+    }
+}

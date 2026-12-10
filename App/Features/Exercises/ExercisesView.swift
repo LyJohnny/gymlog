@@ -148,11 +148,14 @@ struct ExercisesView: View {
     }
 
     private func row(_ e: Exercise) -> some View {
-        HStack {
+        HStack(spacing: 12) {
+            ExerciseThumb(exercise: e)
             VStack(alignment: .leading, spacing: 2) {
                 Text(e.name).font(.system(size: 16, weight: .semibold)).foregroundStyle(Theme.text)
                 Text(e.bodyPart.displayName).font(.system(size: 14)).foregroundStyle(Theme.textDim)
             }
+            // Separator starts under the name whether the thumbnail is a picture or a letter tile.
+            .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
             Spacer()
             let n = counts[e.name] ?? 0
             Text(n == 0 ? "-" : "\(n)")
@@ -193,7 +196,9 @@ struct ExercisesView: View {
         if debugScreen == "exerciseEmpty" {
             target = exercises.first { $0.workoutEntries.isEmpty }
         } else {
-            target = exercises.first { $0.name == "Chest Press (Machine)" }
+            // `-gymlogExercise "<exact name>"` picks another exercise (media screenshots).
+            let name = UserDefaults.standard.string(forKey: "gymlogExercise") ?? "Chest Press (Machine)"
+            target = exercises.first { $0.name == name }
         }
         if let target { path = [target] }
         #endif

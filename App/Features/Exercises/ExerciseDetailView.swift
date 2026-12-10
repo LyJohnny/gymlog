@@ -68,6 +68,8 @@ struct ExerciseDetailView: View {
 
     private var about: some View {
         VStack(alignment: .leading, spacing: 12) {
+            ExerciseAboutView(exercise: exercise)
+                .padding(.bottom, 6)
             VStack(alignment: .leading, spacing: 8) {
                 infoRow("Category", exercise.category.displayName)
                 infoRow("Body part", exercise.bodyPart.displayName)
@@ -77,7 +79,7 @@ struct ExerciseDetailView: View {
             .cardStyle()
             VStack(alignment: .leading, spacing: 6) {
                 Text("Notes").font(.system(size: 15, weight: .semibold)).foregroundStyle(Theme.text)
-                Text(exercise.notes.isEmpty ? "No notes yet. Tap Edit to add instructions or machine settings."
+                Text(exercise.notes.isEmpty ? "No notes yet. Tap Edit to add some."
                                             : exercise.notes)
                     .font(.system(size: 15))
                     .foregroundStyle(exercise.notes.isEmpty ? Theme.textDim : Theme.text)

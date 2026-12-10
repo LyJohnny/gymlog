@@ -40,6 +40,10 @@ struct ExerciseSection: View {
     @State private var askRemove = false
     @State private var restTarget: SetEntry?
     @State private var showsDetail = false
+    @State private var showsHowTo = false
+    @State private var editingSettings = false
+    @State private var settingsDraft = ""
+    @Environment(\.modelContext) private var context
 
     var body: some View {
         let sets = entry.sortedSets
@@ -49,6 +53,20 @@ struct ExerciseSection: View {
             exerciseHeader(sets: sets, placeholders: placeholders, previous: previous)
                 .sheet(isPresented: $showsDetail) {
                     if let exercise = entry.exercise { ExerciseDetailSheet(exercise: exercise) }
+                }
+                .sheet(isPresented: $showsHowTo) {
+                    if let exercise = entry.exercise { ExerciseAboutSheet(exercise: exercise) }
+                }
+                .alert("Machine settings", isPresented: $editingSettings) {
+                    TextField("e.g. Seat 4, pin 7", text: $settingsDraft)
+                    Button("Save") {
+                        let text = settingsDraft.trimmingCharacters(in: .whitespacesAndNewlines)
+                        entry.exercise?.pinnedNote = text.isEmpty ? nil : text
+                        try? context.save()
+                    }
+                    Button("Cancel", role: .cancel) {}
+                } message: {
+                    Text("Shown under the exercise name every time you do it.")
                 }
                 .sheet(isPresented: $replacing) {
                     ExercisePickerView(title: "Replace Exercise", multiple: false) { picked in
@@ -121,6 +139,12 @@ struct ExerciseSection: View {
                     }
                     .disabled(entry.exercise == nil)
                     .accessibilityHint("Shows the exercise history, charts and records")
+                    if let pinned = entry.exercise?.pinnedNote, !pinned.isEmpty {
+                        Text(pinned)
+                            .font(.system(size: 13)).foregroundStyle(Theme.textDim)
+                            .accessibilityLabel("Machine settings: \(pinned)")
+                            .accessibilityIdentifier("pinnedNote-\(index)")
+                    }
                     if let metric {
                         Text("\(metric.title): \(values[metric] ?? "-")")
                             .font(.system(size: 12)).foregroundStyle(Theme.textDim)
@@ -135,6 +159,13 @@ struct ExerciseSection: View {
                     }
                 Menu {
                     Button(entry.notes.isEmpty ? "Add Note" : "Edit Note", systemImage: "note.text") { editingNote = true }
+                    if entry.exercise != nil {
+                        Button("How To", systemImage: "questionmark.circle") { screen.focus = nil; showsHowTo = true }
+                        Button("Machine Settings", systemImage: "slider.horizontal.3") {
+                            settingsDraft = entry.exercise?.pinnedNote ?? ""
+                            editingSettings = true
+                        }
+                    }
                     Button("Replace Exercise", systemImage: "arrow.triangle.2.circlepath") { replacing = true }
                     Button("Set Rest Timer for All Sets", systemImage: "timer") { settingRestForAll = true }
                     Button("Remove Exercise", systemImage: "xmark", role: .destructive) { askRemove = true }

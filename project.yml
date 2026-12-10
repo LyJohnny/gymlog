@@ -29,6 +29,10 @@ targets:
       - Widgets/Shared
       - path: data/strong_workouts.csv
         buildPhase: resources
+      # Exercise drawings + how-to steps + CREDITS.md, copied as one folder ("exercise-media/" in the bundle).
+      - path: data/exercise-media
+        type: folder
+        buildPhase: resources
     dependencies:
       - package: GymCore
       - target: GymLogWidgets

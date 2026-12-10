@@ -39,7 +39,12 @@ struct RootView: View {
         }
         .background(Theme.bg)
         .task {
+            #if DEBUG
+            MediaDebug.apply(context: context)
+            #endif
             await importer.runIfNeeded(container: context.container)
+            // Decode the exercise how-to JSON off the main thread before the first thumbnail needs it.
+            Task.detached(priority: .utility) { _ = MediaLibrary.media }
             #if DEBUG
             switch WorkoutDebug.screen {
             case "profile": tab = .profile

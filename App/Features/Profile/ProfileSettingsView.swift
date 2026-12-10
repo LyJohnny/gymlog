@@ -71,6 +71,9 @@ struct ProfileSettingsView: View {
                     Toggle("Apple Health (coming soon)", isOn: .constant(false)).disabled(true)
                 } footer: { Text("Saving workouts to Apple Health is not set up yet.") }
                 dataSection
+                Section {
+                    NavigationLink("Credits") { CreditsView() }
+                } footer: { Text("Exercise drawings and how-tos: everkinetic (CC BY-SA 4.0) and free-exercise-db.") }
             }
             #if DEBUG
             .task {

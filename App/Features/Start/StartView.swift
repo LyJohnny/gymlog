@@ -167,6 +167,14 @@ struct StartView: View {
                 .sharedBackgroundVisibility(.hidden)
             }
         }
+        #if DEBUG
+        .onAppear {
+            // `-gymlogScreen templatePreview [-gymlogTemplate "<name>"]`: opens that template's preview sheet.
+            guard WorkoutDebug.screen == "templatePreview", preview == nil else { return }
+            let name = UserDefaults.standard.string(forKey: "gymlogTemplate") ?? "Tricep Machine"
+            preview = templates.first { $0.name == name } ?? templates.first
+        }
+        #endif
         .sheet(item: $preview) { template in
             TemplatePreviewSheet(template: template, onStart: { preview = nil; requestStart(template) },
                                  onEdit: { preview = nil; editing = EditorTarget(template: template) })
@@ -375,6 +383,7 @@ struct TemplatePreviewSheet: View {
     let onStart: () -> Void
     let onEdit: () -> Void
     @Environment(\.dismiss) private var dismiss
+    @State private var howTo: Exercise?
 
     var body: some View {
         NavigationStack {
@@ -386,13 +395,20 @@ struct TemplatePreviewSheet: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 10) {
                         ForEach(template.sortedExercises) { te in
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text("\(te.sets.count) x \(te.exercise?.name ?? "Exercise")")
-                                    .font(.system(size: 16, weight: .semibold))
-                                Text(te.sortedSets.map { Fmt.set(weight: $0.weight, reps: $0.reps) }.joined(separator: ", "))
-                                    .font(.system(size: 13)).foregroundStyle(Theme.textDim)
+                            HStack(spacing: 12) {
+                                ExerciseThumb(exercise: te.exercise, size: 44, identifier: "previewThumb")
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text("\(te.sets.count) × \(te.exercise?.name ?? "Exercise")")
+                                        .font(.system(size: 16, weight: .semibold))
+                                    Text(te.sortedSets.map { Fmt.set(weight: $0.weight, reps: $0.reps).timesSign }.joined(separator: ", "))
+                                        .font(.system(size: 13)).foregroundStyle(Theme.textDim)
+                                }
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                if let exercise = te.exercise {
+                                    HowToButton { howTo = exercise }
+                                        .accessibilityLabel("How to do \(exercise.name)")
+                                }
                             }
-                            .frame(maxWidth: .infinity, alignment: .leading)
                         }
                     }
                 }
@@ -408,6 +424,7 @@ struct TemplatePreviewSheet: View {
                 }
                 ToolbarItem(placement: .primaryAction) { Button("Edit", action: onEdit) }
             }
+            .sheet(item: $howTo) { ExerciseAboutSheet(exercise: $0) }
         }
         .presentationDetents([.medium, .large])
         .presentationBackground(Theme.bg)

@@ -30,11 +30,14 @@ struct ExercisePickerView: View {
                         dismiss()
                     }
                 } label: {
-                    HStack {
+                    HStack(spacing: 12) {
+                        ExerciseThumb(exercise: exercise)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(exercise.name).font(.system(size: 16, weight: .semibold)).foregroundStyle(Theme.text)
                             Text(exercise.bodyPart.displayName).font(.system(size: 13)).foregroundStyle(Theme.textDim)
                         }
+                        // Separator starts under the name whether the thumbnail is a picture or a letter tile.
+                        .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
                         Spacer()
                         if selected.contains(where: { $0 === exercise }) {
                             Image(systemName: "checkmark.circle.fill").foregroundStyle(Theme.accent)
