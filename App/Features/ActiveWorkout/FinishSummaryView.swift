@@ -68,8 +68,8 @@ struct FinishSummaryView: View {
                 .accessibilityIdentifier("summaryDone")
                 .padding(16)
         }
-        .background(Theme.bg)
         .background { if !reduceMotion { FallingStars() } }
+        .background(Theme.bg)
         .onAppear { askUpdate = summary.wouldUpdateTemplate && !summary.templateUpdated }
         .alert("Update Template", isPresented: $askUpdate) {
             Button("Update Values") { session.updateTemplateFromWorkout(workout) }
