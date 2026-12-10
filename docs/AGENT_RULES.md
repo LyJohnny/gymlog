@@ -22,8 +22,9 @@ Several agents are building GymLog at the same time in this one checkout. Read `
   `docs/reference/shots/<area>-<name>.png`, and LOOKED AT (Read the png) and compared against the Strong frames in
   `docs/reference/*.jpg`. Fix what looks off (clipping, overlap, wrong colours, unreadable text) before reporting.
 - To reach a screen without tapping, add DEBUG-only launch arguments handled in your own code (pattern:
-  `-gymlogScreen <name>`; read with `UserDefaults.standard.string(forKey: "gymlogScreen")`). If the
-  `mcp__Claude_Code_iOS_Simulator__control` tool is available to you, you can use it to tap/type instead.
+  `-gymlogScreen <name>`; read with `UserDefaults.standard.string(forKey: "gymlogScreen")`).
+- Do NOT use the `mcp__Claude_Code_iOS_Simulator__*` tools: they raise a permission prompt and Johnny is usually away,
+  so the call hangs. `xcrun simctl` only. If any tool blocks on a prompt, skip that step and report it.
 - Logic you add to GymCore gets unit tests; run `swift test --package-path Packages/GymCore` (all must pass).
 
 ## Style
