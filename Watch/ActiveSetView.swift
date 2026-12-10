@@ -52,7 +52,7 @@ struct ActiveSetView: View {
             }
         }
         .confirmationDialog("Finish workout?", isPresented: $confirmFinish) {
-            Button("Finish, skip \(snapshot.remainingSetCount) left") { store.send(.finish(discardUnfinished: true)) }
+            Button("Finish, skip \(snapshot.remainingSetCount) left") { finish() }
             Button("Keep going", role: .cancel) {}
         } message: {
             Text("\(snapshot.remainingSetCount) \(snapshot.remainingSetCount == 1 ? "set is" : "sets are") not done.")
@@ -143,10 +143,16 @@ struct ActiveSetView: View {
     private func done(_ set: WatchSnapshot.SetItem) {
         let w: Double? = set.shownWeight != nil || touched.contains(.weight) ? weight : nil
         let r: Int? = set.shownReps != nil || touched.contains(.reps) ? Int(reps) : nil
-        store.send(.completeSet(setID: set.id, weight: w, reps: r))
+        guard let workoutID = snapshot.active?.id else { return }
+        store.send(.completeSet(workoutID: workoutID, setID: set.id, weight: w, reps: r))
     }
 
     private func finishTapped() {
-        if snapshot.remainingSetCount > 0 { confirmFinish = true } else { store.send(.finish(discardUnfinished: true)) }
+        if snapshot.remainingSetCount > 0 { confirmFinish = true } else { finish() }
+    }
+
+    private func finish() {
+        guard let workoutID = snapshot.active?.id else { return }
+        store.send(.finish(workoutID: workoutID, discardUnfinished: true))
     }
 }

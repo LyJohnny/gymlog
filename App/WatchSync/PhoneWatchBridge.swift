@@ -74,18 +74,22 @@ final class PhoneWatchBridge: NSObject {
 
     // MARK: Commands
 
-    /// Applies a command once (replays are ignored) and returns the fresh snapshot payload for the reply.
+    /// Applies a command once (replays, and commands for another workout or rest timer, are ignored) and returns the fresh snapshot payload for the reply.
     func handle(_ command: WatchCommand) -> [String: Any] {
         if let session, commandLog.markProcessed(command.id) {
             saveLog()
             log.info("watch command \(String(describing: command.action), privacy: .public)")
-            if !WatchCommandLog.isStale(command) {
+            if WatchCommandLog.isStale(command) {
+                log.info("dropped stale command")
+            } else if !command.applies(toWorkout: session.activeWorkout?.id, rest: session.restTimer) {
+                log.info("dropped command for another workout or rest timer") // e.g. a queued Finish from an earlier workout
+            } else {
                 switch command.action {
                 case let .startTemplate(id): session.start(templateID: id)
-                case let .completeSet(setID, weight, reps): session.completeSet(id: setID, weight: weight, reps: reps)
+                case let .completeSet(_, setID, weight, reps): session.completeSet(id: setID, weight: weight, reps: reps)
                 case .skipRest: session.skipRest()
-                case let .adjustRest(seconds): session.adjustRest(by: TimeInterval(seconds))
-                case let .finish(discard): session.finish(discardUnfinished: discard, present: true)
+                case let .adjustRest(_, _, seconds): session.adjustRest(by: TimeInterval(seconds))
+                case let .finish(_, discard): session.finish(discardUnfinished: discard, present: true)
                 case .requestSnapshot: break
                 }
             }

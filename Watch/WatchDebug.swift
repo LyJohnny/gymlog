@@ -36,7 +36,7 @@ enum WatchDebug {
             return snap
         case "rest":
             snap.active = active
-            return snap.applying(WatchCommand(.completeSet(setID: s2, weight: nil, reps: nil)), now: now.addingTimeInterval(-37))
+            return snap.applying(WatchCommand(.completeSet(workoutID: active.id, setID: s2, weight: nil, reps: nil)), now: now.addingTimeInterval(-37))
         default: return nil
         }
     }

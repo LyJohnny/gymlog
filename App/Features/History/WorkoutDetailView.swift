@@ -284,8 +284,8 @@ struct WorkoutDetailView: View {
         guard draft.end >= draft.start else { saveError = "The end time is before the start."; return }
         for e in draft.entries {
             for s in e.sets where !s.deleted {
-                if !s.weight.isEmpty && Double(s.weight) == nil || !s.reps.isEmpty && Int(s.reps) == nil {
-                    saveError = "Check the weight and reps: \"\(s.weight) x \(s.reps)\" isn't a number."
+                if let problem = ValueLimits.editError(weight: s.weight, reps: s.reps) {
+                    saveError = problem
                     return
                 }
             }

@@ -132,12 +132,14 @@ public struct WatchSnapshot: Codable, Equatable, Sendable {
 
     /// Optimistic UI: the snapshot as it will look once the phone applies `command`. Commands the watch cannot predict
     /// (start a template, request a snapshot) leave it unchanged. Applying the same command twice changes nothing more.
+    /// A command for another workout or another rest timer changes nothing (same rule as the phone).
     public func applying(_ command: WatchCommand, now: Date = Date()) -> WatchSnapshot {
         var s = self
+        guard command.applies(toWorkout: active?.id, rest: rest) else { return s }
         switch command.action {
         case .startTemplate, .requestSnapshot:
             break
-        case let .completeSet(setID, weight, reps):
+        case let .completeSet(_, setID, weight, reps):
             guard var active = s.active else { break }
             for e in active.exercises.indices {
                 guard let i = active.exercises[e].sets.firstIndex(where: { $0.id == setID }) else { continue }
@@ -159,7 +161,7 @@ public struct WatchSnapshot: Codable, Equatable, Sendable {
             }
         case .skipRest:
             s.rest = nil
-        case let .adjustRest(seconds):
+        case let .adjustRest(_, _, seconds):
             s.rest = s.rest?.adjusted(by: TimeInterval(seconds), now: now)
         case .finish:
             s.active = nil
@@ -177,13 +179,15 @@ public struct WatchSnapshot: Codable, Equatable, Sendable {
 
 /// A watch -> phone request. `id` makes replays harmless: the phone ignores ids it has already processed.
 public struct WatchCommand: Codable, Equatable, Sendable, Identifiable {
+    /// Workout-bound actions carry the workout id (rest actions also the rest timer's set id) so a command queued for
+    /// one workout or timer can never act on a later one.
     public enum Action: Codable, Equatable, Sendable {
         case startTemplate(id: UUID)
         /// nil weight/reps = take the placeholder.
-        case completeSet(setID: UUID, weight: Double?, reps: Int?)
-        case skipRest
-        case adjustRest(seconds: Int)
-        case finish(discardUnfinished: Bool)
+        case completeSet(workoutID: UUID, setID: UUID, weight: Double?, reps: Int?)
+        case skipRest(workoutID: UUID, setID: UUID?)
+        case adjustRest(workoutID: UUID, setID: UUID?, seconds: Int)
+        case finish(workoutID: UUID, discardUnfinished: Bool)
         case requestSnapshot
     }
 
@@ -195,6 +199,20 @@ public struct WatchCommand: Codable, Equatable, Sendable, Identifiable {
         self.id = id
         self.action = action
         self.sentAt = sentAt
+    }
+
+    /// Whether the command targets the current state: the active workout's id, and for rest commands a running rest
+    /// timer with the same set id. Start and snapshot requests always apply.
+    public func applies(toWorkout workoutID: UUID?, rest: RestTimerState?) -> Bool {
+        switch action {
+        case .startTemplate, .requestSnapshot:
+            return true
+        case let .completeSet(id, _, _, _), let .finish(id, _):
+            return id == workoutID
+        case let .skipRest(id, setID), let .adjustRest(id, setID, _):
+            guard id == workoutID, let rest else { return false }
+            return rest.setID == setID
+        }
     }
 }
 

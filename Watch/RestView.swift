@@ -41,11 +41,17 @@ struct RestView: View {
                     .minimumScaleFactor(0.8)
             }
             HStack(spacing: 6) {
-                Button("Skip") { store.send(.skipRest) }
-                Button("+15 s") { store.send(.adjustRest(seconds: 15)) }
+                Button("Skip") { send { .skipRest(workoutID: $0, setID: rest.setID) } }
+                Button("+15 s") { send { .adjustRest(workoutID: $0, setID: rest.setID, seconds: 15) } }
                     .tint(WatchTheme.accent)
             }
             .font(.system(size: 15, weight: .semibold))
         }
+    }
+
+    /// Rest commands name the workout and this timer's set, so a late delivery cannot hit a newer timer.
+    private func send(_ action: (UUID) -> WatchCommand.Action) {
+        guard let workoutID = store.snapshot.active?.id else { return }
+        store.send(action(workoutID))
     }
 }
