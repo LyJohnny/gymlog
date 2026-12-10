@@ -99,7 +99,7 @@ final class WorkoutSession {
     @discardableResult
     func start(template: WorkoutTemplate, now: Date = Date()) -> Workout {
         if let activeWorkout { isExpanded = true; return activeWorkout }
-        let workout = Workout(name: template.name, startedAt: now, templateID: template.id)
+        let workout = Workout(name: template.name, startedAt: Workout.wholeSecond(now), templateID: template.id)
         context.insert(workout)
         for te in template.sortedExercises {
             let entry = WorkoutExercise(order: te.order, exercise: te.exercise, notes: te.notes)
@@ -118,7 +118,7 @@ final class WorkoutSession {
         if let activeWorkout { isExpanded = true; return activeWorkout }
         let hour = Calendar.current.component(.hour, from: now)
         let name = hour < 12 ? "Morning Workout" : hour < 17 ? "Afternoon Workout" : "Evening Workout"
-        let workout = Workout(name: name, startedAt: now)
+        let workout = Workout(name: name, startedAt: Workout.wholeSecond(now))
         context.insert(workout)
         begin(workout)
         return workout
@@ -139,7 +139,7 @@ final class WorkoutSession {
     @discardableResult
     func start(repeating past: Workout, now: Date = Date()) -> Workout {
         if let activeWorkout { isExpanded = true; return activeWorkout }
-        let workout = Workout(name: past.name, startedAt: now, templateID: past.templateID)
+        let workout = Workout(name: past.name, startedAt: Workout.wholeSecond(now), templateID: past.templateID)
         context.insert(workout)
         for (i, old) in past.sortedEntries.enumerated() {
             let entry = WorkoutExercise(order: i, exercise: old.exercise, notes: old.notes)

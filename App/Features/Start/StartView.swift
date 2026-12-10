@@ -134,16 +134,18 @@ struct StartView: View {
                                  onEdit: { preview = nil; editing = EditorTarget(template: template) })
         }
         .sheet(item: $editing) { target in TemplateEditorView(template: target.template) }
-        .alert("Rename template", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
+        // `presenting:` hands the template to the buttons: the binding clears `renaming` before a button's action runs.
+        .alert("Rename template", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } }),
+               presenting: renaming) { template in
             TextField("Name", text: $renameDraft)
-            Button("Save") { if let renaming { TemplateActions.rename(renaming, to: renameDraft, in: context) } }
+            Button("Save") { TemplateActions.rename(template, to: renameDraft, in: context) }
             Button("Cancel", role: .cancel) {}
         }
         .confirmationDialog("Delete \"\(deleting?.name ?? "")\"?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
-                            titleVisibility: .visible) {
-            Button("Delete Template", role: .destructive) { if let deleting { TemplateActions.delete(deleting, in: context) } }
+                            titleVisibility: .visible, presenting: deleting) { template in
+            Button("Delete Template", role: .destructive) { TemplateActions.delete(template, in: context) }
             Button("Cancel", role: .cancel) {}
-        } message: {
+        } message: { _ in
             Text("Your past workouts stay in History.")
         }
         .confirmationDialog("A workout is already in progress", isPresented: Binding(get: { pendingStart != nil }, set: { if !$0 { pendingStart = nil } }),

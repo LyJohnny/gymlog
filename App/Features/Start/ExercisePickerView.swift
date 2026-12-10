@@ -50,6 +50,21 @@ struct ExercisePickerView: View {
             .overlay {
                 if filtered.isEmpty { ContentUnavailableView.search(text: search) }
             }
+            // While searching, iOS 26 puts the search field in place of the toolbar (the top "Add" disappears), so
+            // the selection gets its own button above the keyboard.
+            .safeAreaInset(edge: .bottom) {
+                if multiple && !selected.isEmpty {
+                    Button("Add \(selected.count) Exercise\(selected.count == 1 ? "" : "s")") {
+                        onPick(selected)
+                        dismiss()
+                    }
+                    .buttonStyle(.primary)
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 8)
+                    .background(Theme.bg)
+                    .accessibilityIdentifier("pickerAdd")
+                }
+            }
             .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search exercises")
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)

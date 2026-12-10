@@ -132,9 +132,9 @@ struct MeasureDetailView: View {
         }
         .confirmationDialog("Delete this entry?", isPresented: Binding(get: { pendingDelete != nil },
                                                                         set: { if !$0 { pendingDelete = nil } }),
-                            titleVisibility: .visible) {
+                            titleVisibility: .visible, presenting: pendingDelete) { m in
             Button("Delete", role: .destructive) {
-                if let m = pendingDelete { context.delete(m); try? context.save() }
+                context.delete(m); try? context.save()
                 pendingDelete = nil
             }
         }

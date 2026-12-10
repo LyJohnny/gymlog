@@ -154,7 +154,8 @@ final class WorkoutFlowTests: GymLogUITestCase {
         search.tap()
         search.typeText("lat")
         wait(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Lat Pulldown (Cable)'")).firstMatch).tap()
-        app.buttons["Add (1)"].tap()
+        shot("b", "00-picker")
+        wait(app.buttons["pickerAdd"], 3, "picker add button").tap()
         wait(app.buttons["check-0-0"])
         if !app.buttons["check-0-1"].exists { app.buttons["addSet-0"].tap() }
         wait(app.buttons["check-0-1"])
@@ -168,7 +169,7 @@ final class WorkoutFlowTests: GymLogUITestCase {
         for k in ["key-2", "key-dot", "key-5"] { app.buttons[k].tap() }
         XCTAssertEqual(value("weight-0-0"), "102.5")
         app.buttons["key-plus"].tap()
-        XCTAssertEqual(value("weight-0-0"), "105")
+        XCTAssertEqual(value("weight-0-0"), "107.5")
         app.buttons["key-minus"].tap()
         XCTAssertEqual(value("weight-0-0"), "102.5")
         app.buttons["key-next"].tap()

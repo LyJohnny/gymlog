@@ -86,12 +86,12 @@ struct ExercisesView: View {
             .sheet(item: $editing) { ExerciseEditView(exercise: $0) }
             .confirmationDialog("Delete \(pendingDelete?.name ?? "")?",
                                 isPresented: Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } }),
-                                titleVisibility: .visible) {
+                                titleVisibility: .visible, presenting: pendingDelete) { e in
                 Button("Delete Exercise", role: .destructive) {
-                    if let e = pendingDelete { context.delete(e); try? context.save() }
+                    context.delete(e); try? context.save()
                     pendingDelete = nil
                 }
-            } message: {
+            } message: { _ in
                 Text("It has no history. This can't be undone.")
             }
             .alert("Can't delete \(blockedDelete?.name ?? "")",

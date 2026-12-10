@@ -226,7 +226,9 @@ struct WorkoutDetailView: View {
     }
 
     private var editView: some View {
-        let binding = Binding(get: { draft! }, set: { draft = $0 })
+        // Save/Cancel clear `draft` while the form's fields can still read it once more (a force unwrap crashed here).
+        let fallback = draft ?? Draft(workout)
+        let binding = Binding(get: { draft ?? fallback }, set: { if draft != nil { draft = $0 } })
         return Form {
             Section("Workout") {
                 TextField("Name", text: binding.name)
@@ -294,6 +296,7 @@ struct WorkoutDetailView: View {
         workout.startedAt = draft.start
         workout.endedAt = draft.end
         workout.notes = draft.notes
+        let exercises = draft.entries.compactMap(\.entry.exercise)
         for e in draft.entries {
             for s in e.sets {
                 if s.deleted {
@@ -311,7 +314,7 @@ struct WorkoutDetailView: View {
             }
         }
         do { try context.save() } catch { saveError = error.localizedDescription; return }
-        HistoryActions.recomputePRs(context)
+        HistoryActions.recomputePRs(for: exercises, context: context)
         self.draft = nil
         editing = false
     }

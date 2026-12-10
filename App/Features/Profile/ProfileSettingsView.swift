@@ -207,6 +207,7 @@ struct ProfileSettingsView: View {
                     Task { @MainActor in importProgress = max(importProgress ?? 0, value) }
                 }
                 importResult = "Added \(Fmt.weight(Double(summary.workouts))) \(summary.workouts == 1 ? "workout" : "workouts"), skipped \(Fmt.weight(Double(summary.skipped))) already imported"
+                    + (summary.skippedRows > 0 ? ", ignored \(Fmt.weight(Double(summary.skippedRows))) unreadable \(summary.skippedRows == 1 ? "row" : "rows")" : "")
             } catch {
                 importResult = error.localizedDescription
                 importFailed = true

@@ -93,15 +93,16 @@ private struct PRChipLabelStyle: LabelStyle {
 
 /// Write actions on a finished workout (not the active one, which goes through WorkoutSession).
 enum HistoryActions {
-    /// Recomputes PR flags across all history (after an edit or delete changes what came first).
-    static func recomputePRs(_ context: ModelContext) {
-        do { try Stats.recomputePRs(in: context) } catch { assertionFailure("PR recompute failed: \(error)") }
+    /// Recomputes PR flags of these exercises across their history (after an edit or delete changes what came first).
+    static func recomputePRs(for exercises: [Exercise], context: ModelContext) {
+        do { try Stats.recomputePRs(for: exercises, in: context) } catch { assertionFailure("PR recompute failed: \(error)") }
     }
 
     static func delete(_ workout: Workout, context: ModelContext) {
+        let exercises = workout.entries.compactMap(\.exercise)
         context.delete(workout)
         try? context.save()
-        recomputePRs(context)
+        recomputePRs(for: exercises, context: context)
     }
 
     /// Copies a workout's exercises, set values and rests into a new template at the end of the list.
