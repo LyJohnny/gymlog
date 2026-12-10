@@ -4,10 +4,12 @@ import SwiftUI
 
 /// Column widths of the set table (header and rows share them).
 enum SetColumns {
-    static let set: CGFloat = 40
-    static let pill: CGFloat = 62
-    static let check: CGFloat = 40
-    static let spacing: CGFloat = 8
+    static let set: CGFloat = 32
+    static let pill: CGFloat = 72
+    static let check: CGFloat = 32
+    static let spacing: CGFloat = 6
+    /// Leading/trailing inset of the table (Strong: 16 pt).
+    static let inset: CGFloat = 16
 }
 
 enum FocusMetric: String, CaseIterable {
@@ -89,15 +91,18 @@ struct ExerciseSection: View {
                 session.addSet(to: entry)
             } label: {
                 Text("+ Add Set (\(Fmt.clock(TimeInterval(sets.last?.restSeconds ?? session.settings.defaultRest))))")
-                    .font(.system(size: 15, weight: .semibold))
+                    .font(.system(size: 17, weight: .semibold))
                     .foregroundStyle(Theme.text)
-                    .frame(maxWidth: .infinity, minHeight: 34)
-                    .background(Theme.field, in: RoundedRectangle(cornerRadius: 8))
+                    .frame(maxWidth: .infinity, minHeight: 24)
+                    .background(Theme.field, in: RoundedRectangle(cornerRadius: 7))
+                    // Visually 24 pt like Strong; the tap area stays 44 pt.
+                    .padding(.vertical, 10)
+                    .contentShape(Rectangle())
             }
             .accessibilityIdentifier("addSet-\(index)")
-            .padding(.horizontal, 16)
-            .padding(.top, 6)
-            .padding(.bottom, 18)
+            .padding(.horizontal, SetColumns.inset)
+            .padding(.top, -6)
+            .padding(.bottom, 4)
             .plainRow()
         }
     }
@@ -106,11 +111,11 @@ struct ExerciseSection: View {
         let values = metricValues(sets: sets, placeholders: placeholders, previous: previous)
         let metric = FocusMetric(rawValue: focusMetricRaw)
         return VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 8) {
+            HStack(spacing: 0) {
                 VStack(alignment: .leading, spacing: 2) {
                     Button { showsDetail = true } label: {
                         Text(entry.exercise?.name ?? "Exercise")
-                            .font(.system(size: 16, weight: .semibold))
+                            .font(.system(size: 17, weight: .semibold))
                             .foregroundStyle(Theme.accent)
                             .multilineTextAlignment(.leading)
                     }
@@ -122,8 +127,7 @@ struct ExerciseSection: View {
                     }
                 }
                 Spacer()
-                Button { showsMetrics = true } label: { ChipLabel(systemImage: "chart.line.uptrend.xyaxis") }
-                    .frame(minWidth: 44, minHeight: 44)
+                Button { showsMetrics = true } label: { FocusMetricChip().frame(width: 44, height: 44).contentShape(Rectangle()) }
                     .accessibilityLabel("Focus metric")
                     .popover(isPresented: $showsMetrics) {
                         FocusMetricPopover(values: values, selected: $focusMetricRaw)
@@ -134,8 +138,7 @@ struct ExerciseSection: View {
                     Button("Replace Exercise", systemImage: "arrow.triangle.2.circlepath") { replacing = true }
                     Button("Set Rest Timer for All Sets", systemImage: "timer") { settingRestForAll = true }
                     Button("Remove Exercise", systemImage: "xmark", role: .destructive) { askRemove = true }
-                } label: { ChipLabel() }
-                .frame(minWidth: 44, minHeight: 44)
+                } label: { ChipLabel().frame(width: 44, height: 44).contentShape(Rectangle()) }
                 .accessibilityLabel("Exercise options")
             }
             if editingNote || !entry.notes.isEmpty {
@@ -146,7 +149,7 @@ struct ExerciseSection: View {
                     .onSubmit { editingNote = false }
             }
         }
-        .padding(.leading, 16).padding(.trailing, 8)
+        .padding(.leading, SetColumns.inset).padding(.trailing, SetColumns.inset - 5)
         .plainRow()
     }
 
@@ -158,10 +161,10 @@ struct ExerciseSection: View {
             Text("Reps").frame(width: SetColumns.pill)
             Image(systemName: "checkmark").frame(width: SetColumns.check)
         }
-        .font(.system(size: 14, weight: .semibold))
+        .font(.system(size: 16, weight: .semibold))
         .foregroundStyle(Theme.text)
-        .padding(.horizontal, 8)
-        .frame(height: 30)
+        .padding(.horizontal, SetColumns.inset)
+        .frame(height: 40)
         .plainRow()
     }
 
@@ -253,9 +256,10 @@ struct SetRow: View {
                 Button {
                     if let previous { session.copy(previous, into: set) }
                 } label: {
-                    Text(previous.map { Fmt.set(weight: $0.weight, reps: $0.reps) } ?? "-")
-                        .font(.system(size: 14))
-                        .foregroundStyle(Theme.textDim.opacity(0.55))
+                    Text(previous.map { Fmt.set(weight: $0.weight, reps: $0.reps).timesSign } ?? "-")
+                        .font(.system(size: 16))
+                        // Strong brightens "Previous" on the row being edited.
+                        .foregroundStyle(screen.focus?.setID == set.id ? Theme.text : Theme.textFaint)
                         .lineLimit(1).minimumScaleFactor(0.7)
                         .frame(maxWidth: .infinity, minHeight: 40)
                         .contentShape(Rectangle())
@@ -266,8 +270,8 @@ struct SetRow: View {
                 pill(.reps, text: set.reps.map(String.init), placeholder: placeholder.reps.map(String.init), rpe: set.rpe)
                 checkButton
             }
-            .padding(.horizontal, 8)
-            .frame(height: 42)
+            .padding(.horizontal, SetColumns.inset)
+            .frame(height: 44)
             .background(tint)
             restLine
         }
@@ -290,10 +294,11 @@ struct SetRow: View {
             }
         } label: {
             Text(set.type.letter ?? "\(number)")
-                .font(.system(size: 16, weight: .semibold))
+                .font(.system(size: 17, weight: .semibold))
                 .foregroundStyle(typeColor)
-                .frame(width: SetColumns.set, height: 40)
-                .background(set.type == .normal ? .clear : Theme.field, in: RoundedRectangle(cornerRadius: 6))
+                .frame(width: SetColumns.set, height: 28)
+                .background(set.isCompleted ? .clear : Theme.field, in: RoundedRectangle(cornerRadius: 7))
+                .frame(height: 44)
                 .contentShape(Rectangle())
         }
         .accessibilityLabel("Set \(number), type")
@@ -321,16 +326,16 @@ struct SetRow: View {
         } label: {
             ZStack(alignment: .topTrailing) {
                 Text(shown ?? placeholder ?? "")
-                    .font(.system(size: 16, weight: .semibold))
+                    .font(.system(size: 17, weight: .semibold))
                     .monospacedDigit()
                     .foregroundStyle(shown == nil ? Theme.textDim : Theme.text)
-                    .frame(width: SetColumns.pill, height: 30)
+                    .frame(width: SetColumns.pill, height: 28)
                 if let rpe {
                     Text("@\(Fmt.plain(rpe))").font(.system(size: 9, weight: .bold)).foregroundStyle(Theme.accent).padding(2)
                 }
             }
-            .background(set.isCompleted && !focused ? .clear : Theme.field, in: RoundedRectangle(cornerRadius: 6))
-            .overlay(RoundedRectangle(cornerRadius: 6).stroke(focused ? Theme.text : .clear, lineWidth: 2))
+            .background(set.isCompleted && !focused ? .clear : Theme.field, in: RoundedRectangle(cornerRadius: 7))
+            .overlay(RoundedRectangle(cornerRadius: 7).stroke(focused ? Theme.text : .clear, lineWidth: 2))
             .frame(height: 44)
             .contentShape(Rectangle())
         }
@@ -346,10 +351,10 @@ struct SetRow: View {
             session.toggleSetDone(set)
         } label: {
             Image(systemName: "checkmark")
-                .font(.system(size: 14, weight: .bold))
+                .font(.system(size: 15, weight: .bold))
                 .foregroundStyle(.white)
-                .frame(width: 30, height: 28)
-                .background(set.isCompleted ? Theme.good : Theme.field, in: RoundedRectangle(cornerRadius: 6))
+                .frame(width: SetColumns.check, height: 28)
+                .background(set.isCompleted ? Theme.good : Theme.field, in: RoundedRectangle(cornerRadius: 7))
                 .frame(width: SetColumns.check, height: 44)
                 .contentShape(Rectangle())
         }
@@ -360,19 +365,21 @@ struct SetRow: View {
     @ViewBuilder private var restLine: some View {
         if let timer = session.restTimer, timer.setID == set.id {
             RestBar(timer: timer)
-                .padding(.horizontal, 12)
-                .padding(.vertical, 3)
+                .padding(.horizontal, SetColumns.inset)
+                .padding(.vertical, 4)
                 .onTapGesture { screen.focus = nil; screen.timerPanelHidden = false }
         } else if set.restSeconds > 0 {
             Button(action: editRest) {
-                HStack(spacing: 8) {
+                HStack(spacing: 10) {
                     line
                     Text(Fmt.clock(TimeInterval(set.restSeconds)))
-                        .font(.system(size: 13, weight: .semibold)).monospacedDigit()
+                        .font(.system(size: 16, weight: .semibold)).monospacedDigit()
+                        .foregroundStyle(set.isCompleted ? Theme.good : Theme.accent)
+                        .fixedSize()
                     line
                 }
-                .foregroundStyle(set.isCompleted ? Theme.good : Theme.accent)
-                .padding(.horizontal, 12)
+                .foregroundStyle(set.isCompleted ? Theme.goodLine : Theme.accentTint)
+                .padding(.horizontal, SetColumns.inset)
                 .frame(height: 20)
                 .contentShape(Rectangle())
                 .background(tint)
@@ -387,7 +394,7 @@ struct SetRow: View {
         }
     }
 
-    private var line: some View { Rectangle().frame(height: 2).opacity(0.6) }
+    private var line: some View { Capsule().frame(height: 3) }
 }
 
 /// The running rest: tall accent bar emptying toward the left with the live countdown, driven by the end date.
@@ -397,19 +404,21 @@ struct RestBar: View {
     var body: some View {
         TimelineView(.periodic(from: .now, by: 0.1)) { context in
             let progress = timer.progress(at: context.date)
-            ZStack {
-                GeometryReader { geo in
-                    ZStack(alignment: .leading) {
-                        Theme.accentTint
-                        Theme.accent.frame(width: geo.size.width * progress)
-                    }
+            let label = Text(Fmt.clock(timer.remaining(at: context.date).rounded(.up)) + (timer.isPaused ? "  Paused" : ""))
+                .font(.system(size: 17, weight: .semibold)).monospacedDigit()
+            // Like Strong the countdown is white over the filled part and accent over the empty track.
+            GeometryReader { geo in
+                let fill = geo.size.width * progress
+                ZStack(alignment: .leading) {
+                    Theme.accentTrack
+                    label.foregroundStyle(Theme.accent).frame(maxWidth: .infinity, maxHeight: .infinity)
+                    Theme.accent.frame(width: fill)
+                    label.foregroundStyle(.white).frame(width: geo.size.width, height: geo.size.height)
+                        .mask(alignment: .leading) { Rectangle().frame(width: fill) }
                 }
-                Text(Fmt.clock(timer.remaining(at: context.date).rounded(.up)) + (timer.isPaused ? "  Paused" : ""))
-                    .font(.system(size: 14, weight: .semibold)).monospacedDigit()
-                    .foregroundStyle(.white)
             }
-            .frame(height: 28)
-            .clipShape(RoundedRectangle(cornerRadius: 6))
+            .frame(height: 31)
+            .clipShape(RoundedRectangle(cornerRadius: 8))
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("Rest remaining")
             .accessibilityValue(Fmt.clock(timer.remaining(at: context.date).rounded(.up)))
@@ -448,5 +457,28 @@ struct RestPickerSheet: View {
         }
         .presentationDetents([.height(300)])
         .presentationBackground(Theme.bg)
+    }
+}
+
+/// Strong's focus-metric chip: three linked rings rising to the right (no SF Symbol matches it).
+private struct FocusMetricChip: View {
+    var body: some View {
+        Canvas { ctx, size in
+            let pts = [CGPoint(x: 0.22, y: 0.78), CGPoint(x: 0.52, y: 0.55), CGPoint(x: 0.8, y: 0.24)].map {
+                CGPoint(x: $0.x * size.width, y: $0.y * size.height)
+            }
+            var link = Path()
+            link.addLines(pts)
+            ctx.stroke(link, with: .color(Theme.accent), lineWidth: 2)
+            for p in pts {
+                let r: CGFloat = 3.2
+                let ring = Path(ellipseIn: CGRect(x: p.x - r, y: p.y - r, width: 2 * r, height: 2 * r))
+                ctx.fill(ring, with: .color(Theme.accentTint))
+                ctx.stroke(ring, with: .color(Theme.accent), lineWidth: 2.2)
+            }
+        }
+        .frame(width: 18, height: 16)
+        .frame(width: 34, height: 24)
+        .background(Theme.accentTint, in: RoundedRectangle(cornerRadius: 6))
     }
 }

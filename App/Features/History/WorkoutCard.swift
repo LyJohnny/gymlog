@@ -29,61 +29,70 @@ struct DayHeader: View {
     }
 }
 
-/// History card: name, date, duration / volume / PRs, then "4 x Face Pull (Cable)" | "40 lb x 11".
+/// History card: name, date, duration / volume / PRs in thirds, then "4 × Face Pull (Cable)" | "40 lb × 11" in halves
+/// (geometry measured from Strong's History screen).
 struct WorkoutCard: View {
     let workout: Workout
 
     var body: some View {
         let entries = workout.sortedEntries
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 0) {
             Text(workout.name)
-                .font(.system(size: 17, weight: .bold))
+                .font(.system(size: 17, weight: .semibold))
                 .foregroundStyle(Theme.text)
                 .lineLimit(2)
                 .padding(.trailing, 44)
             Text(HistoryFmt.cardDate(workout.startedAt))
-                .font(.system(size: 14))
+                .font(.system(size: 16))
                 .foregroundStyle(Theme.textDim)
-            HStack(spacing: 18) {
+                .padding(.top, 8)
+            HStack(spacing: 0) {
                 Label(Fmt.duration(workout.duration()), systemImage: "clock.fill")
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 Label("\(Fmt.weight(Stats.volume(workout))) lb", systemImage: "scalemass.fill")
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 let prs = Stats.prCount(workout)
                 Label(HistoryFmt.plural(prs, "PR"), systemImage: "trophy.fill")
                     .foregroundStyle(prs > 0 ? Color(hex: 0xFFC233) : Theme.textDim)
+                    .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .font(.system(size: 14))
+            .font(.system(size: 16))
             .foregroundStyle(Theme.textDim)
             .labelStyle(TightLabelStyle())
+            .lineLimit(1)
+            .padding(.top, 8)
 
-            Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 2) {
+            Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 4) {
                 GridRow {
-                    Text("Exercise").gridColumnAlignment(.leading)
-                    Text("Best Set")
+                    Text("Exercise").frame(maxWidth: .infinity, alignment: .leading)
+                    Text("Best Set").frame(maxWidth: .infinity, alignment: .leading)
                 }
-                .font(.system(size: 15, weight: .semibold))
+                .font(.system(size: 16, weight: .semibold))
                 .foregroundStyle(Theme.text)
                 ForEach(entries) { entry in
                     GridRow {
-                        Text("\(entry.sets.filter(\.isCompleted).count) x \(entry.exercise?.name ?? "Deleted exercise")")
+                        Text("\(entry.sets.filter(\.isCompleted).count) x \(entry.exercise?.name ?? "Deleted exercise")".timesSign)
                             .frame(maxWidth: .infinity, alignment: .leading)
-                        Text(Stats.bestSet(entry.sets).map { Fmt.set(weight: $0.weight, reps: $0.reps) } ?? "-")
-                            .frame(width: 110, alignment: .leading)
+                        Text((Stats.bestSet(entry.sets).map { Fmt.set(weight: $0.weight, reps: $0.reps) } ?? "-").timesSign)
+                            .frame(maxWidth: .infinity, alignment: .leading)
                     }
-                    .font(.system(size: 14))
+                    .font(.system(size: 16))
                     .foregroundStyle(Theme.textDim)
                     .lineLimit(1)
                 }
             }
-            .padding(.top, 4)
+            .padding(.top, 10)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .cardStyle()
+        .padding(.horizontal, 16).padding(.vertical, 18)
+        .background(Theme.card, in: RoundedRectangle(cornerRadius: 14))
+        .overlay(RoundedRectangle(cornerRadius: 14).stroke(Theme.cardBorder, lineWidth: 1))
     }
 }
 
 struct TightLabelStyle: LabelStyle {
     func makeBody(configuration: Configuration) -> some View {
-        HStack(spacing: 4) { configuration.icon.font(.system(size: 12)); configuration.title }
+        HStack(spacing: 4) { configuration.icon.font(.system(size: 15)); configuration.title }
     }
 }
 

@@ -1,7 +1,7 @@
 import GymCore
 import SwiftUI
 
-/// Minimised active workout above the tab bar: name, and "Rest Timer - 1:35" while resting. Tap to expand.
+/// Minimised active workout above the tab bar: name, and "Rest Timer – 1:35" while resting. Tap to expand.
 struct WorkoutMiniBar: View {
     @Environment(WorkoutSession.self) private var session
 
@@ -16,7 +16,7 @@ struct WorkoutMiniBar: View {
                     .lineLimit(1)
                 if let timer = session.restTimer {
                     TimelineView(.periodic(from: .now, by: 0.5)) { context in
-                        Text("Rest Timer - \(Fmt.clock(timer.remaining(at: context.date).rounded(.up)))")
+                        Text("Rest Timer – \(Fmt.clock(timer.remaining(at: context.date).rounded(.up)))")
                             .font(.system(size: 12, weight: .semibold)).monospacedDigit()
                             .foregroundStyle(Theme.accent)
                     }

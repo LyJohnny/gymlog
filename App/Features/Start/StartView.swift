@@ -83,22 +83,44 @@ struct StartView: View {
                 VStack(alignment: .leading, spacing: 14) {
                     if searching { searchField }
                     if !searching {
-                        Text("Quick Start").font(.system(size: 15, weight: .semibold))
-                        Button("Start an Empty Workout") { requestStart(nil) }
-                            .buttonStyle(.primary)
-                            .accessibilityIdentifier("startEmpty")
+                        Text("Quick Start").font(.system(size: 16, weight: .semibold))
+                            .padding(.top, 6)
+                        Button { requestStart(nil) } label: {
+                            Text("Start an Empty Workout")
+                                .font(.system(size: 16, weight: .semibold))
+                                .foregroundStyle(.white)
+                                .frame(maxWidth: .infinity, minHeight: 36)
+                                .background(Theme.accent, in: RoundedRectangle(cornerRadius: 8))
+                                .padding(.vertical, 4)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .padding(.top, -6)
+                        .accessibilityIdentifier("startEmpty")
                         if !today.isEmpty { todayStrip }
                         templatesHeader
                     }
-                    Text(searching ? "Results (\(shown.count))" : "My Templates (\(templates.count))")
-                        .font(.system(size: 15, weight: .semibold))
-                        .padding(.top, 4)
+                    HStack {
+                        Text(searching ? "Results (\(shown.count))" : "My Templates (\(templates.count))")
+                            .font(.system(size: 16, weight: .semibold))
+                        Spacer()
+                        if !searching {
+                            Menu {
+                                Picker("Sort by", selection: $sortRaw) {
+                                    ForEach(TemplateSort.allCases, id: \.self) { Text($0.title).tag($0.rawValue) }
+                                }
+                            } label: { ChipLabel().frame(width: 44, height: 44).contentShape(Rectangle()) }
+                            .padding(.vertical, -10).padding(.trailing, -5)
+                            .accessibilityLabel("Sort templates")
+                        }
+                    }
+                    .padding(.top, 2)
                     if shown.isEmpty {
                         Text(templates.isEmpty ? "No templates yet. Tap + Template to make one." : "No templates match \"\(search)\".")
                             .foregroundStyle(Theme.textDim)
                             .padding(.vertical, 20)
                     }
-                    LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
+                    LazyVGrid(columns: [GridItem(.flexible(), spacing: 14), GridItem(.flexible(), spacing: 14)], spacing: 14) {
                         ForEach(shown) { template in
                             TemplateCard(template: template, isDoneToday: isDoneToday(template),
                                          onTap: { tap(template) },
@@ -124,9 +146,17 @@ struct StartView: View {
                             if !searching { search = "" }
                         }
                         searchFocused = searching
-                    } label: { Image(systemName: searching ? "xmark" : "magnifyingglass") }
+                    } label: {
+                        Image(systemName: searching ? "xmark" : "magnifyingglass")
+                            .font(.system(size: 20, weight: .regular))
+                            .foregroundStyle(Theme.accent)
+                            .frame(width: 44, height: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
                     .accessibilityLabel(searching ? "Close search" : "Search templates")
                 }
+                .sharedBackgroundVisibility(.hidden)
             }
         }
         .sheet(item: $preview) { template in
@@ -192,26 +222,29 @@ struct StartView: View {
 
     private var templatesHeader: some View {
         HStack(spacing: 8) {
-            Text("Templates").font(.system(size: 22, weight: .bold))
+            Text("Templates").font(.system(size: 24, weight: .bold))
             Spacer()
             Button { editing = EditorTarget(template: nil) } label: {
-                Label("Template", systemImage: "plus")
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(Theme.accent)
-                    .padding(.horizontal, 10).frame(height: 30)
-                    .background(Theme.accentTint, in: RoundedRectangle(cornerRadius: 6))
-            }
-            .frame(minHeight: 44)
-            Menu {
-                Picker("Sort by", selection: $sortRaw) {
-                    ForEach(TemplateSort.allCases, id: \.self) { Text($0.title).tag($0.rawValue) }
+                HStack(spacing: 3) {
+                    Image(systemName: "plus").font(.system(size: 14, weight: .semibold))
+                    Text("Template").font(.system(size: 15, weight: .medium))
                 }
+                .foregroundStyle(Theme.accent)
+                .padding(.horizontal, 8).frame(height: 26)
+                .background(Theme.accentTint, in: RoundedRectangle(cornerRadius: 6))
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("New template")
+            Menu {
+                Button("New Template", systemImage: "plus") { editing = EditorTarget(template: nil) }
                 Toggle("Start with One Tap", isOn: $oneTapStart)
-            } label: { ChipLabel() }
-            .frame(minWidth: 44, minHeight: 44)
+            } label: { ChipLabel().frame(width: 44, height: 44).contentShape(Rectangle()) }
+            .padding(.trailing, -5)
             .accessibilityLabel("Template options")
         }
-        .padding(.top, 10)
+        .padding(.top, 14)
     }
 
     // MARK: Starting
@@ -272,29 +305,29 @@ struct TemplateCard: View {
         Button(action: onTap) {
             VStack(alignment: .leading, spacing: 4) {
                 Text(template.name)
-                    .font(.system(size: 14, weight: .semibold))
+                    .font(.system(size: 16, weight: .semibold))
                     .foregroundStyle(Theme.text)
                     .lineLimit(2)
                     .multilineTextAlignment(.leading)
-                    .padding(.trailing, 40)
+                    .padding(.trailing, 36)
                 Text(template.sortedExercises.compactMap { $0.exercise?.name }.joined(separator: ", "))
-                    .font(.system(size: 12))
+                    .font(.system(size: 13))
                     .foregroundStyle(Theme.textDim)
                     .lineLimit(3)
                     .multilineTextAlignment(.leading)
                 Spacer(minLength: 8)
                 HStack(spacing: 4) {
                     Image(systemName: isDoneToday ? "checkmark.circle.fill" : "clock.fill")
+                        .font(.system(size: 12))
                         .foregroundStyle(isDoneToday ? Theme.good : Theme.textDim)
                     Text(template.lastPerformedAt.map { Fmt.relative($0) } ?? "Never")
-                        .foregroundStyle(isDoneToday ? Theme.good : Theme.textDim)
+                        .foregroundStyle(Theme.textDim)
                         .italic()
                 }
-                .font(.system(size: 12))
+                .font(.system(size: 13))
             }
-            .frame(maxWidth: .infinity, minHeight: 112, alignment: .topLeading)
-            .cardStyle()
-            .overlay(isDoneToday ? RoundedRectangle(cornerRadius: Theme.cornerRadius).stroke(Theme.good.opacity(0.6), lineWidth: 1) : nil)
+            .frame(maxWidth: .infinity, minHeight: 110, alignment: .topLeading)
+            .cardStyle(padding: 15)
             .contentShape(RoundedRectangle(cornerRadius: Theme.cornerRadius))
         }
         .buttonStyle(.plain)
@@ -308,9 +341,8 @@ struct TemplateCard: View {
                 Button("Rename", systemImage: "character.cursor.ibeam", action: onRename)
                 Button("Duplicate", systemImage: "plus.square.on.square", action: onDuplicate)
                 Button("Delete", systemImage: "trash", role: .destructive, action: onDelete)
-            } label: { ChipLabel() }
-            .frame(width: 48, height: 44)
-            .padding(.top, 2)
+            } label: { ChipLabel().frame(width: 44, height: 44).contentShape(Rectangle()) }
+            .padding(.top, 5).padding(.trailing, 6)
             .accessibilityLabel("Options for \(template.name)")
             .accessibilityIdentifier("templateMenu-\(template.name)")
         }

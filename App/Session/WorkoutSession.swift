@@ -23,7 +23,10 @@ final class WorkoutSession {
 
     struct Toast: Identifiable, Equatable {
         let id = UUID()
-        let text: String
+        let title: String
+        /// "Next: 90 lb x 6 (set 4 of 4)", nil after the last set.
+        let detail: String?
+        var text: String { [title, detail].compactMap { $0 }.joined(separator: " ") }
     }
 
     /// The unfinished workout (`endedAt == nil`), restored from the store on launch.
@@ -541,14 +544,15 @@ final class WorkoutSession {
         save()
         guard late < 5 else { return }
         if settings.haptics { UINotificationFeedbackGenerator().notificationOccurred(.success) }
-        show(Toast(text: next.map { "Rest complete. Next: \($0.text)" } ?? "Rest complete."))
+        show(Toast(title: "Rest Complete!", detail: next.map { "Next: \($0.text)" }))
     }
 
     private func show(_ toast: Toast) {
         self.toast = toast
         toastTask?.cancel()
         toastTask = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(4))
+            // Short, like Strong's card: it dims the sheet, so it must never sit over the set rows for long.
+            try? await Task.sleep(for: .seconds(2.5))
             guard !Task.isCancelled, self?.toast == toast else { return }
             self?.toast = nil
         }

@@ -2,29 +2,40 @@ import SwiftUI
 
 /// Colour tokens from docs/SPEC.md "Visual style". Dark only.
 enum Theme {
-    static let bg = Color(hex: 0x1E2329)
-    static let card = Color(hex: 0x1E2329)
-    static let cardBorder = Color(hex: 0x2C333B)
-    static let field = Color(hex: 0x15191D)
+    static let bg = Color(hex: 0x252A30)
+    static let card = Color(hex: 0x252A30)
+    static let cardBorder = Color(hex: 0x353B42)
+    static let field = Color(hex: 0x1E2125)
     static let text = Color.white
-    static let textDim = Color(hex: 0x8B949E)
+    static let textDim = Color(hex: 0x8A8F94)
+    /// The "Previous" column (sampled from the Strong frames: dimmer than textDim).
+    static let textFaint = Color(hex: 0x585D63)
     static let accent = Color(hex: 0x2D9CF0)
-    static let accentTint = Color(hex: 0x1D3A56)
+    static let accentTint = Color(hex: 0x25455E)
+    /// Unfilled part of the running rest bar.
+    static let accentTrack = Color(hex: 0x294D6D)
     static let good = Color(hex: 0x30D158)
-    static let goodRow = Color(hex: 0x1F3A2B)
+    static let goodRow = Color(hex: 0x253935)
+    /// Rest line under a completed set.
+    static let goodLine = Color(hex: 0x235A3C)
     static let danger = Color(hex: 0xFF453A)
-    static let dangerBg = Color(hex: 0x3A2226)
+    static let dangerBg = Color(hex: 0x352D34)
     static let warmup = Color.orange
     static let drop = Color.purple
     static let failure = Color(hex: 0xFF453A)
 
-    static let cornerRadius: CGFloat = 10
+    static let cornerRadius: CGFloat = 12
 }
 
 extension Color {
     init(hex: UInt32) {
         self.init(red: Double((hex >> 16) & 0xFF) / 255, green: Double((hex >> 8) & 0xFF) / 255, blue: Double(hex & 0xFF) / 255)
     }
+}
+
+extension String {
+    /// "90 lb x 9" -> "90 lb × 9" for display (GymCore keeps the plain "x" in notifications and exports).
+    var timesSign: String { replacingOccurrences(of: " x ", with: " × ") }
 }
 
 extension View {
@@ -62,13 +73,15 @@ struct PrimaryButtonStyle: ButtonStyle {
         case .danger: (Theme.danger, Theme.dangerBg)
         case .tint: (Theme.accent, Theme.accentTint)
         }
+        // Strong's buttons are 34 pt tall; the extra 5 pt above and below keeps a 44 pt tap area.
         configuration.label
-            .font(.system(size: 16, weight: .semibold))
+            .font(.system(size: 17, weight: .semibold))
             .foregroundStyle(fg)
-            .frame(maxWidth: fullWidth ? .infinity : nil)
-            .padding(.vertical, 12)
+            .frame(maxWidth: fullWidth ? .infinity : nil, minHeight: 34)
             .padding(.horizontal, fullWidth ? 0 : 16)
-            .background(bg, in: RoundedRectangle(cornerRadius: Theme.cornerRadius))
+            .background(bg, in: RoundedRectangle(cornerRadius: 8))
+            .padding(.vertical, 5)
+            .contentShape(Rectangle())
             .opacity(configuration.isPressed ? 0.7 : 1)
     }
 }

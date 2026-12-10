@@ -54,7 +54,7 @@ final class WorkoutFlowTests: GymLogUITestCase {
         XCTAssert(waitUntil(3) { self.app.buttons["rest-0-2"].label.contains("0:05") }, "rest not 0:05: \(app.buttons["rest-0-2"].label)")
         app.buttons["check-0-2"].tap()
         let toast = wait(el("toast").firstMatch, 10)
-        XCTAssert(toast.label.hasPrefix("Rest complete"), toast.label)
+        XCTAssert(toast.label.hasPrefix("Rest Complete"), toast.label)
         shot("a", "06-toast")
 
         // Add a set, delete it by swipe.
@@ -106,7 +106,7 @@ final class WorkoutFlowTests: GymLogUITestCase {
         tab("History")
         let historyCard = wait(app.buttons.matching(identifier: "historyCard").firstMatch, 5)
         XCTAssert(historyCard.label.contains("Chest Press Machine"), historyCard.label)
-        XCTAssert(historyCard.label.contains("4 x Chest Press"), historyCard.label)
+        XCTAssert(historyCard.label.contains("4 × Chest Press"), historyCard.label)
         shot("a", "12-history")
         historyCard.tap()
         let again = wait(app.buttons["Perform Again"])

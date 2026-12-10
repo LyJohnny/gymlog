@@ -18,11 +18,11 @@ struct RootView: View {
                 ImportProgressView(progress: importer.progress)
             } else {
                 TabView(selection: $tab) {
-                    Tab("Profile", systemImage: "person.crop.circle", value: .profile) { ProfileView() }
-                    Tab("History", systemImage: "clock.arrow.circlepath", value: .history) { HistoryView() }
+                    Tab("Profile", systemImage: "person.fill", value: .profile) { ProfileView() }
+                    Tab("History", systemImage: "clock.fill", value: .history) { HistoryView() }
                     Tab("Start Workout", systemImage: "plus", value: .start) { StartView() }
-                    Tab("Exercises", systemImage: "dumbbell", value: .exercises) { ExercisesView() }
-                    Tab("Measure", systemImage: "ruler", value: .measure) { MeasureView() }
+                    Tab("Exercises", systemImage: "dumbbell.fill", value: .exercises) { ExercisesView() }
+                    Tab("Measure", systemImage: "ruler.fill", value: .measure) { MeasureView() }
                 }
                 .modifier(WorkoutMiniBarAccessory(isEnabled: session.activeWorkout != nil && session.presentedSummary == nil) {
                     WorkoutMiniBar()
@@ -30,7 +30,7 @@ struct RootView: View {
                 .sheet(isPresented: sheetBinding) {
                     WorkoutSheet()
                 }
-                .overlay(alignment: .top) { ToastOverlay() }
+                .overlay { ToastOverlay() }
             }
         }
         .background(Theme.bg)

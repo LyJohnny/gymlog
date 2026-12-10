@@ -1,7 +1,11 @@
 import GymCore
 import SwiftUI
 
-private let panelHeight: CGFloat = 250
+/// Strong's keypad: 4 rows of 44 pt keys 16 pt apart, a 90 pt wide right column of filled keys.
+private let panelHeight: CGFloat = 248
+private let keyHeight: CGFloat = 44
+private let rowSpacing: CGFloat = 16
+private let sideKeyWidth: CGFloat = 90
 
 /// Custom numeric keypad (replaces the system keyboard) for the focused lbs/Reps pill.
 struct WorkoutKeypad: View {
@@ -17,32 +21,47 @@ struct WorkoutKeypad: View {
         Group {
             if screen.showsRPE { rpeGrid } else { digitGrid }
         }
-        .padding(10)
+        .padding(.leading, 8).padding(.trailing, 16).padding(.vertical, 12)
         .frame(height: panelHeight)
         .background(Theme.field)
     }
 
     private var digitGrid: some View {
-        Grid(horizontalSpacing: 8, verticalSpacing: 8) {
+        Grid(horizontalSpacing: 8, verticalSpacing: rowSpacing) {
             GridRow { digit(1); digit(2); digit(3); key(systemImage: "keyboard.chevron.compact.down", label: "Hide keypad", id: "key-hide") { screen.focus = nil } }
             GridRow {
                 digit(4); digit(5); digit(6)
                 if screen.focus?.kind == .reps {
                     key(text: "RPE", label: "RPE", id: "key-rpe") { screen.showsRPE = true }
                 } else {
-                    Color.clear
+                    Color.clear.frame(width: sideKeyWidth, height: keyHeight)
                 }
             }
             GridRow { digit(7); digit(8); digit(9); stepper }
             GridRow {
-                if screen.focus?.kind == .weight { key(text: ".", label: "Decimal point", id: "key-dot") { edit { $0.typeDot() } } } else { Color.clear }
+                if screen.focus?.kind == .weight {
+                    Button(".") { edit { $0.typeDot() } }
+                        .font(.system(size: 28, weight: .semibold))
+                        .foregroundStyle(Theme.text)
+                        .frame(maxWidth: .infinity, minHeight: keyHeight, maxHeight: keyHeight)
+                        .contentShape(Rectangle())
+                        .accessibilityLabel("Decimal point")
+                        .accessibilityIdentifier("key-dot")
+                } else { Color.clear.frame(height: keyHeight) }
                 digit(0)
-                key(systemImage: "delete.left", label: "Delete", id: "key-back") { edit { $0.backspace() } }
+                Button { edit { $0.backspace() } } label: {
+                    Image(systemName: "delete.left").font(.system(size: 20, weight: .regular))
+                        .foregroundStyle(Theme.text)
+                        .frame(maxWidth: .infinity, minHeight: keyHeight, maxHeight: keyHeight)
+                        .contentShape(Rectangle())
+                }
+                .accessibilityLabel("Delete")
+                .accessibilityIdentifier("key-back")
                 Button(isLastField ? "Done" : "Next") { next() }
-                    .font(.system(size: 17, weight: .semibold))
+                    .font(.system(size: 18, weight: .semibold))
                     .foregroundStyle(.white)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .background(Theme.accent, in: RoundedRectangle(cornerRadius: 8))
+                    .frame(width: sideKeyWidth, height: keyHeight)
+                    .background(Theme.accent, in: RoundedRectangle(cornerRadius: 9))
                     .accessibilityIdentifier("key-next")
             }
         }
@@ -72,24 +91,15 @@ struct WorkoutKeypad: View {
     }
 
     private var stepper: some View {
-        HStack(spacing: 0) {
-            Button { step(-1) } label: { Image(systemName: "minus").frame(maxWidth: .infinity, maxHeight: .infinity) }
-                .accessibilityLabel("Decrease")
-                .accessibilityIdentifier("key-minus")
-            Button { step(1) } label: { Image(systemName: "plus").frame(maxWidth: .infinity, maxHeight: .infinity) }
-                .accessibilityLabel("Increase")
-                .accessibilityIdentifier("key-plus")
-        }
-        .font(.system(size: 18, weight: .semibold))
-        .foregroundStyle(Theme.text)
-        .background(Theme.bg, in: RoundedRectangle(cornerRadius: 8))
+        MinusPlusKey(minus: { step(-1) }, plus: { step(1) }, minusLabel: "Decrease", plusLabel: "Increase",
+                     minusID: "key-minus", plusID: "key-plus")
     }
 
     private func digit(_ n: Int) -> some View {
         Button("\(n)") { edit { $0.type(digit: n) } }
-            .font(.system(size: 22, weight: .medium))
+            .font(.system(size: 24, weight: .regular))
             .foregroundStyle(Theme.text)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .frame(maxWidth: .infinity, minHeight: keyHeight, maxHeight: keyHeight)
             .contentShape(Rectangle())
             .accessibilityIdentifier("key-\(n)")
     }
@@ -97,12 +107,12 @@ struct WorkoutKeypad: View {
     private func key(text: String? = nil, systemImage: String? = nil, label: String, id: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Group {
-                if let text { Text(text) } else if let systemImage { Image(systemName: systemImage) }
+                if let text { Text(text).font(.system(size: 18, weight: .semibold)) }
+                else if let systemImage { Image(systemName: systemImage).font(.system(size: 15, weight: .semibold)) }
             }
-            .font(.system(size: 17, weight: .semibold))
             .foregroundStyle(Theme.text)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(Theme.bg, in: RoundedRectangle(cornerRadius: 8))
+            .frame(width: sideKeyWidth, height: keyHeight)
+            .background(Theme.bg, in: RoundedRectangle(cornerRadius: 9))
         }
         .accessibilityLabel(label)
         .accessibilityIdentifier(id)
@@ -150,84 +160,93 @@ struct WorkoutKeypad: View {
     }
 }
 
-/// Rest timer controls shown in place of the keypad: big Pause/Resume, -/+ 15 s, Reset, Skip. When not resting
-/// (opened from the header button) it offers quick durations instead.
+/// Strong's split "-  +" key (the timer panel and the keypad stepper share it).
+private struct MinusPlusKey: View {
+    let minus: () -> Void
+    let plus: () -> Void
+    let minusLabel: String
+    let plusLabel: String
+    let minusID: String
+    let plusID: String
+
+    var body: some View {
+        HStack(spacing: 0) {
+            Button(action: minus) { Image(systemName: "minus").frame(maxWidth: .infinity, maxHeight: .infinity).contentShape(Rectangle()) }
+                .accessibilityLabel(minusLabel)
+                .accessibilityIdentifier(minusID)
+            Rectangle().fill(Theme.field).frame(width: 1)
+            Button(action: plus) { Image(systemName: "plus").frame(maxWidth: .infinity, maxHeight: .infinity).contentShape(Rectangle()) }
+                .accessibilityLabel(plusLabel)
+                .accessibilityIdentifier(plusID)
+        }
+        .font(.system(size: 20, weight: .regular))
+        .foregroundStyle(Theme.text)
+        .frame(width: sideKeyWidth, height: keyHeight)
+        .background(Theme.bg, in: RoundedRectangle(cornerRadius: 9))
+    }
+}
+
+/// Rest timer controls shown in place of the keypad: big Pause/Resume circle, "- +" (15 s), Reset, Skip. When not
+/// resting (opened from the header button) it offers quick durations instead.
 struct TimerPanel: View {
     @Environment(WorkoutSession.self) private var session
     let screen: WorkoutScreenState
 
     var body: some View {
-        VStack(spacing: 0) {
-            HStack {
-                Spacer()
+        HStack(alignment: .top, spacing: 8) {
+            Group {
+                if let timer = session.restTimer { pauseCircle(timer) } else { presets }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            VStack(spacing: rowSpacing) {
                 Button {
                     screen.timerPanelRequested = false
                     screen.timerPanelHidden = true
                 } label: {
                     Image(systemName: "keyboard.chevron.compact.down")
-                        .font(.system(size: 16, weight: .semibold))
+                        .font(.system(size: 15, weight: .semibold))
                         .foregroundStyle(Theme.text)
-                        .frame(width: 64, height: 36)
-                        .background(Theme.bg, in: RoundedRectangle(cornerRadius: 8))
+                        .frame(width: sideKeyWidth, height: keyHeight)
+                        .background(Theme.bg, in: RoundedRectangle(cornerRadius: 9))
                 }
                 .accessibilityLabel("Hide timer")
                 .accessibilityIdentifier("timer-hide")
+                if session.restTimer != nil {
+                    MinusPlusKey(minus: { session.adjustRest(by: -15) }, plus: { session.adjustRest(by: 15) },
+                                 minusLabel: "Minus 15 seconds", plusLabel: "Plus 15 seconds",
+                                 minusID: "timer-minus15", plusID: "timer-plus15")
+                    Button { session.resetRest() } label: {
+                        Text("Reset").font(.system(size: 18, weight: .semibold)).foregroundStyle(Theme.text)
+                            .frame(width: sideKeyWidth, height: keyHeight)
+                            .background(Theme.bg, in: RoundedRectangle(cornerRadius: 9))
+                    }
+                    .accessibilityIdentifier("timer-reset")
+                    Button { session.skipRest() } label: {
+                        Text("Skip").font(.system(size: 18, weight: .semibold)).foregroundStyle(.white)
+                            .frame(width: sideKeyWidth, height: keyHeight)
+                            .background(Theme.accent, in: RoundedRectangle(cornerRadius: 9))
+                    }
+                    .accessibilityIdentifier("timer-skip")
+                }
             }
-            if let timer = session.restTimer { controls(timer) } else { presets }
         }
-        .padding(10)
+        .padding(.leading, 8).padding(.trailing, 16).padding(.vertical, 12)
         .frame(height: panelHeight)
         .background(Theme.field)
     }
 
-    private func controls(_ timer: RestTimerState) -> some View {
-        HStack(spacing: 16) {
-            Button {
-                timer.isPaused ? session.resumeRest() : session.pauseRest()
-            } label: {
-                VStack(spacing: 4) {
-                    Text(timer.isPaused ? "Resume" : "Pause").font(.system(size: 20, weight: .semibold))
-                    TimelineView(.periodic(from: .now, by: 0.5)) { context in
-                        Text(Fmt.clock(timer.remaining(at: context.date).rounded(.up)))
-                            .font(.system(size: 15)).monospacedDigit().foregroundStyle(Theme.textDim)
-                    }
-                }
+    private func pauseCircle(_ timer: RestTimerState) -> some View {
+        Button {
+            timer.isPaused ? session.resumeRest() : session.pauseRest()
+        } label: {
+            Text(timer.isPaused ? "Resume" : "Pause")
+                .font(.system(size: 22, weight: .semibold))
                 .foregroundStyle(Theme.text)
-                .frame(width: 150, height: 150)
+                .frame(width: 164, height: 164)
                 .background(Theme.bg, in: Circle())
-            }
-            .accessibilityIdentifier("timer-pause")
-            .frame(maxWidth: .infinity)
-            VStack(spacing: 8) {
-                HStack(spacing: 0) {
-                    Button { session.adjustRest(by: -15) } label: {
-                        Text("-15").frame(maxWidth: .infinity, maxHeight: .infinity)
-                    }
-                    .accessibilityLabel("Minus 15 seconds")
-                    .accessibilityIdentifier("timer-minus15")
-                    Button { session.adjustRest(by: 15) } label: {
-                        Text("+15").frame(maxWidth: .infinity, maxHeight: .infinity)
-                    }
-                    .accessibilityLabel("Plus 15 seconds")
-                    .accessibilityIdentifier("timer-plus15")
-                }
-                .background(Theme.bg, in: RoundedRectangle(cornerRadius: 8))
-                Button { session.resetRest() } label: {
-                    Text("Reset").frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .background(Theme.bg, in: RoundedRectangle(cornerRadius: 8))
-                }
-                .accessibilityIdentifier("timer-reset")
-                Button { session.skipRest() } label: {
-                    Text("Skip").foregroundStyle(.white).frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .background(Theme.accent, in: RoundedRectangle(cornerRadius: 8))
-                }
-                .accessibilityIdentifier("timer-skip")
-            }
-            .font(.system(size: 17, weight: .semibold))
-            .foregroundStyle(Theme.text)
-            .frame(width: 130)
+                .contentShape(Circle())
         }
-        .padding(.top, 4)
+        .accessibilityIdentifier("timer-pause")
     }
 
     private var presets: some View {
@@ -244,5 +263,6 @@ struct TimerPanel: View {
             }
             Spacer(minLength: 0)
         }
+        .padding(.leading, 8)
     }
 }

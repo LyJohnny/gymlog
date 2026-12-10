@@ -16,7 +16,7 @@ struct WorkoutSheet: View {
                 Theme.bg
             }
         }
-        .overlay(alignment: .top) { ToastOverlay(topPadding: 60) }
+        .overlay { ToastOverlay() }
         .presentationDragIndicator(.visible)
         .presentationBackground(Theme.bg)
         .preferredColorScheme(.dark)
@@ -50,6 +50,8 @@ struct ActiveWorkoutView: View {
     @State private var editingNote = false
     @State private var addingExercises = false
     @FocusState private var noteFocused: Bool
+    /// The title block scrolled under the header: Strong then shows the elapsed time in the header and a hairline.
+    @State private var scrolled = false
 
     private var timerPanelVisible: Bool {
         screen.timerPanelRequested || (session.restTimer != nil && !screen.timerPanelHidden)
@@ -71,6 +73,9 @@ struct ActiveWorkoutView: View {
                 .listStyle(.plain)
                 .scrollContentBackground(.hidden)
                 .environment(\.defaultMinListRowHeight, 0)
+                .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top > 90 } action: { _, new in
+                    scrolled = new
+                }
                 .onChange(of: screen.focus) { _, focus in
                     guard let focus else { return }
                     withAnimation { proxy.scrollTo(focus.setID) }
@@ -127,17 +132,20 @@ struct ActiveWorkoutView: View {
             } label: {
                 if let timer = session.restTimer {
                     TimelineView(.periodic(from: .now, by: 0.5)) { context in
-                        Label(Fmt.clock(timer.remaining(at: context.date).rounded(.up)), systemImage: "timer")
-                            .font(.system(size: 15, weight: .semibold)).monospacedDigit()
-                            .foregroundStyle(.white)
-                            .padding(.horizontal, 10).frame(height: 32)
-                            .background(Theme.accent, in: RoundedRectangle(cornerRadius: 8))
+                        HStack(spacing: 5) {
+                            Image(systemName: "timer").font(.system(size: 15, weight: .semibold))
+                            Text(Fmt.clock(timer.remaining(at: context.date).rounded(.up)))
+                        }
+                        .font(.system(size: 17, weight: .semibold)).monospacedDigit()
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 10).frame(height: 34)
+                        .background(Theme.accent, in: RoundedRectangle(cornerRadius: 8))
                     }
                 } else {
                     Image(systemName: "timer")
-                        .font(.system(size: 16, weight: .semibold))
+                        .font(.system(size: 18, weight: .semibold))
                         .foregroundStyle(Theme.text)
-                        .frame(width: 40, height: 32)
+                        .frame(width: 48, height: 34)
                         .background(Theme.field, in: RoundedRectangle(cornerRadius: 8))
                 }
             }
@@ -145,28 +153,41 @@ struct ActiveWorkoutView: View {
             .accessibilityLabel("Rest timer")
             .accessibilityIdentifier("timerButton")
             Spacer()
+            if scrolled {
+                TimelineView(.periodic(from: .now, by: 1)) { context in
+                    Text(Fmt.clock(max(0, (session.plannedEnd ?? context.date).timeIntervalSince(workout.startedAt))))
+                        .font(.system(size: 17, weight: .medium)).monospacedDigit()
+                        .foregroundStyle(Theme.textDim)
+                }
+                .transition(.opacity)
+                Spacer()
+            }
             Button("Finish") {
                 screen.focus = nil
                 if hasUnfinishedSets { askFinish = true } else { finish(discard: false) }
             }
-            .font(.system(size: 16, weight: .semibold))
+            .font(.system(size: 17, weight: .semibold))
             .foregroundStyle(.white)
-            .padding(.horizontal, 16).frame(height: 32)
+            .frame(width: 78, height: 34)
             .background(Theme.good, in: RoundedRectangle(cornerRadius: 8))
             .frame(minHeight: 44)
             .accessibilityIdentifier("finishButton")
         }
         .padding(.horizontal, 16)
-        .padding(.top, 14)
-        .padding(.bottom, 4)
+        .padding(.top, 12)
+        .padding(.bottom, 6)
+        .overlay(alignment: .bottom) {
+            Rectangle().fill(Theme.cardBorder).frame(height: 1).opacity(scrolled ? 1 : 0)
+        }
+        .animation(.easeOut(duration: 0.15), value: scrolled)
     }
 
     // MARK: Title
 
     private var titleSection: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 7) {
             HStack(spacing: 8) {
-                Text(workout.name).font(.system(size: 22, weight: .bold)).lineLimit(2)
+                Text(workout.name).font(.system(size: 24, weight: .bold)).lineLimit(2)
                 Menu {
                     Button("Edit Workout Name", systemImage: "pencil") { nameDraft = workout.name; renaming = true }
                     Button("Adjust Start/End Time", systemImage: "clock.arrow.circlepath") { adjustingTimes = true }
@@ -174,7 +195,8 @@ struct ActiveWorkoutView: View {
                         editingNote = true
                         noteFocused = true
                     }
-                } label: { ChipLabel() }
+                } label: { ChipLabel().frame(width: 44, height: 44).contentShape(Rectangle()) }
+                .padding(.vertical, -10)
                 .accessibilityLabel("Workout options")
             }
             Label(workout.startedAt.formatted(.dateTime.month(.abbreviated).day().year()), systemImage: "calendar")
@@ -193,15 +215,15 @@ struct ActiveWorkoutView: View {
             }
         }
         .padding(.horizontal, 16)
-        .padding(.top, 20)
-        .padding(.bottom, 10)
+        .padding(.top, 50)
+        .padding(.bottom, 18)
         .plainRow()
     }
 
     // MARK: Footer
 
     private var footer: some View {
-        VStack(spacing: 14) {
+        VStack(spacing: 15) {
             Button("Add Exercises") { screen.focus = nil; addingExercises = true }
                 .buttonStyle(.primary(.tint))
                 .accessibilityIdentifier("addExercises")
@@ -210,7 +232,7 @@ struct ActiveWorkoutView: View {
                 .accessibilityIdentifier("cancelWorkout")
         }
         .padding(.horizontal, 16)
-        .padding(.top, 24)
+        .padding(.top, 50)
         .padding(.bottom, 40)
         .plainRow()
     }
@@ -246,9 +268,9 @@ extension View {
 /// Small dim icon + text, tight spacing (date and elapsed time under the workout title).
 private struct CompactLabelStyle: LabelStyle {
     func makeBody(configuration: Configuration) -> some View {
-        HStack(spacing: 6) {
-            configuration.icon.font(.system(size: 13)).frame(width: 16)
-            configuration.title.font(.system(size: 14))
+        HStack(spacing: 10) {
+            configuration.icon.font(.system(size: 16)).frame(width: 18)
+            configuration.title.font(.system(size: 16))
         }
         .foregroundStyle(Theme.textDim)
     }
@@ -294,27 +316,48 @@ private struct AdjustTimesSheet: View {
     }
 }
 
-/// "Rest complete. Next: ..." banner.
+/// "Rest Complete!" card: a centred dark card over a dimmed screen, like Strong. Tap anywhere (or wait 2.5 s) to dismiss,
+/// so it never blocks the set rows for long.
 struct ToastOverlay: View {
     @Environment(WorkoutSession.self) private var session
-    /// Below the workout header inside the sheet, so Finish and the timer button stay visible.
-    var topPadding: CGFloat = 8
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        if let toast = session.toast {
-            Text(toast.text)
-                .font(.system(size: 15, weight: .semibold))
-                .foregroundStyle(.white)
-                .multilineTextAlignment(.center)
-                .padding(.horizontal, 16).padding(.vertical, 12)
-                .background(Theme.good.opacity(0.95), in: RoundedRectangle(cornerRadius: 12))
-                .padding(.horizontal, 16)
-                .padding(.top, topPadding)
+        ZStack {
+            if let toast = session.toast {
+                Color.black.opacity(0.45)
+                    .ignoresSafeArea()
+                    .onTapGesture { session.dismissToast() }
+                    .transition(.opacity)
+                VStack(spacing: 10) {
+                    Image(systemName: "timer")
+                        .font(.system(size: 30, weight: .semibold))
+                        .foregroundStyle(Theme.accent)
+                        .frame(width: 60, height: 60)
+                        .background(Theme.accentTint, in: Circle())
+                    Text(toast.title)
+                        .font(.system(size: 20, weight: .bold))
+                        .foregroundStyle(Theme.text)
+                    if let detail = toast.detail {
+                        Text(detail)
+                            .font(.system(size: 15))
+                            .foregroundStyle(Theme.textDim)
+                            .multilineTextAlignment(.center)
+                    }
+                }
+                .padding(.horizontal, 24).padding(.vertical, 22)
+                .frame(maxWidth: 300)
+                .background(Theme.field, in: RoundedRectangle(cornerRadius: 16))
+                .overlay(RoundedRectangle(cornerRadius: 16).stroke(Theme.cardBorder, lineWidth: 1))
+                .padding(.horizontal, 40)
                 .onTapGesture { session.dismissToast() }
-                .transition(.move(edge: .top).combined(with: .opacity))
+                .transition(reduceMotion ? .opacity : .scale(scale: 0.9).combined(with: .opacity))
                 .id(toast.id)
+                .accessibilityElement(children: .combine)
                 .accessibilityAddTraits(.isStaticText)
                 .accessibilityIdentifier("toast")
+            }
         }
+        .animation(.easeOut(duration: 0.2), value: session.toast)
     }
 }
