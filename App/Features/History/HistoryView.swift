@@ -132,7 +132,7 @@ struct HistoryView: View {
                     Button { self.filter = nil } label: {
                         FilterChipLabel(text: filter.label, active: true, systemImage: "xmark")
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.pressable)
                     .accessibilityLabel("Clear filter \(filter.label)")
                     .accessibilityIdentifier("clearHistoryFilter")
                 }
@@ -168,8 +168,8 @@ struct HistoryView: View {
                         }
                     } header: {
                         Text(HistoryFmt.monthHeader(month.date))
-                            .font(.system(size: 14))
-                            .foregroundStyle(Theme.textDim.opacity(0.8))
+                            .font(.system(size: 13, weight: .semibold)).tracking(0.6)
+                            .foregroundStyle(Theme.textDim)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .padding(.vertical, 6)
                             .background(Theme.bg)
@@ -201,11 +201,11 @@ struct HistoryView: View {
     private func card(_ w: Workout) -> some View {
         ZStack(alignment: .topTrailing) {
             Button { path.append(WorkoutRoute(workout: w)) } label: { WorkoutCard(workout: w) }
-                .buttonStyle(.plain)
+                .buttonStyle(.pressable)
                 .accessibilityIdentifier("historyCard")
             WorkoutMenu(workout: w) { path.append(WorkoutRoute(workout: w, editing: true)) }
-                .padding(.top, 2)
-                .padding(.trailing, 2)
+                .padding(.top, 4)
+                .padding(.trailing, 4)
         }
     }
 
@@ -367,7 +367,7 @@ private struct HistoryWeekRow: View {
         Button(action: toggle) {
             VStack(alignment: .leading, spacing: 6) {
                 HStack(alignment: .firstTextBaseline) {
-                    Text(HistoryFmt.weekRange(week.weekStart)).font(.system(size: 16, weight: .semibold)).foregroundStyle(Theme.text)
+                    Text(HistoryFmt.weekRange(week.weekStart)).font(.system(size: 17, weight: .semibold)).foregroundStyle(Theme.text)
                     Spacer()
                     DotStrip(days: week.trainedDays)
                     if t.workouts > 0 {
@@ -379,18 +379,15 @@ private struct HistoryWeekRow: View {
                 }
                 Text(t.workouts == 0 ? "No workouts"
                      : "\(HistoryFmt.plural(t.gymDays, "day")) · \(HistoryFmt.plural(t.workouts, "workout")) · \(HistoryFmt.plural(t.sets, "set")) · \(Fmt.weight(t.volume)) lb")
-                    .font(.system(size: 14))
+                    .font(.system(size: 13)).monospacedDigit()
                     .foregroundStyle(Theme.textDim)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .padding(.vertical, 12)
-            .padding(.horizontal, 14)
             .frame(minHeight: 44)
-            .background(Theme.card, in: RoundedRectangle(cornerRadius: 12))
-            .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.cardBorder, lineWidth: 1))
+            .cardStyle(padding: 14)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.pressable)
         .disabled(t.workouts == 0)
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("historyWeek")
@@ -408,7 +405,6 @@ private struct DotStrip: View {
             ForEach(0..<7, id: \.self) { i in
                 Circle()
                     .fill(days[i] ? Theme.accent : Theme.field)
-                    .overlay(Circle().stroke(days[i] ? Color.clear : Theme.cardBorder, lineWidth: 1))
                     .frame(width: 8, height: 8)
             }
         }

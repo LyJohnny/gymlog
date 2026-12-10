@@ -42,9 +42,9 @@ struct MuscleDiagram: View {
     var spacing: CGFloat = 12
 
     static let primaryColor = Theme.accent
-    static let secondaryColor = Color(hex: 0x3F7DAD)
-    private static let base = Color(hex: 0x3E454D)
-    private static let head = Color(hex: 0x353B42)
+    static let secondaryColor = Color(hex: 0x2A6FAD)
+    private static let base = Color(hex: 0x343D49)
+    private static let head = Color(hex: 0x2B333D)
 
     init(primary: Set<MuscleRegion>, secondary: Set<MuscleRegion>, faces: [BodyFace] = BodyFace.allCases, spacing: CGFloat = 12) {
         self.primary = primary
@@ -113,7 +113,7 @@ struct MuscleDiagramSection: View {
                 .frame(maxWidth: .infinity)
                 .frame(height: 230)
                 .padding(.vertical, 12)
-                .background(Theme.field, in: RoundedRectangle(cornerRadius: 10))
+                .background(Theme.card, in: RoundedRectangle(cornerRadius: Theme.cornerRadius, style: .continuous))
                 .accessibilityElement()
                 .accessibilityAddTraits(.isImage)
                 .accessibilityLabel("Muscle diagram")

@@ -18,7 +18,7 @@ struct ThisWeekView: View {
                             style: StrokeStyle(lineWidth: 10, lineCap: .round))
                     .rotationEffect(.degrees(-90))
                 VStack(spacing: 0) {
-                    Text("\(snapshot.daysThisWeek)").font(.title.bold()).foregroundStyle(.white)
+                    Text("\(snapshot.daysThisWeek)").font(.title.bold()).foregroundStyle(WidgetColors.text)
                     Text("of \(snapshot.weeklyGoal) days").font(.caption2).foregroundStyle(WidgetColors.textDim)
                 }
             }
@@ -26,7 +26,7 @@ struct ThisWeekView: View {
             .padding(.vertical, 2)
             Label("\(snapshot.weekStreak) wk streak", systemImage: "flame.fill")
                 .font(.caption.bold())
-                .foregroundStyle(snapshot.weekStreak > 0 ? .orange : WidgetColors.textDim)
+                .foregroundStyle(snapshot.weekStreak > 0 ? WidgetColors.streak : WidgetColors.textDim)
                 .frame(maxWidth: .infinity)
         }
     }
@@ -43,7 +43,7 @@ struct LastDayView: View {
                 Text("Last gym day").font(.caption.bold()).foregroundStyle(WidgetColors.textDim)
                 if let day = snapshot.lastDay {
                     Text(day.date, format: .dateTime.weekday(.abbreviated).month(.abbreviated).day())
-                        .font(.headline).foregroundStyle(.white)
+                        .font(.headline).foregroundStyle(WidgetColors.text)
                     Text("\(Fmt.duration(day.duration)) · \(Fmt.weight(day.volume)) lb")
                         .font(.caption).foregroundStyle(WidgetColors.textDim)
                     ForEach(day.workoutNames.prefix(3), id: \.self) { name in
@@ -53,7 +53,7 @@ struct LastDayView: View {
                         Text("+\(day.workoutNames.count - 3) more").font(.caption2).foregroundStyle(WidgetColors.textDim)
                     }
                 } else {
-                    Text("No workouts yet").font(.subheadline).foregroundStyle(.white)
+                    Text("No workouts yet").font(.subheadline).foregroundStyle(WidgetColors.text)
                 }
                 Spacer(minLength: 0)
             }
@@ -63,7 +63,7 @@ struct LastDayView: View {
                 Text("Up next").font(.caption.bold()).foregroundStyle(WidgetColors.textDim)
                 ForEach(snapshot.upNext, id: \.name) { t in
                     VStack(alignment: .leading, spacing: 1) {
-                        Text(t.name).font(.subheadline.bold()).foregroundStyle(.white).lineLimit(2)
+                        Text(t.name).font(.subheadline.bold()).foregroundStyle(WidgetColors.text).lineLimit(2)
                         Text(t.lastPerformedAt.map { Fmt.relative($0, now: now) } ?? "Never")
                             .font(.caption2).foregroundStyle(WidgetColors.textDim)
                     }
@@ -86,12 +86,12 @@ struct MonthCalendarView: View {
         HStack(alignment: .top, spacing: 14) {
             if showsSummary {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(snapshot.monthStart, format: .dateTime.month(.wide)).font(.headline).foregroundStyle(.white)
+                    Text(snapshot.monthStart, format: .dateTime.month(.wide)).font(.headline).foregroundStyle(WidgetColors.text)
                     Text("\(snapshot.workoutDaysInMonth.count)").font(.largeTitle.bold()).foregroundStyle(WidgetColors.good)
                     Text("gym days").font(.caption).foregroundStyle(WidgetColors.textDim)
                     Spacer(minLength: 0)
                     Label("\(snapshot.weekStreak) wk streak", systemImage: "flame.fill")
-                        .font(.caption.bold()).foregroundStyle(.orange)
+                        .font(.caption.bold()).foregroundStyle(WidgetColors.streak)
                 }
                 .frame(width: 96, alignment: .leading)
             }
@@ -121,7 +121,7 @@ struct MonthCalendarView: View {
                         let trained = snapshot.workoutDaysInMonth.contains(day)
                         Text("\(day)")
                             .font(.system(size: 9, weight: trained ? .bold : .regular))
-                            .foregroundStyle(trained ? .black : (day > today && today > 0 ? WidgetColors.textDim.opacity(0.5) : .white))
+                            .foregroundStyle(trained ? WidgetColors.onGood : (day > today && today > 0 ? WidgetColors.textDim.opacity(0.5) : WidgetColors.text))
                             .frame(width: 17, height: 16)
                             .background(trained ? WidgetColors.good : .clear, in: Circle())
                             .overlay(Circle().stroke(day == today ? WidgetColors.accent : .clear, lineWidth: 1))

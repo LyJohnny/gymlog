@@ -114,25 +114,25 @@ private struct ExerciseHistoryList: View {
             }
             ForEach(entries) { entry in
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(entry.workout?.name ?? "").font(.system(size: 16, weight: .bold)).foregroundStyle(Theme.text)
+                    Text(entry.workout?.name ?? "").font(.system(size: 17, weight: .semibold)).foregroundStyle(Theme.text)
                     Text(entry.workout.map { HistoryFmt.dateTime($0.startedAt) } ?? "")
                         .font(.system(size: 13)).foregroundStyle(Theme.textDim)
                     let sets = entry.sortedSets
                     ForEach(Array(sets.enumerated()), id: \.element.id) { i, set in
                         HStack {
                             SetMarker(set: set, number: sets[..<i].filter { $0.type != .warmup }.count + 1)
-                            Text(Fmt.set(weight: set.weight, reps: set.reps)).foregroundStyle(Theme.text)
-                            if set.isPR { Image(systemName: "trophy.fill").font(.system(size: 11)).foregroundStyle(Color(hex: 0xFFC233)) }
+                            Text(Fmt.set(weight: set.weight, reps: set.reps).timesSign).foregroundStyle(Theme.text)
+                            if set.isPR { Image(systemName: "trophy.fill").font(.system(size: 11)).foregroundStyle(Theme.gold) }
                             Spacer()
                             Text(Stats.oneRepMax(weight: set.weight ?? 0, reps: set.reps ?? 0)
                                     .flatMap { $0 > 0 && set.type != .warmup ? "1RM \(Fmt.weight($0.rounded()))" : nil } ?? "")
                                 .foregroundStyle(Theme.textDim)
                         }
-                        .font(.system(size: 15))
+                        .font(.system(size: 15)).monospacedDigit()
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .cardStyle()
+                .cardStyle(padding: 14)
             }
         }
     }

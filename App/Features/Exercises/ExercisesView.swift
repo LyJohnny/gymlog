@@ -63,6 +63,7 @@ struct ExercisesView: View {
                             NavigationLink(value: exercise) { row(exercise) }
                                 .listRowBackground(Theme.bg)
                                 .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 16))
+                                .listRowSeparatorTint(Theme.cardBorder)
                                 .swipeActions {
                                     Button("Delete", systemImage: "trash") { requestDelete(exercise) }.tint(Theme.danger)
                                     Button("Edit", systemImage: "pencil") { editing = exercise }.tint(Theme.accent)
@@ -150,14 +151,14 @@ struct ExercisesView: View {
             ExerciseThumb(exercise: e, identifier: Self.thumbIdentifier)
             VStack(alignment: .leading, spacing: 2) {
                 Text(e.name).font(.system(size: 16, weight: .semibold)).foregroundStyle(Theme.text)
-                Text(e.bodyPart.displayName).font(.system(size: 14)).foregroundStyle(Theme.textDim)
+                Text(e.bodyPart.displayName).font(.system(size: 13)).foregroundStyle(Theme.textDim)
             }
             // Separator starts under the name whether the thumbnail is a picture or a letter tile.
             .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
             Spacer()
             let n = counts[e.name] ?? 0
             Text(n == 0 ? "-" : "\(n)")
-                .font(.system(size: 15, weight: .semibold))
+                .font(.system(size: 15, weight: .semibold)).monospacedDigit()
                 .foregroundStyle(Theme.textDim)
                 .accessibilityLabel(HistoryFmt.plural(n, "time") + " performed")
         }

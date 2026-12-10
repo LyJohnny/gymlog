@@ -64,7 +64,7 @@ struct FilterChipLabel: View {
             Image(systemName: systemImage).font(.system(size: 11, weight: .bold))
         }
         .font(.system(size: 14, weight: .semibold))
-        .foregroundStyle(active ? .white : Theme.accent)
+        .foregroundStyle(active ? Theme.onAccent : Theme.accent)
         .padding(.horizontal, 12)
         .frame(minHeight: 34)
         .background(active ? Theme.accent : Theme.accentTint, in: Capsule())
@@ -117,13 +117,13 @@ struct PRBadges: View {
 private struct PRChipLabelStyle: LabelStyle {
     func makeBody(configuration: Configuration) -> some View {
         HStack(spacing: 2) {
-            configuration.icon.font(.system(size: 8))
-            configuration.title.font(.system(size: 9, weight: .bold))
+            configuration.icon.font(.system(size: 9))
+            configuration.title.font(.system(size: 10, weight: .bold))
         }
-        .foregroundStyle(Color(hex: 0xFFC233))
+        .foregroundStyle(Theme.gold)
         .padding(.horizontal, 5)
         .padding(.vertical, 3)
-        .background(Color(hex: 0x3A3220), in: RoundedRectangle(cornerRadius: 4))
+        .background(Theme.goldTint, in: RoundedRectangle(cornerRadius: 5, style: .continuous))
     }
 }
 

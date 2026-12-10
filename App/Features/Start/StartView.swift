@@ -102,19 +102,11 @@ struct StartView: View {
                 VStack(alignment: .leading, spacing: 14) {
                     if searching { searchField }
                     if !searching {
-                        Text("Quick Start").font(.system(size: 16, weight: .semibold))
+                        Text("Quick Start").font(.system(size: 17, weight: .semibold))
                             .padding(.top, 6)
-                        Button { requestStart(nil) } label: {
-                            Text("Start an Empty Workout")
-                                .font(.system(size: 16, weight: .semibold))
-                                .foregroundStyle(.white)
-                                .frame(maxWidth: .infinity, minHeight: 36)
-                                .background(Theme.accent, in: RoundedRectangle(cornerRadius: 8))
-                                .padding(.vertical, 4)
-                                .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                        .padding(.top, -6)
+                        Button("Start an Empty Workout") { requestStart(nil) }
+                            .buttonStyle(.primary)
+                            .padding(.top, -6)
                         .accessibilityIdentifier("startEmpty")
                         if !paused.isEmpty { pausedSection }
                         if !today.isEmpty { todayStrip }
@@ -122,7 +114,7 @@ struct StartView: View {
                     }
                     HStack {
                         Text(searching ? "Results (\(shown.count))" : "My Templates (\(templates.count))")
-                            .font(.system(size: 16, weight: .semibold))
+                            .font(.system(size: 17, weight: .semibold))
                         Spacer()
                         if !searching {
                             Menu {
@@ -249,7 +241,7 @@ struct StartView: View {
 
     private var pausedSection: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Paused").font(.system(size: 16, weight: .semibold))
+            Text("Paused").font(.system(size: 17, weight: .semibold))
             ForEach(paused) { workout in
                 PausedWorkoutCard(workout: workout,
                                   onResume: { requestResume(workout) },
@@ -267,13 +259,12 @@ struct StartView: View {
                 .focused($searchFocused)
                 .submitLabel(.search)
         }
-        .padding(10)
-        .background(Theme.field, in: RoundedRectangle(cornerRadius: 10))
+        .insetField()
     }
 
     private var todayStrip: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Today").font(.system(size: 15, weight: .semibold))
+            Text("Today").font(.system(size: 17, weight: .semibold))
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
                     ForEach(todayChips, id: \.self) { text in
@@ -291,7 +282,7 @@ struct StartView: View {
 
     private var templatesHeader: some View {
         HStack(spacing: 8) {
-            Text("Templates").font(.system(size: 24, weight: .bold))
+            Text("Templates").font(.system(size: 26, weight: .bold))
             Spacer()
             Button { editing = EditorTarget(template: nil) } label: {
                 HStack(spacing: 3) {
@@ -299,12 +290,12 @@ struct StartView: View {
                     Text("Template").font(.system(size: 15, weight: .medium))
                 }
                 .foregroundStyle(Theme.accent)
-                .padding(.horizontal, 8).frame(height: 26)
-                .background(Theme.accentTint, in: RoundedRectangle(cornerRadius: 6))
+                .padding(.horizontal, 10).frame(height: 30)
+                .background(Theme.accentTint, in: RoundedRectangle(cornerRadius: Theme.fieldRadius, style: .continuous))
                 .frame(minHeight: 44)
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.pressable)
             .accessibilityLabel("New template")
             Menu {
                 Button("New Template", systemImage: "plus") { editing = EditorTarget(template: nil) }
@@ -407,7 +398,7 @@ struct TemplateCard: View {
         Button(action: onTap) {
             VStack(alignment: .leading, spacing: 4) {
                 Text(template.name)
-                    .font(.system(size: 16, weight: .medium))
+                    .font(.system(size: 16, weight: .semibold))
                     .foregroundStyle(Theme.text)
                     .lineLimit(2)
                     .multilineTextAlignment(.leading)
@@ -424,15 +415,14 @@ struct TemplateCard: View {
                         .foregroundStyle(isDoneToday ? Theme.good : Theme.textDim)
                     Text(template.lastPerformedAt.map { Fmt.relative($0) } ?? "Never")
                         .foregroundStyle(Theme.textDim)
-                        .italic()
                 }
                 .font(.system(size: 13))
             }
             .frame(maxWidth: .infinity, minHeight: 110, alignment: .topLeading)
-            .cardStyle(padding: 15)
+            .cardStyle(padding: 14)
             .contentShape(RoundedRectangle(cornerRadius: Theme.cornerRadius))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.pressable)
         .accessibilityLabel("\(template.name)\(isDoneToday ? ", done today" : "")")
         .accessibilityHint("Starts the workout")
         .accessibilityIdentifier("template-\(template.name)")
@@ -475,7 +465,7 @@ struct TemplatePreviewSheet: View {
                                     Text("\(te.sets.count) × \(te.exercise?.name ?? "Exercise")")
                                         .font(.system(size: 16, weight: .semibold))
                                     Text(te.sortedSets.map { Fmt.set(weight: $0.weight, reps: $0.reps).timesSign }.joined(separator: ", "))
-                                        .font(.system(size: 13)).foregroundStyle(Theme.textDim)
+                                        .font(.system(size: 13)).monospacedDigit().foregroundStyle(Theme.textDim)
                                 }
                                 .frame(maxWidth: .infinity, alignment: .leading)
                                 if let exercise = te.exercise {

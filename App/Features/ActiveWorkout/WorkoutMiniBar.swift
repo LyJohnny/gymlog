@@ -17,13 +17,13 @@ struct WorkoutMiniBar: View {
                 if let timer = session.restTimer {
                     TimelineView(.periodic(from: .now, by: 0.5)) { context in
                         Text("Rest Timer – \(Fmt.clock(timer.remaining(at: context.date).rounded(.up)))")
-                            .font(.system(size: 12, weight: .semibold)).monospacedDigit()
+                            .font(.system(size: 13, weight: .semibold)).monospacedDigit()
                             .foregroundStyle(Theme.accent)
                     }
                 } else if let workout = session.activeWorkout {
                     TimelineView(.periodic(from: .now, by: 1)) { context in
                         Text(Fmt.clock(workout.duration(now: context.date)))
-                            .font(.system(size: 12)).monospacedDigit()
+                            .font(.system(size: 13)).monospacedDigit()
                             .foregroundStyle(Theme.textDim)
                     }
                 }
@@ -31,7 +31,7 @@ struct WorkoutMiniBar: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.pressable)
         .accessibilityLabel("Open active workout")
         .accessibilityIdentifier("miniBar")
     }

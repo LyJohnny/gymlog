@@ -137,18 +137,19 @@ struct ActiveWorkoutView: View {
                             Text(Fmt.clock(timer.remaining(at: context.date).rounded(.up)))
                         }
                         .font(.system(size: 17, weight: .semibold)).monospacedDigit()
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 10).frame(height: 34)
-                        .background(Theme.accent, in: RoundedRectangle(cornerRadius: 8))
+                        .foregroundStyle(Theme.onAccent)
+                        .padding(.horizontal, 12).frame(height: 36)
+                        .background(Theme.accent, in: RoundedRectangle(cornerRadius: Theme.controlRadius, style: .continuous))
                     }
                 } else {
                     Image(systemName: "timer")
                         .font(.system(size: 18, weight: .semibold))
                         .foregroundStyle(Theme.text)
-                        .frame(width: 48, height: 34)
-                        .background(Theme.field, in: RoundedRectangle(cornerRadius: 8))
+                        .frame(width: 48, height: 36)
+                        .background(Theme.field, in: RoundedRectangle(cornerRadius: Theme.controlRadius, style: .continuous))
                 }
             }
+            .buttonStyle(.pressable)
             .frame(minHeight: 44)
             .accessibilityLabel("Rest timer")
             .accessibilityIdentifier("timerButton")
@@ -166,21 +167,24 @@ struct ActiveWorkoutView: View {
                 Image(systemName: "pause.fill")
                     .font(.system(size: 16, weight: .semibold))
                     .foregroundStyle(Theme.text)
-                    .frame(width: 44, height: 34)
-                    .background(Theme.field, in: RoundedRectangle(cornerRadius: 8))
+                    .frame(width: 44, height: 36)
+                    .background(Theme.field, in: RoundedRectangle(cornerRadius: Theme.controlRadius, style: .continuous))
             }
+            .buttonStyle(.pressable)
             .frame(minHeight: 44)
             .accessibilityLabel("Pause workout")
             .accessibilityHint("Saves it on the Start screen so you can do another workout and come back")
             .accessibilityIdentifier("pauseButton")
+            // Modifiers stay outside the Button (as before the restyle): UI tests drag the sheet down from a point
+            // measured off this button's accessibility frame.
             Button("Finish") {
                 screen.focus = nil
                 if hasUnfinishedSets { askFinish = true } else { finish(discard: false) }
             }
             .font(.system(size: 17, weight: .semibold))
-            .foregroundStyle(.white)
-            .frame(width: 78, height: 34)
-            .background(Theme.good, in: RoundedRectangle(cornerRadius: 8))
+            .foregroundStyle(Theme.onGood)
+            .frame(width: 78, height: 36)
+            .background(Theme.good, in: RoundedRectangle(cornerRadius: Theme.controlRadius, style: .continuous))
             .frame(minHeight: 44)
             .accessibilityIdentifier("finishButton")
         }
@@ -198,7 +202,7 @@ struct ActiveWorkoutView: View {
     private var titleSection: some View {
         VStack(alignment: .leading, spacing: 7) {
             HStack(spacing: 8) {
-                Text(workout.name).font(.system(size: 24, weight: .bold)).lineLimit(2)
+                Text(workout.name).font(.system(size: 26, weight: .bold)).lineLimit(2)
                 Menu {
                     Button("Edit Workout Name", systemImage: "pencil") { nameDraft = workout.name; renaming = true }
                     Button("Adjust Start/End Time", systemImage: "clock.arrow.circlepath") { adjustingTimes = true }
@@ -221,21 +225,20 @@ struct ActiveWorkoutView: View {
                 TextField("Workout note", text: Binding(get: { workout.notes }, set: { session.setNotes($0) }), axis: .vertical)
                     .focused($noteFocused)
                     .font(.system(size: 15))
-                    .padding(8)
-                    .background(Theme.field, in: RoundedRectangle(cornerRadius: 8))
+                    .insetField(padding: 10)
                     .onSubmit { editingNote = false }
             }
         }
         .padding(.horizontal, 16)
-        .padding(.top, 50)
-        .padding(.bottom, 18)
+        .padding(.top, 40)
+        .padding(.bottom, 12)
         .plainRow()
     }
 
     // MARK: Footer
 
     private var footer: some View {
-        VStack(spacing: 15) {
+        VStack(spacing: 12) {
             Button("Add Exercises") { screen.focus = nil; addingExercises = true }
                 .buttonStyle(.primary(.tint))
                 .accessibilityIdentifier("addExercises")
@@ -244,7 +247,7 @@ struct ActiveWorkoutView: View {
                 .accessibilityIdentifier("cancelWorkout")
         }
         .padding(.horizontal, 16)
-        .padding(.top, 50)
+        .padding(.top, 28)
         .padding(.bottom, 40)
         .plainRow()
     }
@@ -286,8 +289,8 @@ extension View {
 private struct CompactLabelStyle: LabelStyle {
     func makeBody(configuration: Configuration) -> some View {
         HStack(spacing: 10) {
-            configuration.icon.font(.system(size: 16)).frame(width: 18)
-            configuration.title.font(.system(size: 16))
+            configuration.icon.font(.system(size: 14)).frame(width: 18)
+            configuration.title.font(.system(size: 15))
         }
         .foregroundStyle(Theme.textDim)
     }
@@ -305,9 +308,12 @@ private struct AdjustTimesSheet: View {
     var body: some View {
         NavigationStack {
             Form {
-                DatePicker("Start", selection: $start, in: ...Date())
-                Toggle("Set end time", isOn: $setsEnd)
-                if setsEnd { DatePicker("End", selection: $end, in: start...) }
+                Group {
+                    DatePicker("Start", selection: $start, in: ...Date())
+                    Toggle("Set end time", isOn: $setsEnd)
+                    if setsEnd { DatePicker("End", selection: $end, in: start...) }
+                }
+                .listRowBackground(Theme.card)
             }
             .scrollContentBackground(.hidden)
             .background(Theme.bg)
@@ -343,7 +349,7 @@ struct ToastOverlay: View {
         ZStack {
             if let toast = session.toast {
                 // The dim layer lets taps through: checking the next set or tapping + Add Set works straight away.
-                Color.black.opacity(0.45)
+                Theme.bg.opacity(0.6)
                     .ignoresSafeArea()
                     .allowsHitTesting(false)
                     .transition(.opacity)
@@ -365,8 +371,8 @@ struct ToastOverlay: View {
                 }
                 .padding(.horizontal, 24).padding(.vertical, 22)
                 .frame(maxWidth: 300)
-                .background(Theme.field, in: RoundedRectangle(cornerRadius: 16))
-                .overlay(RoundedRectangle(cornerRadius: 16).stroke(Theme.cardBorder, lineWidth: 1))
+                .background(Theme.card, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(Theme.cardBorder, lineWidth: 1))
                 .padding(.horizontal, 40)
                 .onTapGesture { session.dismissToast() }
                 .transition(reduceMotion ? .opacity : .scale(scale: 0.9).combined(with: .opacity))

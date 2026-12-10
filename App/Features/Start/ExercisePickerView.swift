@@ -46,6 +46,7 @@ struct ExercisePickerView: View {
                     .contentShape(Rectangle())
                 }
                 .listRowBackground(Theme.bg)
+                .listRowSeparatorTint(Theme.cardBorder)
             }
             .listStyle(.plain)
             .scrollContentBackground(.hidden)

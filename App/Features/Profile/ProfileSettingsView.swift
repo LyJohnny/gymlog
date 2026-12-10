@@ -44,10 +44,12 @@ struct ProfileSettingsView: View {
                     Toggle("Start templates with one tap", isOn: $oneTapStart)
                     Toggle("Always update template values", isOn: $alwaysUpdateTemplate)
                 }
+                .listRowBackground(Theme.card)
                 Section("Rest timer") {
                     Toggle("Sound", isOn: $sound)
                     Toggle("Haptics", isOn: $haptics)
                 }
+                .listRowBackground(Theme.card)
                 Section {
                     VStack(alignment: .leading, spacing: 4) {
                         Text("Video search: add channel name").font(.subheadline).foregroundStyle(Theme.textDim)
@@ -62,6 +64,7 @@ struct ProfileSettingsView: View {
                 } header: { Text("Exercise videos") } footer: {
                     Text("Watch Video searches YouTube for the exercise name plus this channel. Leave it blank to search all of YouTube.")
                 }
+                .listRowBackground(Theme.card)
                 Section {
                     HStack {
                         Text("Weight")
@@ -76,19 +79,23 @@ struct ProfileSettingsView: View {
                     .foregroundStyle(Theme.textDim)
                     .accessibilityElement(children: .combine)
                 } header: { Text("Units") }
+                .listRowBackground(Theme.card)
                 Section {
                     importRow
                     exportRows
                 } header: { Text("Import / export") } footer: {
                     Text("Import reads a Strong CSV export. Workouts you already have are skipped.")
                 }
+                .listRowBackground(Theme.card)
                 Section {
                     Toggle("Apple Health (coming soon)", isOn: .constant(false)).disabled(true)
                 } footer: { Text("Saving workouts to Apple Health is not set up yet.") }
+                .listRowBackground(Theme.card)
                 dataSection
                 Section {
                     NavigationLink("Credits") { CreditsView() }
                 } footer: { Text("Exercise drawings and how-tos: everkinetic (CC BY-SA 4.0) and free-exercise-db.") }
+                .listRowBackground(Theme.card)
             }
             #if DEBUG
             .task {
@@ -194,6 +201,7 @@ struct ProfileSettingsView: View {
                 Label("All data deleted", systemImage: "checkmark.circle.fill").foregroundStyle(Theme.good)
             }
         } header: { Text("Data") }
+        .listRowBackground(Theme.card)
         .id("data")
     }
 

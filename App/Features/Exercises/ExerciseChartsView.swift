@@ -52,11 +52,11 @@ struct ExerciseChartsView: View {
     private func chart(_ title: String, unit: String, _ values: [(Date, Double)], emptyNote: String = "") -> some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .firstTextBaseline) {
-                Text(title).font(.system(size: 16, weight: .semibold)).foregroundStyle(Theme.text)
+                Text(title).font(.system(size: 17, weight: .semibold)).foregroundStyle(Theme.text)
                 Spacer()
                 if let last = values.last {
                     Text("\(Fmt.weight(last.1.rounded())) \(unit)")
-                        .font(.system(size: 14, weight: .semibold)).foregroundStyle(Theme.accent)
+                        .font(.system(size: 15, weight: .semibold)).monospacedDigit().foregroundStyle(Theme.accent)
                 }
             }
             if values.isEmpty {
@@ -65,6 +65,7 @@ struct ExerciseChartsView: View {
                 Chart(values, id: \.0) { date, value in
                     LineMark(x: .value("Date", date), y: .value(title, value))
                         .foregroundStyle(Theme.accent)
+                        .lineStyle(StrokeStyle(lineWidth: 2.5, lineCap: .round, lineJoin: .round))
                         .interpolationMethod(.linear)
                     PointMark(x: .value("Date", date), y: .value(title, value))
                         .foregroundStyle(Theme.accent)
@@ -73,7 +74,7 @@ struct ExerciseChartsView: View {
                 .chartYScale(domain: .automatic(includesZero: false))
                 .chartXAxis {
                     AxisMarks(values: .automatic(desiredCount: 4)) { _ in
-                        AxisGridLine().foregroundStyle(Theme.cardBorder)
+                        AxisGridLine().foregroundStyle(Theme.field)
                         AxisValueLabel(format: range == .threeMonths ? .dateTime.month(.abbreviated).day()
                                                                      : .dateTime.month(.abbreviated).year(.twoDigits))
                             .foregroundStyle(Theme.textDim)
@@ -81,7 +82,7 @@ struct ExerciseChartsView: View {
                 }
                 .chartYAxis {
                     AxisMarks(position: .leading, values: .automatic(desiredCount: 4)) { value in
-                        AxisGridLine().foregroundStyle(Theme.cardBorder)
+                        AxisGridLine().foregroundStyle(Theme.field)
                         AxisValueLabel {
                             if let v = value.as(Double.self) { Text(Fmt.weight(v)).foregroundStyle(Theme.textDim) }
                         }
@@ -90,6 +91,6 @@ struct ExerciseChartsView: View {
                 .frame(height: 170)
             }
         }
-        .cardStyle()
+        .cardStyle(padding: 14)
     }
 }

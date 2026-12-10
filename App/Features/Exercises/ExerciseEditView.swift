@@ -35,9 +35,11 @@ struct ExerciseEditView: View {
                         ForEach(BodyPart.allCases, id: \.self) { Text($0.displayName).tag($0) }
                     }
                 }
+                .listRowBackground(Theme.card)
                 Section("Notes") {
                     TextField("Instructions, seat height...", text: $notes, axis: .vertical).lineLimit(2...8)
                 }
+                .listRowBackground(Theme.card)
                 if let error {
                     Text(error).foregroundStyle(Theme.danger)
                 }

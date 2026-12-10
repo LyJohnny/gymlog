@@ -34,9 +34,11 @@ enum ExerciseVideoLinks {
     }
 }
 
-/// About tab / How To sheet: Watch Video, Set (or Change / Remove) Video Link.
+/// About tab / How To sheet: Watch Video and a "..." menu with Set (or Change / Remove) Video Link. `leading` (the
+/// About tab's Add Photo) sits beside Watch Video, or above it when they don't fit side by side (large text).
 struct ExerciseVideoButtons: View {
     @Bindable var exercise: Exercise
+    var leading: AnyView? = nil
     @Environment(\.modelContext) private var context
     @Environment(\.openURL) private var openURL
     @State private var playing: String?
@@ -47,29 +49,20 @@ struct ExerciseVideoButtons: View {
     var body: some View {
         let pinned = ExerciseVideoLinks.pinnedID(for: exercise)
         VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 10) {
-                Button {
-                    if let pinned { playing = pinned } else { openURL(ExerciseVideoLinks.searchURL(for: exercise)) }
-                } label: {
-                    Label("Watch Video", systemImage: "play.rectangle.fill")
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 10) {
+                    leading
+                    watchButton(pinned)
+                    linkMenu
                 }
-                .buttonStyle(.primary(.tint, fullWidth: false))
-                .accessibilityIdentifier("watchVideo")
-                Menu {
-                    Button(exercise.videoURL == nil ? "Set Video Link" : "Change Video Link", systemImage: "link") {
-                        draft = exercise.videoURL ?? ""
-                        askLink = true
+                VStack(alignment: .leading, spacing: 8) {
+                    leading
+                    HStack(spacing: 10) {
+                        watchButton(pinned)
+                        linkMenu
                     }
-                    if exercise.videoURL != nil {
-                        Button("Remove Video Link", systemImage: "trash", role: .destructive) { setLink(nil) }
-                    }
-                } label: {
-                    Label(exercise.videoURL == nil ? "Set Video Link" : "Video Link", systemImage: "link")
-                        .frame(minHeight: 44)
                 }
-                .accessibilityIdentifier("setVideoLink")
             }
-            .font(.system(size: 15, weight: .semibold))
             Text(pinned == nil ? "Searches YouTube for “\(exercise.name) how to”."
                                : "Plays your pinned video in the app.")
                 .font(.footnote)
@@ -105,6 +98,38 @@ struct ExerciseVideoButtons: View {
             YouTubePlayerSheet(videoID: video.id, title: exercise.name,
                                onRemove: exercise.videoURL == nil ? nil : { setLink(nil) })
         }
+    }
+
+    private func watchButton(_ pinned: String?) -> some View {
+        Button {
+            if let pinned { playing = pinned } else { openURL(ExerciseVideoLinks.searchURL(for: exercise)) }
+        } label: {
+            Label("Watch Video", systemImage: "play.rectangle.fill").lineLimit(1)
+        }
+        .buttonStyle(.primary(.tint))
+        .accessibilityIdentifier("watchVideo")
+    }
+
+    private var linkMenu: some View {
+        Menu {
+            Button(exercise.videoURL == nil ? "Set Video Link" : "Change Video Link", systemImage: "link") {
+                draft = exercise.videoURL ?? ""
+                askLink = true
+            }
+            if exercise.videoURL != nil {
+                Button("Remove Video Link", systemImage: "trash", role: .destructive) { setLink(nil) }
+            }
+        } label: {
+            Image(systemName: "ellipsis")
+                .font(.system(size: 16, weight: .bold))
+                .foregroundStyle(Theme.accent)
+                .frame(width: 44, height: 40)
+                .background(Theme.accentTint, in: RoundedRectangle(cornerRadius: Theme.controlRadius, style: .continuous))
+                .padding(.vertical, 2)
+                .contentShape(Rectangle())
+        }
+        .accessibilityLabel("Video link options")
+        .accessibilityIdentifier("setVideoLink")
     }
 
     private struct VideoID: Identifiable { let id: String }
@@ -150,7 +175,7 @@ struct YouTubePlayerSheet: View {
                     }
                 }
                 .aspectRatio(16 / 9, contentMode: .fit)
-                .clipShape(RoundedRectangle(cornerRadius: 10))
+                .clipShape(RoundedRectangle(cornerRadius: Theme.cornerRadius, style: .continuous))
                 .accessibilityIdentifier("videoPlayer")
 
                 Button {

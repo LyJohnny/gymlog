@@ -72,7 +72,7 @@ struct WorkoutDetailView: View {
             VStack(alignment: .leading, spacing: 14) {
                 VStack(alignment: .leading, spacing: 6) {
                     Text(workout.name)
-                        .font(.system(size: 24, weight: .bold))
+                        .font(.system(size: 26, weight: .bold))
                         .foregroundStyle(Theme.text)
                     Label(HistoryFmt.dateTime(workout.startedAt), systemImage: "calendar")
                     HStack(spacing: 18) {
@@ -80,10 +80,10 @@ struct WorkoutDetailView: View {
                         Label("\(Fmt.weight(Stats.volume(workout))) lb", systemImage: "scalemass.fill")
                         let prs = Stats.prCount(workout)
                         Label(HistoryFmt.plural(prs, "PR"), systemImage: "trophy.fill")
-                            .foregroundStyle(prs > 0 ? Color(hex: 0xFFC233) : Theme.textDim)
+                            .foregroundStyle(prs > 0 ? Theme.gold : Theme.textDim)
                     }
                 }
-                .font(.system(size: 14))
+                .font(.system(size: 14)).monospacedDigit()
                 .foregroundStyle(Theme.textDim)
                 .labelStyle(TightLabelStyle())
 
@@ -92,8 +92,7 @@ struct WorkoutDetailView: View {
                         .font(.system(size: 15))
                         .foregroundStyle(Theme.text)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(10)
-                        .background(Theme.field, in: RoundedRectangle(cornerRadius: 8))
+                        .cardStyle(padding: 12)
                 }
 
                 ForEach(workout.sortedEntries) { entry in entrySection(entry) }
@@ -143,7 +142,8 @@ struct WorkoutDetailView: View {
                 setRow(set, number: sets[..<index].filter { $0.type != .warmup }.count + 1)
             }
         }
-        .cardStyle()
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .cardStyle(padding: 14)
     }
 
     private func setRow(_ set: SetEntry, number: Int) -> some View {
@@ -151,7 +151,7 @@ struct WorkoutDetailView: View {
             HStack {
                 SetMarker(set: set, number: number)
                 Text(setText(set))
-                    .font(.system(size: 15, weight: .semibold))
+                    .font(.system(size: 15, weight: .semibold)).monospacedDigit()
                     .foregroundStyle(set.isCompleted ? Theme.text : Theme.textDim)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .accessibilityIdentifier("detailSet-\(set.workoutExercise?.order ?? 0)-\(set.order)")
@@ -161,7 +161,7 @@ struct WorkoutDetailView: View {
                 Text(restText(set))
                     .frame(width: 84, alignment: .trailing)
             }
-            .font(.system(size: 14))
+            .font(.system(size: 14)).monospacedDigit()
             .foregroundStyle(Theme.textDim)
             if set.isPR { PRBadges(set: set).padding(.leading, 36) }
         }
@@ -238,6 +238,7 @@ struct WorkoutDetailView: View {
                 TextField("Notes", text: binding.notes, axis: .vertical)
                     .lineLimit(1...5)
             }
+            .listRowBackground(Theme.card)
             ForEach(binding.entries) { $entry in
                 Section(entry.entry.exercise?.name ?? "Deleted exercise") {
                     ForEach($entry.sets) { $set in
@@ -248,13 +249,13 @@ struct WorkoutDetailView: View {
                                     .keyboardType(.decimalPad)
                                     .multilineTextAlignment(.center)
                                     .frame(width: 80, height: 34)
-                                    .background(Theme.field, in: RoundedRectangle(cornerRadius: 6))
+                                    .background(Theme.field, in: RoundedRectangle(cornerRadius: Theme.fieldRadius, style: .continuous))
                                 Text("lb  x").foregroundStyle(Theme.textDim)
                                 TextField("reps", text: $set.reps)
                                     .keyboardType(.numberPad)
                                     .multilineTextAlignment(.center)
                                     .frame(width: 60, height: 34)
-                                    .background(Theme.field, in: RoundedRectangle(cornerRadius: 6))
+                                    .background(Theme.field, in: RoundedRectangle(cornerRadius: Theme.fieldRadius, style: .continuous))
                                 Spacer()
                                 Button(role: .destructive) { set.deleted = true } label: {
                                     Image(systemName: "trash").frame(width: 44, height: 44)
@@ -268,6 +269,7 @@ struct WorkoutDetailView: View {
                         Text("All sets deleted: this exercise will be removed.").foregroundStyle(Theme.textDim)
                     }
                 }
+                .listRowBackground(Theme.card)
             }
         }
         .scrollContentBackground(.hidden)

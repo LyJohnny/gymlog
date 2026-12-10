@@ -197,9 +197,12 @@ private struct MeasureEntrySheet: View {
                         .font(.title3.weight(.semibold))
                     Text(kind.unit).foregroundStyle(Theme.textDim)
                 }
+                .listRowBackground(Theme.card)
                 DatePicker("Date", selection: $date, in: ...Date.now.addingTimeInterval(86400))
+                    .listRowBackground(Theme.card)
                 if entry != nil {
                     Button("Delete entry", role: .destructive) { confirmDelete = true }.foregroundStyle(Theme.danger)
+                        .listRowBackground(Theme.card)
                 }
             }
             .scrollContentBackground(.hidden)

@@ -203,7 +203,7 @@ struct ProfileView: View {
             }
             .chartYAxis {
                 AxisMarks(position: .leading) { _ in
-                    AxisGridLine().foregroundStyle(Theme.cardBorder)
+                    AxisGridLine().foregroundStyle(Theme.field)
                     AxisValueLabel().foregroundStyle(Theme.textDim)
                 }
             }
@@ -246,7 +246,7 @@ struct ProfileView: View {
             ForEach(Array(d.recentPRs.enumerated()), id: \.element.id) { i, pr in
                 Button { openRecords(pr.exerciseName) } label: {
                     HStack(spacing: 10) {
-                        Image(systemName: "trophy.fill").font(.system(size: 14)).foregroundStyle(Color(hex: 0xFFC233))
+                        Image(systemName: "trophy.fill").font(.system(size: 14)).foregroundStyle(Theme.gold)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(pr.exerciseName).foregroundStyle(Theme.accent).multilineTextAlignment(.leading)
                             Text("\(Fmt.set(weight: pr.weight, reps: pr.reps).timesSign) · \(pr.kinds.joined(separator: ", "))")
@@ -260,7 +260,7 @@ struct ProfileView: View {
                     .padding(.vertical, 4)
                     .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.pressable)
                 .accessibilityIdentifier("recentPR")
                 if i < d.recentPRs.count - 1 { Divider().overlay(Theme.cardBorder) }
             }
@@ -354,7 +354,7 @@ struct ProfileView: View {
             .contentShape(Rectangle())
             .cardStyle()
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.pressable)
         .accessibilityIdentifier("bodyMeasurements")
     }
 
@@ -365,11 +365,11 @@ struct ProfileView: View {
 
     private var skeleton: some View {
         VStack(spacing: 10) {
-            RoundedRectangle(cornerRadius: Theme.cornerRadius).fill(Theme.field).frame(height: 250)
+            RoundedRectangle(cornerRadius: Theme.cornerRadius, style: .continuous).fill(Theme.card).frame(height: 250)
             LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 10) {
-                ForEach(0..<6, id: \.self) { _ in RoundedRectangle(cornerRadius: Theme.cornerRadius).fill(Theme.field).frame(height: 72) }
+                ForEach(0..<6, id: \.self) { _ in RoundedRectangle(cornerRadius: Theme.cornerRadius, style: .continuous).fill(Theme.card).frame(height: 72) }
             }
-            RoundedRectangle(cornerRadius: Theme.cornerRadius).fill(Theme.field).frame(height: 200)
+            RoundedRectangle(cornerRadius: Theme.cornerRadius, style: .continuous).fill(Theme.card).frame(height: 200)
         }
         .redacted(reason: .placeholder)
         .accessibilityLabel("Loading stats")
@@ -467,14 +467,14 @@ private struct MusclesSection: View {
                                 .frame(minWidth: 52, alignment: .trailing)
                         }
                         Bar(fraction: Double(row.thisWeek) / scale, color: Theme.accent, height: 10)
-                        Bar(fraction: row.average / scale, color: Theme.textDim.opacity(0.6), height: 4)
+                        Bar(fraction: row.average / scale, color: Theme.chartSecondary, height: 4)
                     }
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel("\(row.bodyPart.displayName): \(row.thisWeek) sets this week, 4-week average \(Self.avg(row.average))")
                 }
                 HStack(spacing: 14) {
                     Legend(color: Theme.accent, text: "This week")
-                    Legend(color: Theme.textDim.opacity(0.6), text: "Avg of last 4 weeks")
+                    Legend(color: Theme.chartSecondary, text: "Avg of last 4 weeks")
                 }
                 .padding(.top, 2)
             }

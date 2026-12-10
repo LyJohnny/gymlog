@@ -15,11 +15,11 @@ struct PausedWorkoutCard: View {
                 Image(systemName: "pause.fill")
                     .font(.system(size: 14, weight: .semibold))
                     .foregroundStyle(Theme.accent)
-                    .frame(width: 34, height: 34)
+                    .frame(width: 36, height: 36)
                     .background(Theme.accentTint, in: Circle())
                 VStack(alignment: .leading, spacing: 3) {
                     Text(workout.name)
-                        .font(.system(size: 16, weight: .medium))
+                        .font(.system(size: 17, weight: .semibold))
                         .foregroundStyle(Theme.text)
                         .lineLimit(2)
                         .multilineTextAlignment(.leading)
@@ -32,10 +32,10 @@ struct PausedWorkoutCard: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.trailing, 36)
             }
-            .cardStyle(padding: 15)
+            .cardStyle(padding: 14)
             .contentShape(RoundedRectangle(cornerRadius: Theme.cornerRadius))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.pressable)
         .accessibilityLabel("\(workout.name), paused, \(WorkoutPause.setsText(workout))")
         .accessibilityHint("Resumes the workout")
         .accessibilityIdentifier("paused-\(workout.name)")

@@ -92,7 +92,7 @@ struct ExerciseThumb: View {
     var identifier: String?
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 6)
+        let shape = RoundedRectangle(cornerRadius: 8, style: .continuous)
         let url = exercise.flatMap { MediaLibrary.pictures(for: $0).first }
         let muscles = url == nil ? exercise.flatMap(MediaLibrary.entry(for:)).map {
             MuscleRegions.highlight(primary: $0.primaryMuscles, secondary: $0.secondaryMuscles)
@@ -135,11 +135,11 @@ struct HowToButton: View {
                 .font(.system(size: 18, weight: .semibold))
                 .foregroundStyle(Theme.accent)
                 .frame(width: 34, height: 30)
-                .background(Theme.accentTint, in: RoundedRectangle(cornerRadius: 8))
+                .background(Theme.accentTint, in: RoundedRectangle(cornerRadius: Theme.fieldRadius, style: .continuous))
                 .frame(width: 44, height: 44)
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.pressable)
         .accessibilityLabel("How to")
     }
 }
@@ -181,8 +181,13 @@ struct ExerciseAboutView: View {
                 // No picture at all: the muscle diagram takes the picture's place at the top.
                 MuscleDiagramSection(primary: entry.primaryMuscles, secondary: entry.secondaryMuscles)
             }
-            photoActions
-            ExerciseVideoButtons(exercise: exercise)
+            // Add Photo and Watch Video side by side; Remove Photo under them when there is a photo.
+            ExerciseVideoButtons(exercise: exercise, leading: AnyView(photoPicker))
+            if exercise.photoFileName != nil {
+                Button("Remove Photo", role: .destructive) { askRemove = true }
+                    .buttonStyle(.primary(.danger, fullWidth: false))
+                    .accessibilityIdentifier("removePhoto")
+            }
             pinnedNoteField
             if let entry, !entry.steps.isEmpty {
                 section("Instructions") {
@@ -271,20 +276,20 @@ struct ExerciseAboutView: View {
                 .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.97)))
                 .frame(maxWidth: .infinity)
                 .frame(height: 280)
-                .clipShape(RoundedRectangle(cornerRadius: 10))
+                .clipShape(RoundedRectangle(cornerRadius: Theme.cornerRadius, style: .continuous))
                 .overlay(alignment: .bottomTrailing) {
                     if pictures.count > 1 {
                         Text("\(index + 1)/\(pictures.count)")
                             .font(.caption.weight(.semibold)).monospacedDigit()
-                            .foregroundStyle(.white)
+                            .foregroundStyle(Theme.text)
                             .padding(.horizontal, 8).padding(.vertical, 3)
-                            .background(.black.opacity(0.55), in: Capsule())
+                            .background(Theme.bg.opacity(0.7), in: Capsule())
                             .padding(10)
                     }
                 }
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.pressable)
         .allowsHitTesting(pictures.count > 1) // not .disabled: that would dim a single picture
         .accessibilityLabel(drawingLabel(pictures, index: index, isPhoto: isPhoto))
         .accessibilityValue("\(index + 1) of \(pictures.count)")
@@ -299,20 +304,12 @@ struct ExerciseAboutView: View {
         return index == first ? "Drawing, start position" : "Drawing, end position"
     }
 
-    private var photoActions: some View {
-        HStack(spacing: 10) {
-            PhotosPicker(selection: $pickerItem, matching: .images) {
-                Label(exercise.photoFileName == nil ? "Add Photo" : "Change Photo", systemImage: "photo")
-            }
-            .buttonStyle(.primary(.tint, fullWidth: false))
-            .accessibilityIdentifier("addPhoto")
-            if exercise.photoFileName != nil {
-                Button("Remove Photo", role: .destructive) { askRemove = true }
-                    .buttonStyle(.primary(.danger, fullWidth: false))
-                    .accessibilityIdentifier("removePhoto")
-            }
+    private var photoPicker: some View {
+        PhotosPicker(selection: $pickerItem, matching: .images) {
+            Label(exercise.photoFileName == nil ? "Add Photo" : "Change Photo", systemImage: "photo").lineLimit(1)
         }
-        .font(.system(size: 15, weight: .semibold))
+        .buttonStyle(.primary(.tint))
+        .accessibilityIdentifier("addPhoto")
     }
 
     private var pinnedNoteField: some View {
@@ -324,9 +321,9 @@ struct ExerciseAboutView: View {
                 .font(.callout)
                 .submitLabel(.done)
                 .onSubmit { try? context.save() }
-                .padding(.horizontal, 10)
+                .padding(.horizontal, 12)
                 .frame(minHeight: 44)
-                .background(Theme.field, in: RoundedRectangle(cornerRadius: 8))
+                .background(Theme.field, in: RoundedRectangle(cornerRadius: Theme.controlRadius, style: .continuous))
                 .accessibilityIdentifier("pinnedNoteField")
         }
     }

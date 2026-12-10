@@ -8,8 +8,31 @@ enum SetColumns {
     static let pill: CGFloat = 72
     static let check: CGFloat = 32
     static let spacing: CGFloat = 6
-    /// Leading/trailing inset of the table (Strong: 16 pt).
-    static let inset: CGFloat = 16
+    /// Leading/trailing inset of the table inside the exercise card.
+    static let inset: CGFloat = 12
+    /// Gap between the screen edge and the exercise card, and between cards.
+    static let cardMargin: CGFloat = 12
+}
+
+/// Which part of an exercise card a List row is: each exercise is several rows (so sets keep swipe-to-delete), drawn
+/// as one rounded card by giving the first and last rows the rounded corners.
+enum CardPart { case top, middle, bottom }
+
+extension View {
+    /// A row of an exercise card in the active workout: card fill, inset from the screen edges, no separators.
+    func workoutCardRow(_ part: CardPart) -> some View {
+        let r = Theme.cornerRadius
+        let gap = part == .top ? SetColumns.cardMargin : 0
+        let shape = UnevenRoundedRectangle(topLeadingRadius: part == .top ? r : 0, bottomLeadingRadius: part == .bottom ? r : 0,
+                                           bottomTrailingRadius: part == .bottom ? r : 0, topTrailingRadius: part == .top ? r : 0,
+                                           style: .continuous)
+        return self
+            .padding(.top, gap)
+            .listRowInsets(EdgeInsets(top: 0, leading: SetColumns.cardMargin, bottom: 0, trailing: SetColumns.cardMargin))
+            .listRowSeparator(.hidden)
+            .listRowBackground(shape.fill(Theme.card).padding(.horizontal, SetColumns.cardMargin).padding(.top, gap))
+            .buttonStyle(.borderless)
+    }
 }
 
 enum FocusMetric: String, CaseIterable {
@@ -96,7 +119,7 @@ struct ExerciseSection: View {
                        previous: index < previous.count ? previous[index] : nil,
                        screen: screen, editRest: { restTarget = set }, idSuffix: "\(self.index)-\(index)")
                     .id(set.id)
-                    .plainRow()
+                    .workoutCardRow(.middle)
                     .swipeActions(edge: .trailing, allowsFullSwipe: true) {
                         Button("Delete", role: .destructive) {
                             if screen.focus?.setID == set.id { screen.focus = nil }
@@ -109,19 +132,20 @@ struct ExerciseSection: View {
                 session.addSet(to: entry)
             } label: {
                 Text("+ Add Set (\(Fmt.clock(TimeInterval(sets.last?.restSeconds ?? session.settings.defaultRest))))")
-                    .font(.system(size: 17, weight: .semibold))
+                    .font(.system(size: 15, weight: .semibold)).monospacedDigit()
                     .foregroundStyle(Theme.text)
-                    .frame(maxWidth: .infinity, minHeight: 24)
-                    .background(Theme.field, in: RoundedRectangle(cornerRadius: 7))
-                    // Visually 24 pt like Strong; the tap area stays 44 pt.
-                    .padding(.vertical, 10)
+                    .frame(maxWidth: .infinity, minHeight: 32)
+                    .background(Theme.field, in: RoundedRectangle(cornerRadius: Theme.fieldRadius, style: .continuous))
+                    // Visually 32 pt; the tap area stays 44 pt.
+                    .padding(.vertical, 6)
                     .contentShape(Rectangle())
             }
+            .buttonStyle(.pressable)
             .accessibilityIdentifier("addSet-\(index)")
             .padding(.horizontal, SetColumns.inset)
-            .padding(.top, -6)
-            .padding(.bottom, 4)
-            .plainRow()
+            .padding(.top, 2)
+            .padding(.bottom, 6)
+            .workoutCardRow(.bottom)
         }
     }
 
@@ -147,7 +171,7 @@ struct ExerciseSection: View {
                     }
                     if let metric {
                         Text("\(metric.title): \(values[metric] ?? "-")")
-                            .font(.system(size: 12)).foregroundStyle(Theme.textDim)
+                            .font(.system(size: 13)).monospacedDigit().foregroundStyle(Theme.textDim)
                     }
                 }
                 Spacer()
@@ -175,14 +199,14 @@ struct ExerciseSection: View {
             }
             if editingNote || !entry.notes.isEmpty {
                 TextField("Exercise note", text: Binding(get: { entry.notes }, set: { session.setNotes($0, for: entry) }), axis: .vertical)
-                    .font(.system(size: 14))
-                    .padding(8)
-                    .background(Theme.field, in: RoundedRectangle(cornerRadius: 8))
+                    .font(.system(size: 15))
+                    .insetField(padding: 8)
                     .onSubmit { editingNote = false }
             }
         }
         .padding(.leading, SetColumns.inset).padding(.trailing, SetColumns.inset - 5)
-        .plainRow()
+        .padding(.top, 6)
+        .workoutCardRow(.top)
     }
 
     private var columnHeader: some View {
@@ -193,11 +217,11 @@ struct ExerciseSection: View {
             Text("Reps").frame(width: SetColumns.pill)
             Image(systemName: "checkmark").frame(width: SetColumns.check)
         }
-        .font(.system(size: 16, weight: .semibold))
-        .foregroundStyle(Theme.text)
+        .font(.system(size: 13, weight: .semibold))
+        .foregroundStyle(Theme.textDim)
         .padding(.horizontal, SetColumns.inset)
-        .frame(height: 40)
-        .plainRow()
+        .frame(minHeight: 30)
+        .workoutCardRow(.middle)
     }
 
     /// Strong-style focus metrics, counting typed values or placeholders of every non-warm-up set.
@@ -271,6 +295,7 @@ private struct FocusMetricPopover: View {
 /// One set row plus the rest line (or running rest bar) under it.
 struct SetRow: View {
     @Environment(WorkoutSession.self) private var session
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let set: SetEntry
     /// Working-set number (warm-ups show "W" and are not counted).
     let number: Int
@@ -307,6 +332,7 @@ struct SetRow: View {
             .background(tint)
             restLine
         }
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: set.isCompleted)
     }
 
     /// Completed rows (and their rest line) are tinted; the running rest bar sits on the plain background like Strong.
@@ -328,8 +354,8 @@ struct SetRow: View {
             Text(set.type.letter ?? "\(number)")
                 .font(.system(size: 17, weight: .semibold))
                 .foregroundStyle(typeColor)
-                .frame(width: SetColumns.set, height: 28)
-                .background(set.isCompleted ? .clear : Theme.field, in: RoundedRectangle(cornerRadius: 7))
+                .frame(width: SetColumns.set, height: 30)
+                .background(set.isCompleted ? .clear : Theme.field, in: RoundedRectangle(cornerRadius: Theme.fieldRadius, style: .continuous))
                 .frame(height: 44)
                 .contentShape(Rectangle())
         }
@@ -362,13 +388,13 @@ struct SetRow: View {
                     .monospacedDigit()
                     // Strong shows template/previous values in white too: a pre-filled set looks ready to check.
                     .foregroundStyle(Theme.text)
-                    .frame(width: SetColumns.pill, height: 28)
+                    .frame(width: SetColumns.pill, height: 30)
                 if let rpe {
                     Text("@\(Fmt.plain(rpe))").font(.system(size: 9, weight: .bold)).foregroundStyle(Theme.accent).padding(2)
                 }
             }
-            .background(set.isCompleted && !focused ? .clear : Theme.field, in: RoundedRectangle(cornerRadius: 7))
-            .overlay(RoundedRectangle(cornerRadius: 7).stroke(focused ? Theme.text : .clear, lineWidth: 2))
+            .background(set.isCompleted && !focused ? .clear : Theme.field, in: RoundedRectangle(cornerRadius: Theme.fieldRadius, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: Theme.fieldRadius, style: .continuous).stroke(focused ? Theme.accent : .clear, lineWidth: 2))
             .frame(height: 44)
             .contentShape(Rectangle())
         }
@@ -385,9 +411,10 @@ struct SetRow: View {
         } label: {
             Image(systemName: "checkmark")
                 .font(.system(size: 15, weight: .bold))
-                .foregroundStyle(.white)
-                .frame(width: SetColumns.check, height: 28)
-                .background(set.isCompleted ? Theme.good : Theme.field, in: RoundedRectangle(cornerRadius: 7))
+                .foregroundStyle(set.isCompleted ? Theme.onGood : Theme.textDim)
+                .symbolEffect(.bounce, options: .speed(1.5), value: set.isCompleted)
+                .frame(width: SetColumns.check, height: 30)
+                .background(set.isCompleted ? Theme.good : Theme.field, in: RoundedRectangle(cornerRadius: Theme.fieldRadius, style: .continuous))
                 .frame(width: SetColumns.check, height: 44)
                 .contentShape(Rectangle())
         }
@@ -421,7 +448,7 @@ struct SetRow: View {
             .accessibilityIdentifier("rest-\(idSuffix)")
         } else {
             Button(action: editRest) {
-                Text("Rest off").font(.system(size: 11)).foregroundStyle(Theme.textDim).frame(maxWidth: .infinity, minHeight: 16)
+                Text("Rest off").font(.system(size: 12)).foregroundStyle(Theme.textDim).frame(maxWidth: .infinity, minHeight: 16)
             }
             .accessibilityIdentifier("rest-\(idSuffix)")
         }
@@ -446,12 +473,12 @@ struct RestBar: View {
                     Theme.accentTrack
                     label.foregroundStyle(Theme.accent).frame(maxWidth: .infinity, maxHeight: .infinity)
                     Theme.accent.frame(width: fill)
-                    label.foregroundStyle(.white).frame(width: geo.size.width, height: geo.size.height)
+                    label.foregroundStyle(Theme.onAccent).frame(width: geo.size.width, height: geo.size.height)
                         .mask(alignment: .leading) { Rectangle().frame(width: fill) }
                 }
             }
             .frame(height: 31)
-            .clipShape(RoundedRectangle(cornerRadius: 8))
+            .clipShape(RoundedRectangle(cornerRadius: Theme.fieldRadius, style: .continuous))
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("Rest remaining")
             .accessibilityValue(Fmt.clock(timer.remaining(at: context.date).rounded(.up)))
@@ -511,7 +538,7 @@ private struct FocusMetricChip: View {
             }
         }
         .frame(width: 18, height: 16)
-        .frame(width: 34, height: 24)
-        .background(Theme.accentTint, in: RoundedRectangle(cornerRadius: 6))
+        .frame(width: 34, height: 26)
+        .background(Theme.accentTint, in: RoundedRectangle(cornerRadius: Theme.fieldRadius, style: .continuous))
     }
 }

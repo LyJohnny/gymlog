@@ -38,7 +38,7 @@ struct HistoryCalendarView: View {
     private var weekdayHeader: some View {
         LazyVGrid(columns: columns) {
             ForEach(Array(["M", "T", "W", "T", "F", "S", "S"].enumerated()), id: \.offset) { _, d in
-                Text(d).font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.text)
+                Text(d).font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.textDim)
             }
         }
         .padding(.horizontal, 12)
@@ -65,7 +65,7 @@ struct HistoryCalendarView: View {
         let lead = (cal.component(.weekday, from: month) + 5) % 7
         return VStack(alignment: .leading, spacing: 6) {
             Text(HistoryFmt.monthShort(month))
-                .font(.system(size: 15, weight: .semibold))
+                .font(.system(size: 17, weight: .semibold))
                 .foregroundStyle(Theme.text)
                 .padding(.leading, 6)
             LazyVGrid(columns: columns, spacing: 4) {
@@ -83,8 +83,8 @@ struct HistoryCalendarView: View {
     @ViewBuilder
     private func dayCell(_ day: Int, date: Date, trained: Bool, isToday: Bool, isFuture: Bool) -> some View {
         let label = ZStack {
-            // Strong: workout days are black discs, today is a white disc with dark digits.
-            if trained { Circle().fill(Color.black).frame(width: 34, height: 34) }
+            // Workout days are tinted discs, today is a light disc with dark digits.
+            if trained { Circle().fill(Theme.accentTint).frame(width: 34, height: 34) }
             if isToday { Circle().fill(Theme.text).frame(width: 34, height: 34) }
             Text("\(day)")
                 .font(.system(size: 15, weight: trained || isToday ? .semibold : .regular))
@@ -102,7 +102,7 @@ struct HistoryCalendarView: View {
 
         if trained {
             Button { onSelect(date) } label: { label }
-                .buttonStyle(.plain)
+                .buttonStyle(.pressable)
                 .accessibilityLabel("\(HistoryFmt.cardDate(date)), workout")
         } else {
             label.accessibilityLabel(HistoryFmt.cardDate(date))

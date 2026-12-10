@@ -33,7 +33,7 @@ struct ExerciseRecordsView: View {
     private var repTable: some View {
         VStack(alignment: .leading, spacing: 14) {
             VStack(alignment: .leading, spacing: 8) {
-                Text("Best per rep count").font(.system(size: 16, weight: .semibold)).foregroundStyle(Theme.text)
+                Text("Best per rep count").font(.system(size: 17, weight: .semibold)).foregroundStyle(Theme.text)
                 HStack {
                     Text("Reps").frame(width: 44, alignment: .leading)
                     Text("Best lift").frame(maxWidth: .infinity, alignment: .leading)
@@ -73,7 +73,7 @@ struct ExerciseRecordsView: View {
         HStack {
             Text(title).foregroundStyle(Theme.textDim)
             Spacer()
-            Text(value ?? "-").font(.system(size: 16, weight: .semibold)).foregroundStyle(Theme.text)
+            Text(value ?? "-").font(.system(size: 16, weight: .semibold)).monospacedDigit().foregroundStyle(Theme.text)
         }
         .font(.system(size: 15))
     }

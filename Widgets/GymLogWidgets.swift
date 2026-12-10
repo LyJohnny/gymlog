@@ -122,7 +122,7 @@ struct WorkoutLiveActivity: Widget {
         ActivityConfiguration(for: WorkoutActivityAttributes.self) { context in
             WorkoutLockScreenView(state: context.state, isStale: context.isStale)
                 .activityBackgroundTint(WidgetColors.bg.opacity(0.92))
-                .activitySystemActionForegroundColor(.white)
+                .activitySystemActionForegroundColor(WidgetColors.text)
         } dynamicIsland: { context in
             DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {

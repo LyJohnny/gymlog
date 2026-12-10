@@ -20,18 +20,19 @@ struct FinishSummaryView: View {
                 Button { session.dismissSummary() } label: {
                     Image(systemName: "xmark").font(.system(size: 17, weight: .bold))
                         .foregroundStyle(Theme.text)
-                        .frame(width: 32, height: 24)
-                        .background(Theme.field, in: RoundedRectangle(cornerRadius: 6))
+                        .frame(width: 34, height: 28)
+                        .background(Theme.field, in: RoundedRectangle(cornerRadius: Theme.fieldRadius, style: .continuous))
                         .frame(width: 44, height: 44)
                         .contentShape(Rectangle())
                 }
+                .buttonStyle(.pressable)
                 .accessibilityLabel("Close")
                 Spacer()
                 ShareLink(item: shareText) {
                     Image(systemName: "square.and.arrow.up").font(.system(size: 15, weight: .semibold))
                         .foregroundStyle(Theme.accent)
-                        .frame(width: 32, height: 24)
-                        .background(Theme.accentTint, in: RoundedRectangle(cornerRadius: 6))
+                        .frame(width: 34, height: 28)
+                        .background(Theme.accentTint, in: RoundedRectangle(cornerRadius: Theme.fieldRadius, style: .continuous))
                         .frame(width: 44, height: 44)
                         .contentShape(Rectangle())
                 }
@@ -48,7 +49,7 @@ struct FinishSummaryView: View {
                     }
                     .padding(.top, 4)
                     VStack(spacing: 10) {
-                        Text("Great Job!").font(.system(size: 24, weight: .bold))
+                        Text("Great Job!").font(.system(size: 28, weight: .bold))
                         Text("You completed your \(Fmt.ordinal(summary.workoutNumber)) workout!")
                             .font(.system(size: 16)).foregroundStyle(Theme.textDim)
                             .multilineTextAlignment(.center)
@@ -80,7 +81,7 @@ struct FinishSummaryView: View {
     }
 
     private func star(_ size: CGFloat) -> some View {
-        Image(systemName: "star.fill").font(.system(size: size)).foregroundStyle(Color(hex: 0xFBC22D))
+        Image(systemName: "star.fill").font(.system(size: size)).foregroundStyle(Theme.gold)
     }
 
     /// The same card as History (Strong reuses its history card here).
@@ -95,12 +96,12 @@ struct FinishSummaryView: View {
 
     private var prList: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Personal Records").font(.system(size: 16, weight: .semibold))
+            Text("Personal Records").font(.system(size: 17, weight: .semibold))
             ForEach(Array(prSets.enumerated()), id: \.offset) { _, item in
                 HStack {
-                    Image(systemName: "trophy.fill").foregroundStyle(.yellow)
+                    Image(systemName: "trophy.fill").foregroundStyle(Theme.gold)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(Fmt.set(weight: item.1.weight, reps: item.1.reps)).font(.system(size: 15, weight: .semibold))
+                        Text(Fmt.set(weight: item.1.weight, reps: item.1.reps).timesSign).font(.system(size: 15, weight: .semibold)).monospacedDigit()
                         Text(prKinds(item.1)).font(.system(size: 13)).foregroundStyle(Theme.textDim)
                     }
                     Spacer()
@@ -108,7 +109,7 @@ struct FinishSummaryView: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .cardStyle()
+        .cardStyle(padding: 14)
     }
 
     private func prKinds(_ set: SetEntry) -> String {
@@ -148,7 +149,7 @@ private struct FallingStars: View {
                     c.draw(symbol, at: .zero)
                 }
             } symbols: {
-                Image(systemName: "star.fill").font(.system(size: 20)).foregroundStyle(Color(white: 0.75)).tag(0)
+                Image(systemName: "star.fill").font(.system(size: 20)).foregroundStyle(Theme.textDim).tag(0)
             }
         }
         .allowsHitTesting(false)

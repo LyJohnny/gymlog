@@ -1,30 +1,49 @@
 import SwiftUI
 
-/// Colour tokens from docs/SPEC.md "Visual style". Dark only.
+/// Colour tokens from docs/SPEC.md "Visual style" ("Graphite blue"). Dark only.
 enum Theme {
-    static let bg = Color(hex: 0x252A30)
-    static let card = Color(hex: 0x252A30)
-    static let cardBorder = Color(hex: 0x353B42)
-    static let field = Color(hex: 0x1E2125)
-    static let text = Color.white
-    static let textDim = Color(hex: 0x8A8F94)
-    /// The "Previous" column (sampled from the Strong frames: dimmer than textDim).
-    static let textFaint = Color(hex: 0x585D63)
-    static let accent = Color(hex: 0x2D9CF0)
-    static let accentTint = Color(hex: 0x25455E)
+    static let bg = Color(hex: 0x0E1116)
+    /// Card / raised surface (template cards, exercise cards in a workout, history cards).
+    static let card = Color(hex: 0x171C23)
+    /// Hairline: only where two surfaces need separating (header rule, calendar rings).
+    static let cardBorder = Color(hex: 0x232A33)
+    /// Inset field: number pills, search fields, keypad keys, quiet icon buttons.
+    static let field = Color(hex: 0x222933)
+    static let text = Color(hex: 0xF2F5F8)
+    static let textDim = Color(hex: 0x8792A0)
+    /// The "Previous" column. Same as textDim: anything dimmer drops under 4.5:1 on a completed row.
+    static let textFaint = textDim
+    static let accent = Color(hex: 0x3EA6FF)
+    /// Quiet filled buttons, chips, the rest line under an unchecked set.
+    static let accentTint = Color(hex: 0x123152)
     /// Unfilled part of the running rest bar.
-    static let accentTrack = Color(hex: 0x294D6D)
-    static let good = Color(hex: 0x30D158)
-    static let goodRow = Color(hex: 0x253935)
+    static let accentTrack = accentTint
+    /// Text/icons on solid accent (white is only 2.6:1 on #3EA6FF; this is 7.3:1).
+    static let onAccent = Color(hex: 0x06121F)
+    static let good = Color(hex: 0x34D17A)
+    /// Completed set row fill.
+    static let goodRow = Color(hex: 0x12301F)
     /// Rest line under a completed set.
-    static let goodLine = Color(hex: 0x235A3C)
-    static let danger = Color(hex: 0xFF453A)
-    static let dangerBg = Color(hex: 0x352D34)
-    static let warmup = Color.orange
-    static let drop = Color.purple
-    static let failure = Color(hex: 0xFF453A)
+    static let goodLine = Color(hex: 0x1F5A38)
+    /// Text/icons on solid good (8.6:1).
+    static let onGood = Color(hex: 0x06210F)
+    static let danger = Color(hex: 0xFF5A52)
+    static let dangerBg = Color(hex: 0x3A1A1C)
+    /// PRs, trophies, finish stars.
+    static let gold = Color(hex: 0xFFC233)
+    static let goldTint = Color(hex: 0x352B16)
+    /// Second series in charts (e.g. 4-week average bars).
+    static let chartSecondary = Color(hex: 0x5A6573)
+    static let warmup = Color(hex: 0xFFA43A)
+    static let drop = Color(hex: 0xB78CFF)
+    static let failure = danger
 
-    static let cornerRadius: CGFloat = 12
+    /// Cards and sheets-in-page.
+    static let cornerRadius: CGFloat = 14
+    /// Buttons.
+    static let controlRadius: CGFloat = 10
+    /// Number pills and small inset fields.
+    static let fieldRadius: CGFloat = 8
 }
 
 extension Color {
@@ -39,11 +58,16 @@ extension String {
 }
 
 extension View {
-    /// Template/history card: bg fill, 1px #2C333B border, radius 10.
-    func cardStyle(padding: CGFloat = 12) -> some View {
+    /// The one card style: surface fill, 14 pt continuous corners, no border.
+    func cardStyle(padding: CGFloat = 14) -> some View {
         self.padding(padding)
-            .background(Theme.card, in: RoundedRectangle(cornerRadius: Theme.cornerRadius))
-            .overlay(RoundedRectangle(cornerRadius: Theme.cornerRadius).stroke(Theme.cardBorder, lineWidth: 1))
+            .background(Theme.card, in: RoundedRectangle(cornerRadius: Theme.cornerRadius, style: .continuous))
+    }
+
+    /// The one inset-field style (text fields, search, notes): field fill, 10 pt corners.
+    func insetField(padding: CGFloat = 10) -> some View {
+        self.padding(padding)
+            .background(Theme.field, in: RoundedRectangle(cornerRadius: Theme.controlRadius, style: .continuous))
     }
 }
 
@@ -54,13 +78,14 @@ struct ChipLabel: View {
         Image(systemName: systemImage)
             .font(.system(size: 14, weight: .bold))
             .foregroundStyle(Theme.accent)
-            .frame(width: 34, height: 24)
-            .background(Theme.accentTint, in: RoundedRectangle(cornerRadius: 6))
+            .frame(width: 34, height: 26)
+            .background(Theme.accentTint, in: RoundedRectangle(cornerRadius: Theme.fieldRadius, style: .continuous))
             .contentShape(Rectangle())
     }
 }
 
-/// Full-width filled button. Defaults to accent; use `.good` for Finish, `.danger` for Cancel Workout, `.tint` for Add Exercises.
+/// Full-width filled button. Defaults to accent (primary); `.good` for Finish, `.danger` for destructive,
+/// `.tint` for quiet actions (Add Exercises).
 struct PrimaryButtonStyle: ButtonStyle {
     enum Kind { case accent, good, danger, tint }
     var kind: Kind = .accent
@@ -68,21 +93,37 @@ struct PrimaryButtonStyle: ButtonStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         let (fg, bg): (Color, Color) = switch kind {
-        case .accent: (.white, Theme.accent)
-        case .good: (.white, Theme.good)
+        case .accent: (Theme.onAccent, Theme.accent)
+        case .good: (Theme.onGood, Theme.good)
         case .danger: (Theme.danger, Theme.dangerBg)
         case .tint: (Theme.accent, Theme.accentTint)
         }
-        // Strong's buttons are 34 pt tall; the extra 5 pt above and below keeps a 44 pt tap area.
+        // 40 pt visible; the extra 2 pt above and below keeps a 44 pt tap area.
         configuration.label
             .font(.system(size: 17, weight: .semibold))
             .foregroundStyle(fg)
-            .frame(maxWidth: fullWidth ? .infinity : nil, minHeight: 34)
+            .frame(maxWidth: fullWidth ? .infinity : nil, minHeight: 40)
             .padding(.horizontal, fullWidth ? 0 : 16)
-            .background(bg, in: RoundedRectangle(cornerRadius: 8))
-            .padding(.vertical, 5)
+            .background(bg, in: RoundedRectangle(cornerRadius: Theme.controlRadius, style: .continuous))
+            .padding(.vertical, 2)
             .contentShape(Rectangle())
-            .opacity(configuration.isPressed ? 0.7 : 1)
+            .pressEffect(configuration.isPressed)
+    }
+}
+
+/// For buttons that draw their own look (cards, keys, chips): adds the shared pressed state only.
+struct PressableButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.pressEffect(configuration.isPressed)
+    }
+}
+
+extension View {
+    /// Shared pressed state: a slight shrink and dim, quick in and out.
+    func pressEffect(_ pressed: Bool) -> some View {
+        self.scaleEffect(pressed ? 0.97 : 1)
+            .opacity(pressed ? 0.8 : 1)
+            .animation(.easeOut(duration: 0.12), value: pressed)
     }
 }
 
@@ -91,4 +132,8 @@ extension ButtonStyle where Self == PrimaryButtonStyle {
     static func primary(_ kind: PrimaryButtonStyle.Kind, fullWidth: Bool = true) -> PrimaryButtonStyle {
         PrimaryButtonStyle(kind: kind, fullWidth: fullWidth)
     }
+}
+
+extension ButtonStyle where Self == PressableButtonStyle {
+    static var pressable: PressableButtonStyle { PressableButtonStyle() }
 }

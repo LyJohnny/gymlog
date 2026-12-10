@@ -6,13 +6,20 @@ import SwiftUI
 
 /// Spec colours for widget/Live Activity code (the app's `Theme` is not in the extension).
 enum WidgetColors {
-    static let bg = Color(red: 0x25 / 255, green: 0x2A / 255, blue: 0x30 / 255)
-    static let field = Color(red: 0x1E / 255, green: 0x21 / 255, blue: 0x25 / 255)
-    static let border = Color(red: 0x35 / 255, green: 0x3B / 255, blue: 0x42 / 255)
-    static let textDim = Color(red: 0x8A / 255, green: 0x8F / 255, blue: 0x94 / 255)
-    static let accent = Color(red: 0x2D / 255, green: 0x9C / 255, blue: 0xF0 / 255)
-    static let accentTint = Color(red: 0x29 / 255, green: 0x4D / 255, blue: 0x6D / 255)
-    static let good = Color(red: 0x30 / 255, green: 0xD1 / 255, blue: 0x58 / 255)
+    private static func hex(_ v: UInt32) -> Color {
+        Color(red: Double((v >> 16) & 0xFF) / 255, green: Double((v >> 8) & 0xFF) / 255, blue: Double(v & 0xFF) / 255)
+    }
+    static let bg = hex(0x0E1116)
+    static let field = hex(0x222933)
+    static let border = hex(0x232A33)
+    static let text = hex(0xF2F5F8)
+    static let textDim = hex(0x8792A0)
+    static let accent = hex(0x3EA6FF)
+    static let accentTint = hex(0x123152)
+    static let onAccent = hex(0x06121F)
+    static let good = hex(0x34D17A)
+    static let onGood = hex(0x06210F)
+    static let streak = hex(0xFFA43A)
 }
 
 typealias WorkoutActivityState = WorkoutActivityAttributes.ContentState
@@ -41,7 +48,7 @@ struct WorkoutLockScreenView: View {
             HStack {
                 Label("GymLog", systemImage: "figure.strengthtraining.traditional")
                     .font(.headline)
-                    .foregroundStyle(.white)
+                    .foregroundStyle(WidgetColors.text)
                 Spacer()
                 ActivityButton(state: state, isStale: isStale)
             }
@@ -53,7 +60,7 @@ struct WorkoutLockScreenView: View {
                     Text(rest.nextSetText).lineLimit(1)
                 }
                 .font(.subheadline)
-                .foregroundStyle(.white)
+                .foregroundStyle(WidgetColors.text)
             } else {
                 HStack(alignment: .firstTextBaseline) {
                     Text(state.workoutName).font(.title3.bold()).lineLimit(1)
@@ -63,11 +70,11 @@ struct WorkoutLockScreenView: View {
                         .multilineTextAlignment(.trailing)
                         .frame(maxWidth: 90, alignment: .trailing)
                 }
-                .foregroundStyle(.white)
+                .foregroundStyle(WidgetColors.text)
                 HStack {
                     Text(state.setsLine).foregroundStyle(WidgetColors.textDim)
                     Spacer()
-                    Text("Next: \(state.upNextLine)").lineLimit(1).foregroundStyle(.white)
+                    Text("Next: \(state.upNextLine)").lineLimit(1).foregroundStyle(WidgetColors.text)
                 }
                 .font(.subheadline)
             }
@@ -83,12 +90,12 @@ struct ActivityButton: View {
 
     var body: some View {
         if state.visibleRest(isStale: isStale) != nil {
-            Button(intent: SkipRestIntent()) { Text("Skip").bold().padding(.horizontal, 6) }
+            Button(intent: SkipRestIntent()) { Text("Skip").bold().padding(.horizontal, 6).foregroundStyle(WidgetColors.onAccent) }
                 .buttonStyle(.borderedProminent)
                 .buttonBorderShape(.capsule)
                 .tint(WidgetColors.accent)
         } else if let id = state.nextSetID {
-            Button(intent: CompleteSetIntent(setID: id)) { Label("Done", systemImage: "checkmark").bold() }
+            Button(intent: CompleteSetIntent(setID: id)) { Label("Done", systemImage: "checkmark").bold().foregroundStyle(WidgetColors.onGood) }
                 .buttonStyle(.borderedProminent)
                 .buttonBorderShape(.capsule)
                 .tint(WidgetColors.good)
@@ -126,13 +133,15 @@ struct ActivityRestBar: View {
                 }
             }
             .font(.system(size: 17, weight: .semibold).monospacedDigit())
-            .foregroundStyle(.white)
+            .foregroundStyle(WidgetColors.text)
+            // The countdown straddles the light fill and the dark track: a soft shadow keeps it legible on both.
+            .shadow(color: WidgetColors.bg.opacity(0.6), radius: 1.5)
             .multilineTextAlignment(.center)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .frame(height: height)
         .background(WidgetColors.accentTint)
-        .clipShape(RoundedRectangle(cornerRadius: 8))
+        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
     }
 }
 
@@ -155,7 +164,7 @@ struct IslandCompactTrailing: View {
             }
         }
         .monospacedDigit()
-        .foregroundStyle(state.visibleRest(isStale: isStale) != nil ? WidgetColors.accent : .white)
+        .foregroundStyle(state.visibleRest(isStale: isStale) != nil ? WidgetColors.accent : WidgetColors.text)
         .multilineTextAlignment(.trailing)
         .frame(width: width)
     }

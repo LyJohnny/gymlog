@@ -36,7 +36,7 @@ struct ActiveSetView: View {
                     .buttonStyle(.borderedProminent)
                     .buttonBorderShape(.roundedRectangle(radius: 14))
                     .tint(WatchTheme.good)
-                    .foregroundStyle(.black)
+                    .foregroundStyle(WatchTheme.onGood)
                     .frame(maxWidth: .infinity)
                     .onAppear { load(set) }
                     .onChange(of: set.id) { load(set) }
@@ -73,7 +73,7 @@ struct ActiveSetView: View {
             HStack(spacing: 4) {
                 Text("Set \(pos.number) of \(pos.count)")
                 if let letter = set.type.letter {
-                    Text(letter).foregroundStyle(set.type == .warmup ? .orange : set.type == .drop ? .purple : WatchTheme.danger)
+                    Text(letter).foregroundStyle(set.type == .warmup ? WatchTheme.warmup : set.type == .drop ? WatchTheme.drop : WatchTheme.danger)
                 }
             }
             .font(.system(size: 13))
@@ -118,7 +118,7 @@ struct ActiveSetView: View {
                     HStack {
                         Text(set.type.letter ?? "\(i + 1)").frame(width: 18, alignment: .leading)
                         Text(Fmt.set(weight: set.shownWeight, reps: set.shownReps))
-                            .foregroundStyle(set.isDone ? .white : WatchTheme.textDim)
+                            .foregroundStyle(set.isDone ? WatchTheme.text : WatchTheme.textDim)
                         Spacer()
                         if set.isDone { Image(systemName: "checkmark").foregroundStyle(WatchTheme.good) }
                     }

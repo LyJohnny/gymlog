@@ -24,6 +24,7 @@ struct TemplateEditorView: View {
                     TextField("Template name", text: $name)
                         .font(.system(size: 18, weight: .semibold))
                 }
+                .listRowBackground(Theme.card)
                 ForEach($exercises) { $ex in
                     Section {
                         HStack {
@@ -53,6 +54,7 @@ struct TemplateEditorView: View {
                             .accessibilityLabel("Remove \(ex.exercise.name)")
                         }
                     }
+                    .listRowBackground(Theme.card)
                 }
                 .onMove { exercises.move(fromOffsets: $0, toOffset: $1) }
                 Section {
@@ -85,10 +87,10 @@ struct TemplateEditorView: View {
             Text(set.wrappedValue.type.letter ?? "\(number)").frame(width: 34).font(.system(size: 15, weight: .semibold))
             TextField("lbs", value: set.weight, format: .number)
                 .keyboardType(.decimalPad).multilineTextAlignment(.center)
-                .padding(.vertical, 6).background(Theme.field, in: RoundedRectangle(cornerRadius: 6))
+                .padding(.vertical, 6).background(Theme.field, in: RoundedRectangle(cornerRadius: Theme.fieldRadius, style: .continuous))
             TextField("reps", value: set.reps, format: .number)
                 .keyboardType(.numberPad).multilineTextAlignment(.center)
-                .padding(.vertical, 6).background(Theme.field, in: RoundedRectangle(cornerRadius: 6))
+                .padding(.vertical, 6).background(Theme.field, in: RoundedRectangle(cornerRadius: Theme.fieldRadius, style: .continuous))
             Picker("Rest", selection: set.rest) {
                 ForEach(WorkoutLogic.restChoices, id: \.self) { s in
                     Text(s == 0 ? "Off" : Fmt.clock(TimeInterval(s))).tag(s)
