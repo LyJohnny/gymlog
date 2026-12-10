@@ -32,13 +32,22 @@ public enum ExerciseLibrary {
 
     public static func bodyPart(for name: String) -> BodyPart { item(named: name)?.bodyPart ?? .other }
 
-    /// Inserts library exercises that are not in the store yet (matched by name). Returns how many were added.
+    /// Gives built-in exercises their stable `libraryKey` (stores from before the key existed: matched by current name,
+    /// custom exercises skipped), then inserts library exercises that are not in the store yet. An item counts as present
+    /// when an exercise has its key or its name, so a renamed built-in is not added again. Returns how many were added.
     @discardableResult
     public static func seed(into context: ModelContext) throws -> Int {
-        let existing = Set(try context.fetch(FetchDescriptor<Exercise>()).map { $0.name.lowercased() })
+        let all = try context.fetch(FetchDescriptor<Exercise>())
+        for e in all where e.libraryKey == nil && !e.isCustom {
+            e.libraryKey = item(named: e.name)?.name
+        }
+        let names = Set(all.map { $0.name.lowercased() })
+        let keys = Set(all.compactMap(\.libraryKey))
         var added = 0
-        for item in items where !existing.contains(item.name.lowercased()) {
-            context.insert(Exercise(name: item.name, category: item.category, bodyPart: item.bodyPart))
+        for item in items where !keys.contains(item.name) && !names.contains(item.name.lowercased()) {
+            let e = Exercise(name: item.name, category: item.category, bodyPart: item.bodyPart)
+            e.libraryKey = item.name
+            context.insert(e)
             added += 1
         }
         try context.save()

@@ -182,6 +182,7 @@ public enum StrongCSVImporter {
         func exercise(_ name: String) -> Exercise {
             if let e = exercises[name.lowercased()] { return e }
             let e = Exercise(name: name, category: ExerciseLibrary.category(for: name), bodyPart: ExerciseLibrary.bodyPart(for: name))
+            e.libraryKey = ExerciseLibrary.item(named: name)?.name
             context.insert(e)
             exercises[name.lowercased()] = e
             summary.exercises += 1

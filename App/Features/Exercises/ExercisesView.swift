@@ -95,7 +95,7 @@ struct ExercisesView: View {
                                 isPresented: Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } }),
                                 titleVisibility: .visible, presenting: pendingDelete) { e in
                 Button("Delete Exercise", role: .destructive) {
-                    context.delete(e); try? context.save()
+                    try? DataReset.delete(e, context: context, photosDirectory: MediaLibrary.photosDirectory)
                     pendingDelete = nil
                 }
             } message: { _ in
@@ -149,7 +149,7 @@ struct ExercisesView: View {
 
     private func row(_ e: Exercise) -> some View {
         HStack(spacing: 12) {
-            ExerciseThumb(exercise: e)
+            ExerciseThumb(exercise: e, identifier: "exerciseThumb")
             VStack(alignment: .leading, spacing: 2) {
                 Text(e.name).font(.system(size: 16, weight: .semibold)).foregroundStyle(Theme.text)
                 Text(e.bodyPart.displayName).font(.system(size: 14)).foregroundStyle(Theme.textDim)

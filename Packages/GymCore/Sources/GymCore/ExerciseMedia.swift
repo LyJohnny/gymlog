@@ -10,8 +10,10 @@ public struct ExerciseMedia: Sendable {
         public var tips: [String]?
         public var primaryMuscles: [String]
         public var secondaryMuscles: [String]
-        /// 0 or 2 file names in `images/`: relaxed, then contracted position.
+        /// 0-2 file names in `images/`: relaxed, then contracted position (or one picture showing both).
         public var images: [String]
+        /// "Similar: Lat Pulldown (V-bar)" when the pictures show a related movement, not this exact exercise.
+        public var imageNote: String?
     }
 
     public let entries: [String: Entry]
@@ -21,8 +23,16 @@ public struct ExerciseMedia: Sendable {
         entries = Dictionary(list.map { ($0.name, $0) }, uniquingKeysWith: { a, _ in a })
     }
 
-    /// Exact exercise name ("Chest Press (Machine)"); custom exercises have no entry.
+    /// Exact built-in name ("Chest Press (Machine)"); custom exercises have no entry.
     public func entry(named name: String) -> Entry? { entries[name] }
+
+    /// By the exercise's stable library key, so a renamed built-in keeps its pictures. Custom exercises: nil.
+    public func entry(for exercise: Exercise) -> Entry? { exercise.mediaKey.flatMap { entries[$0] } }
+}
+
+extension Exercise {
+    /// `libraryKey`, or (before the launch backfill has run) the name of a non-custom exercise.
+    public var mediaKey: String? { libraryKey ?? (isCustom ? nil : name) }
 }
 
 /// The user's own exercise photos: downscaled JPEGs in one folder (the App Group container in the app).
@@ -55,5 +65,11 @@ public enum ExercisePhotoFiles {
 
     public static func remove(_ name: String, in directory: URL) {
         try? FileManager.default.removeItem(at: directory.appending(path: name))
+    }
+
+    /// Empties the folder (keeps the folder itself).
+    public static func removeAll(in directory: URL) {
+        let files = (try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)) ?? []
+        for file in files { try? FileManager.default.removeItem(at: file) }
     }
 }

@@ -241,21 +241,12 @@ struct ProfileSettingsView: View {
         }
     }
 
-    /// Deletes every workout, template, exercise and measurement, then restores the built-in exercise list.
+    /// Deletes every workout, template, exercise, measurement and exercise photo, then restores the built-in exercise list.
     private func deleteAll() {
         guard deleteText == "DELETE" else { return }
         if session.activeWorkout != nil { session.cancel() }
         do {
-            try context.delete(model: SetEntry.self)
-            try context.delete(model: WorkoutExercise.self)
-            try context.delete(model: Workout.self)
-            try context.delete(model: TemplateSet.self)
-            try context.delete(model: TemplateExercise.self)
-            try context.delete(model: WorkoutTemplate.self)
-            try context.delete(model: Exercise.self)
-            try context.delete(model: BodyMeasurement.self)
-            try context.save()
-            _ = try ExerciseLibrary.seed(into: context)
+            try DataReset.deleteAll(context: context, photosDirectory: MediaLibrary.photosDirectory)
             deleted = true
             exportURL = nil
         } catch {

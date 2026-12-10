@@ -15,6 +15,9 @@ public final class Exercise {
     public var photoFileName: String?
     /// Machine settings that stay with the exercise ("Seat 4, pin 7"), shown under its name in a workout.
     public var pinnedNote: String?
+    /// Original built-in name ("Lat Pulldown (Cable)") for library exercises; nil for custom ones. Set when seeded or
+    /// imported, backfilled by `ExerciseLibrary.seed`, never changed by a rename. Pictures and how-tos are looked up by it.
+    public var libraryKey: String?
 
     @Relationship(deleteRule: .nullify, inverse: \WorkoutExercise.exercise)
     public var workoutEntries: [WorkoutExercise] = []

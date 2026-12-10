@@ -32,6 +32,7 @@ final class ProfileDashboardModel {
 
 struct ProfileView: View {
     @Environment(\.modelContext) private var context
+    @Environment(WorkoutSession.self) private var session
     @AppStorage(AppSettings.Key.weeklyGoal, store: GymStore.sharedDefaults) private var weeklyGoal = 3
     @State private var model = ProfileDashboardModel.shared
     @State private var countMode: CountMode = .gymDays
@@ -64,7 +65,6 @@ struct ProfileView: View {
                 .onAppear {
                     #if DEBUG
                     let screen = UserDefaults.standard.string(forKey: "gymlogScreen")
-                    if screen == "settings" || screen == "settingsData" { showSettings = true }
                     if screen == "muscles" {
                         Task { try? await Task.sleep(for: .seconds(2)); withAnimation { proxy.scrollTo("muscles", anchor: .top) } }
                     }
@@ -82,6 +82,17 @@ struct ProfileView: View {
             .sheet(isPresented: $showSettings) {
                 ProfileSettingsView()
             }
+            #if DEBUG
+            .task {
+                // `-gymlogScreen settings|settingsData`: a restored workout sheet is up at launch and SwiftUI drops a
+                // second sheet presented over it, so wait until it is minimised (WorkoutDebug does that) and gone.
+                let screen = UserDefaults.standard.string(forKey: "gymlogScreen")
+                guard screen == "settings" || screen == "settingsData" else { return }
+                while session.isExpanded || session.presentedSummary != nil { try? await Task.sleep(for: .milliseconds(200)) }
+                try? await Task.sleep(for: .milliseconds(700))
+                showSettings = true
+            }
+            #endif
             .task(id: showSettings) {
                 if !showSettings { await model.refresh(container: context.container) }
             }
