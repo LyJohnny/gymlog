@@ -64,12 +64,30 @@ public struct WatchSnapshot: Codable, Equatable, Sendable {
         public var name: String
         public var startedAt: Date
         public var exercises: [Exercise]
+        /// Start of the current active stretch (the last resume, else `startedAt`); the watch's Health session for it
+        /// starts here. nil from phones before pausing existed.
+        public var stretchStart: Date?
+        /// When the workout was last paused (before the current stretch), if ever.
+        public var lastPausedAt: Date?
 
-        public init(id: UUID, name: String, startedAt: Date, exercises: [Exercise]) {
+        public init(id: UUID, name: String, startedAt: Date, exercises: [Exercise], stretchStart: Date? = nil,
+                    lastPausedAt: Date? = nil) {
             self.id = id
             self.name = name
             self.startedAt = startedAt
             self.exercises = exercises
+            self.stretchStart = stretchStart
+            self.lastPausedAt = lastPausedAt
+        }
+    }
+
+    /// A paused workout and when it was paused (the watch ends that workout's Health session there).
+    public struct PausedWorkout: Codable, Equatable, Sendable {
+        public var id: UUID
+        public var pausedAt: Date
+        public init(id: UUID, pausedAt: Date) {
+            self.id = id
+            self.pausedAt = pausedAt
         }
     }
 
@@ -89,9 +107,12 @@ public struct WatchSnapshot: Codable, Equatable, Sendable {
     /// Ids of the most recent commands the phone has processed (newest last), so the watch can drop them from its queue.
     public var processedCommandIDs: [UUID]
     public var generatedAt: Date
+    /// Paused workouts (nil from phones before pausing existed).
+    public var paused: [PausedWorkout]?
 
     public init(templates: [Template] = [], active: ActiveWorkout? = nil, rest: RestTimerState? = nil,
-                processedCommandIDs: [UUID] = [], generatedAt: Date = Date()) {
+                processedCommandIDs: [UUID] = [], generatedAt: Date = Date(), paused: [PausedWorkout]? = nil) {
+        self.paused = paused
         self.templates = templates
         self.active = active
         self.rest = rest

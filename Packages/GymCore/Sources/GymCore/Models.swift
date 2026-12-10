@@ -140,8 +140,15 @@ public final class Workout {
     public var templateID: UUID?
     /// When it was paused; nil while active or finished. A paused workout is unfinished but not the active one.
     public var pausedAt: Date?
-    /// Seconds spent paused in earlier pause/resume rounds (not counting a pause still running). Excluded from duration.
+    /// Seconds spent paused in earlier pause/resume rounds (not counting a pause still running). Total of
+    /// `pauseSpans`; on its own only for workouts paused before spans were recorded.
     public var pausedSeconds: Double?
+    /// Earlier pauses as absolute dates, flat pairs [start1, end1, start2, end2, ...]. Duration subtracts only the part
+    /// of each that lies inside [startedAt, end], so editing the start or end never gives a nonsensical duration.
+    public var pauseSpans: [Date]?
+    /// When the current active stretch began (the last resume); nil if never resumed. The watch's Health session for
+    /// this stretch starts here (`HealthSessionPlan`).
+    public var resumedAt: Date?
 
     @Relationship(deleteRule: .cascade, inverse: \WorkoutExercise.workout)
     public var entries: [WorkoutExercise] = []
@@ -160,11 +167,39 @@ public final class Workout {
     /// Unfinished and paused.
     public var isPaused: Bool { endedAt == nil && pausedAt != nil }
     /// Seconds from start to end (to the pause while paused, to `now` while active), minus the time spent paused.
+    /// Never more than end - start, never negative.
     public func duration(now: Date = Date()) -> TimeInterval {
-        max(0, (endedAt ?? pausedAt ?? now).timeIntervalSince(startedAt) - (pausedSeconds ?? 0))
+        let end = endedAt ?? pausedAt ?? now
+        return max(0, end.timeIntervalSince(startedAt) - pausedTime(until: end))
     }
-    /// `startedAt` moved later by the time spent paused, so a clock counting up from it shows the honest duration.
-    public var clockStart: Date { startedAt.addingTimeInterval(pausedSeconds ?? 0) }
+
+    /// Closed pauses that lie inside [startedAt, end] (clamped), in seconds.
+    public func pausedTime(until end: Date) -> TimeInterval {
+        let window = max(0, end.timeIntervalSince(startedAt))
+        guard let spans = pauseSpans, spans.count >= 2 else { return min(pausedSeconds ?? 0, window) }
+        var total: TimeInterval = 0
+        for i in stride(from: 0, to: spans.count - 1, by: 2) {
+            let from = max(spans[i], startedAt), to = min(spans[i + 1], end)
+            if to > from { total += to.timeIntervalSince(from) }
+        }
+        return min(total, window)
+    }
+
+    /// `startedAt` moved later by the paused time, so a clock counting up from it shows the honest duration
+    /// (stable while active: closed pauses only).
+    public func clockStart(now: Date = Date()) -> Date {
+        startedAt.addingTimeInterval(pausedTime(until: endedAt ?? pausedAt ?? now))
+    }
+
+    /// Times typed in an editor replace what was recorded: start/end become exactly these and the recorded pauses
+    /// are dropped, so 1:00-2:30 is 90 min even if the workout had a 2 h pause. History's start/end editor calls this.
+    public func resetPausedTime(forEditedStart start: Date, end: Date?) {
+        startedAt = start
+        if let end { endedAt = max(end, start) }
+        pausedSeconds = nil
+        pauseSpans = nil
+        resumedAt = nil
+    }
 }
 
 @Model

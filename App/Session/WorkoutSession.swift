@@ -149,7 +149,9 @@ final class WorkoutSession {
         guard let workout = activeWorkout else { return }
         recordRestTaken(now: now)
         setTimer(nil)
-        WorkoutPause.pause(workout, now: now)
+        // A planned end ("Adjust Start/End Time") earlier than now is kept as the pause moment, so finishing it from
+        // the Start screen later still ends it there.
+        WorkoutPause.pause(workout, now: WorkoutPause.pauseMoment(planned: plannedEnd, now: now))
         activeWorkout = nil
         plannedEnd = nil
         isExpanded = false
@@ -393,25 +395,18 @@ final class WorkoutSession {
             if isActive { cancel() } else { context.delete(workout); save() }
             return nil
         }
-        workout.endedAt = end
-        workout.pausedAt = nil
         if isActive {
             activeWorkout = nil
             plannedEnd = nil
         }
         previousCache = [:] // the finished workout may now be another exercise's "Previous"
-        let template = template(for: workout)
-        template?.lastPerformedAt = workout.startedAt
+        // One close + merge for every finish path (sheet, Start's paused list, "Finish it and start new", watch): by
+        // origin, never removing anything, never over a template a later-ended workout already updated.
+        let outcome = WorkoutFinish.close(workout, at: end, template: template(for: workout),
+                                          alwaysUpdateTemplate: settings.alwaysUpdateTemplate)
         save()
         try? Stats.recomputePRs(for: workout.entries.compactMap(\.exercise), in: context)
-
-        // One merge for every finish path (sheet, "Finish it and start new", watch): by origin, never removing anything.
-        let wouldUpdate = template.map { TemplateMerge.mergeIntoTemplate(workout, into: $0, apply: false) } ?? false
-        let autoUpdate = wouldUpdate && settings.alwaysUpdateTemplate
-        if autoUpdate, let template {
-            TemplateMerge.mergeIntoTemplate(workout, into: template)
-            save()
-        }
+        let wouldUpdate = outcome.wouldUpdateTemplate, autoUpdate = outcome.templateUpdated
         let number = (try? context.fetchCount(FetchDescriptor<Workout>(predicate: #Predicate { $0.endedAt != nil }))) ?? 0
         let summary = FinishSummary(workout: workout, duration: workout.duration(), volume: Stats.volume(workout),
                                     prCount: Stats.prCount(workout), workoutNumber: number,
@@ -556,7 +551,7 @@ final class WorkoutSession {
                       exerciseName: next?.exerciseName ?? owner?.workoutExercise?.exercise?.name ?? "",
                       nextSetText: next?.text ?? (owner == nil ? "" : "Last set done"),
                       nextSetNumber: next?.number, setCount: next?.count,
-                      workoutName: activeWorkout?.name, workoutStartedAt: activeWorkout?.clockStart)
+                      workoutName: activeWorkout?.name, workoutStartedAt: activeWorkout?.clockStart(now: now))
     }
 
     /// The next unchecked set of the same exercise after `set`: "90 lb x 8 (set 3 of 4)" with placeholders filled in.

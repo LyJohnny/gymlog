@@ -53,7 +53,7 @@ import Testing
         #expect(WorkoutPause.resume(w, now: at(40)))
         #expect(w.pausedSeconds == 1800 && w.pausedAt == nil)
         #expect(w.duration(now: at(45)) == 900)
-        #expect(w.clockStart == at(30))
+        #expect(w.clockStart(now: at(45)) == at(30))
         WorkoutPause.pause(w, now: at(50))
         WorkoutPause.resume(w, now: at(60))
         #expect(w.pausedSeconds == 2400)
@@ -127,14 +127,14 @@ import Testing
 
         #expect(QuickSet.activeWorkout(in: f.context)?.id == c.id)
         #expect(WorkoutPause.pausedWorkouts(in: f.context).map(\.id) == [b.id, a.id]) // most recently paused first
-        #expect(WorkoutPause.enforceSingleActive(in: f.context, now: at(11)) == 0)
+        #expect(WorkoutPause.enforceSingleActive(in: f.context) == 0)
         #expect(c.isActive && a.isPaused && b.isPaused)
 
         // Repair: two active (should never happen) -> the newest stays active, the other is paused.
         WorkoutPause.resume(a, now: at(12))
-        #expect(WorkoutPause.enforceSingleActive(in: f.context, now: at(13)) == 1)
+        #expect(WorkoutPause.enforceSingleActive(in: f.context) == 1)
         try f.context.save()
-        #expect(c.isActive && a.isPaused && a.pausedAt == at(13))
+        #expect(c.isActive && a.isPaused && a.pausedAt == at(12)) // its last activity (the resume), not launch
         #expect(QuickSet.activeWorkout(in: f.context)?.id == c.id)
     }
 

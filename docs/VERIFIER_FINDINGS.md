@@ -72,3 +72,22 @@ Verdict on the id-based merge: all six round-3 repros pass, 300-mix fuzz (dry ru
 | R4-4 | P3 | A workout in progress during the upgrade loses its origins (not merged; ticks use last time) | none | known limit |
 
 Not checked in any round: the store upgrade on a real device, watch transport, the "Finish It and Start New" update prompt in the simulator.
+
+
+# Pause (Round 5, 2026-12-10, re-check of 599216d)
+
+Unit tests for pause/resume: `WorkoutPauseTests` (9, not 10 as first reported) + `PauseRound5Tests` (13).
+
+| # | Sev | Finding | Fix | Test | Status |
+|---|---|---|---|---|---|
+| P5-1 | P2 | Watch Health workouts overlapped and counted the pause (resume restarted the session at the original start) | One Health session per active stretch: `HealthSessionPlan.step` ends the running session at the pause (snapshot `paused[]`, or the resumed workout's `lastPausedAt` if the paused snapshot was missed) and starts the next at the stretch start (`Workout.resumedAt`, sent as `stretchStart`), never before the previous end; `Watch/WorkoutManager.sync(snapshot:)` | `healthSessionsForTheVerifierRepro`, `healthSessionsWhenTheWatchMissedSnapshots`, `healthSessionStartIsCappedAndNothingToDoWhenUnchanged` | fixed (logic); real watch not checked |
+| P5-2 | P3 | Launch repair paused a stray active workout at launch (invented 120 h) | Paused at its last activity (latest checked set, last resume, else start): `WorkoutPause.lastActivity` | `strayActivePausedAtItsLastActivity` | fixed |
+| P5-3 | P3 | Finishing an older paused workout moved `lastPerformedAt` back and auto-merged older values | `WorkoutFinish.close`: `lastPerformedAt` never moves back; no automatic merge when the template's `lastPerformedAt` is after this workout's end (the "Update Template?" prompt can still apply it) | `olderPausedWorkoutDoesNotRollTemplateBack`, `sessionFinishOfAnOlderPausedWorkoutSkipsTheAutomaticMerge`, `sessionFinishAfterResumeMergesBecauseItEndedLast` | fixed |
+| P5-4 | P3 | Start moved into a pause gave duration 0; a planned end was dropped on pause | Pauses stored as absolute spans (`pauseSpans`); `Workout.pausedTime(until:)` counts only the part inside [start, end]; a planned end earlier than now becomes the pause moment (`WorkoutPause.pauseMoment`) | `startMovedIntoAPauseClampsThePausedTime`, `plannedEndIsKeptAsThePauseMoment` | fixed |
+| P5-5 | P3 | Workout resumed days later and finished today missing from Start's "Today" | Start queries `WorkoutPause.finished(endedSince:)` | `todayIncludesWorkoutsEndedTodayThatStartedEarlier` | fixed |
+| P5-6 | P3 | Day duration (first start to last end) counts pauses and gaps | `WorkoutPause.activeTime(of:)` (sum of durations); widget "last workout" uses it | `visitActiveTimeLeavesOutPausesAndGaps`; `weekStreakLastDayAndCalendar` now expects 22 min, not the 27 min span | fixed (widget) |
+| P5-6b | P3 | History day header (`Stats.GymDay.duration`) still shows the span | switch to `WorkoutPause.activeTime(of:)` | - | pending (history/stats owner) |
+| P5-6c | P3 | History start/end editor leaves recorded pauses, so 1:00-2:30 over a 2 h pause shows 0 | call `Workout.resetPausedTime(forEditedStart:end:)` when saving edited times | `editedTimesReplaceRecordedPauses` | pending (history/stats owner) |
+| P5-7 | P3 | No test touched the WorkoutSession finish path | Bookkeeping moved to GymCore `WorkoutFinish.close` (called by `WorkoutSession.finish`) with 3 unit tests; 3 UI tests: `testFinishPausedFromStartWithoutResuming`, `testFinishCurrentAndResume`, `testPauseItAndStartNewFromATemplate` | see left | fixed |
+
+Mutation check: reverting each fix (pause at launch, templateIsNewer false, no clamp, watch end = now, old Today predicate) fails the matching tests above.

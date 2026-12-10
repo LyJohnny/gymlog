@@ -1,4 +1,5 @@
 import Foundation
+import GymCore
 import HealthKit
 import Observation
 
@@ -13,23 +14,25 @@ final class WorkoutManager: NSObject {
     @ObservationIgnored private let store = HKHealthStore()
     @ObservationIgnored private var session: HKWorkoutSession?
     @ObservationIgnored private var builder: HKLiveWorkoutBuilder?
-    @ObservationIgnored private var runningFor: UUID?
+    /// The active stretch the running session covers (`HealthSessionPlan`).
+    @ObservationIgnored private var runningFor: HealthStretch?
 
-    /// Starts for a workout id, or ends (saving to Health) when `workoutID` is nil.
-    func sync(workoutID: UUID?, startedAt: Date?) {
-        guard workoutID != runningFor else { return }
-        if runningFor != nil { end() }
-        if let workoutID, let startedAt { start(id: workoutID, startedAt: startedAt) }
+    /// One Health session per active stretch of the phone's workout: ends the running one at the pause / finish /
+    /// switch and starts the next at its stretch start, so saved Health workouts never overlap or contain a pause.
+    func sync(snapshot: WatchSnapshot, now: Date = Date()) {
+        guard let step = HealthSessionPlan.step(running: runningFor, snapshot: snapshot, now: now) else { return }
+        if runningFor != nil { end(at: step.endAt ?? now) }
+        if let stretch = step.start, let startAt = step.startAt { start(stretch, at: startAt) }
     }
 
-    private func start(id: UUID, startedAt: Date) {
+    private func start(_ stretch: HealthStretch, at start: Date) {
         guard HKHealthStore.isHealthDataAvailable() else { return }
-        runningFor = id
+        runningFor = stretch
         let share: Set<HKSampleType> = [HKObjectType.workoutType()]
         let read: Set<HKObjectType> = [HKQuantityType(.heartRate), HKQuantityType(.activeEnergyBurned)]
         store.requestAuthorization(toShare: share, read: read) { [weak self] ok, _ in
             Task { @MainActor in
-                guard let self, ok, self.runningFor == id, self.session == nil else { return }
+                guard let self, ok, self.runningFor == stretch, self.session == nil else { return }
                 let config = HKWorkoutConfiguration()
                 config.activityType = .traditionalStrengthTraining
                 config.locationType = .indoor
@@ -39,22 +42,21 @@ final class WorkoutManager: NSObject {
                 builder.delegate = self
                 self.session = session
                 self.builder = builder
-                // Started on the phone earlier? Count from the real start (capped so a stale workout is not hours long).
-                let start = max(startedAt, Date().addingTimeInterval(-3 * 3600))
+                // From the stretch start (already capped by HealthSessionPlan so a stale workout is not hours long).
                 session.startActivity(with: start)
                 builder.beginCollection(withStart: start) { _, _ in }
             }
         }
     }
 
-    private func end() {
+    private func end(at endDate: Date) {
         runningFor = nil
         heartRate = nil
         guard let session, let builder else { return }
         self.session = nil
         self.builder = nil
         session.end()
-        builder.endCollection(withEnd: Date()) { _, _ in
+        builder.endCollection(withEnd: endDate) { _, _ in
             builder.finishWorkout { _, _ in }
         }
     }

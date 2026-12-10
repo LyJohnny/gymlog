@@ -54,10 +54,14 @@ final class PhoneWatchBridge: NSObject {
                                               placeholderReps: i < p.count ? p[i].reps : nil,
                                               isDone: s.isCompleted, restSeconds: s.restSeconds)
                     })
-            })
+            }, stretchStart: w.resumedAt ?? w.startedAt, lastPausedAt: WorkoutPause.lastPauseStart(w))
+        }
+        // The watch ends a paused workout's Health session at its pause (HealthSessionPlan).
+        let paused = WorkoutPause.pausedWorkouts(in: context).compactMap { w in
+            w.pausedAt.map { WatchSnapshot.PausedWorkout(id: w.id, pausedAt: $0) }
         }
         return WatchSnapshot(templates: templates, active: active, rest: session.restTimer,
-                             processedCommandIDs: commandLog.ids, generatedAt: Date())
+                             processedCommandIDs: commandLog.ids, generatedAt: Date(), paused: paused)
     }
 
     private func payload() -> [String: Any]? {

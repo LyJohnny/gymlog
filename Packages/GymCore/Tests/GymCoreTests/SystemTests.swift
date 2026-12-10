@@ -211,7 +211,7 @@ private func active(_ ctx: ModelContext, _ ex: Exercise, count: Int, templateID:
         #expect(s.lastWorkoutName == "Leg Curl")
         #expect(s.lastDay?.workoutNames == ["Chest Press (Machine)", "Leg Curl"])
         #expect(s.lastDay?.volume == 2440.0)
-        #expect(s.lastDay?.duration == 1620.0) // 19:00 to 19:27
+        #expect(s.lastDay?.duration == 1320.0) // time trained: 10 + 12 min (not the 19:00-19:27 span)
         #expect(s.upNext.map(\.name) == ["Never", "Old"])
         #expect(s.workoutDaysInMonth == [3, 8, 9])
         #expect(s.monthStart == at("2026-12-01 00:00:00"))

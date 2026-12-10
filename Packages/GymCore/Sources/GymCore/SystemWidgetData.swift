@@ -54,7 +54,7 @@ public enum WidgetData {
             let day = calendar.startOfDay(for: last.startedAt)
             let sameDay = finished.filter { calendar.startOfDay(for: $0.startedAt) == day }
             if let gymDay = Stats.gymDays(sameDay, calendar: calendar).first {
-                s.lastDay = .init(date: day, workoutNames: gymDay.workouts.map(\.name), duration: gymDay.duration,
+                s.lastDay = .init(date: day, workoutNames: gymDay.workouts.map(\.name), duration: WorkoutPause.activeTime(of: gymDay.workouts),
                                   volume: gymDay.volume)
             }
         }

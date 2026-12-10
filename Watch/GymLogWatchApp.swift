@@ -37,11 +37,11 @@ struct WatchRootView: View {
                 ActiveSetView(store: store, heartRate: workout.heartRate)
             }
         }
-        .onChange(of: store.snapshot.active?.id, initial: true) {
+        .onChange(of: HealthSessionPlan.target(store.snapshot), initial: true) {
             #if DEBUG
             if WatchDebug.isAutomated { return }
             #endif
-            WorkoutManager.shared.sync(workoutID: store.snapshot.active?.id, startedAt: store.snapshot.active?.startedAt)
+            WorkoutManager.shared.sync(snapshot: store.snapshot)
         }
         #if DEBUG
         // `-gymlogWatchAutoStart YES`: start the first template once a fresh phone snapshot arrives (round-trip test).

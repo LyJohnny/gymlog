@@ -63,8 +63,8 @@ struct StartView: View {
 
     init() {
         let start = Calendar.current.startOfDay(for: Date())
-        _today = Query(filter: #Predicate<Workout> { $0.startedAt >= start && $0.endedAt != nil },
-                       sort: \Workout.startedAt)
+        // Ended today (a workout paused days ago and finished today counts today).
+        _today = Query(filter: WorkoutPause.finished(endedSince: start), sort: \Workout.startedAt)
         _paused = Query(filter: #Predicate<Workout> { $0.endedAt == nil && $0.pausedAt != nil },
                         sort: \Workout.pausedAt, order: .reverse)
     }

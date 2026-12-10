@@ -169,4 +169,79 @@ final class PauseTests: GymLogUITestCase {
         app.buttons["Discard Workout"].tap()
         XCTAssert(waitGone(card))
     }
+
+    // MARK: Session flows (WorkoutSession.finish / pause / resume driven through the UI)
+
+    /// Finish a paused workout from Start without resuming: the same finish prompt, summary and History card.
+    func testFinishPausedFromStartWithoutResuming() {
+        launch(extra: ["-gymlogResetTemplate", first])
+        templateCard(first).tap()
+        wait(app.buttons["check-0-0"]).tap()
+        wait(app.buttons["pauseButton"]).tap()
+        XCTAssert(waitGone(app.buttons["finishButton"]))
+        backToTop()
+        wait(app.buttons["pausedMenu-\(first)"]).tap()
+        wait(app.buttons["Finish"]).tap()
+        wait(app.buttons["Discard Unfinished Sets"]).tap() // 3 unchecked sets: same prompt as the sheet
+        wait(app.staticTexts["Great Job!"], 5)
+        app.buttons["summaryDone"].tap()
+        if app.alerts.buttons["Keep Original"].waitForExistence(timeout: 1) { app.alerts.buttons["Keep Original"].tap() }
+        XCTAssert(waitGone(pausedCard(first)))
+        XCTAssertFalse(app.buttons["miniBar"].exists, "finishing a paused workout must not leave anything active")
+        XCTAssert(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Chest Press' AND label CONTAINS '1 set'")).firstMatch
+            .waitForExistence(timeout: 3) || app.staticTexts["Today"].exists)
+        tab("History")
+        let card = wait(app.buttons.matching(identifier: "historyCard").firstMatch)
+        XCTAssert(card.label.hasPrefix(first) && card.label.contains("1 × Chest"), card.label)
+    }
+
+    /// "Finish Current and Resume": the active workout lands in History, the paused one comes back intact.
+    func testFinishCurrentAndResume() {
+        launch(extra: ["-gymlogResetTemplate", first])
+        templateCard(first).tap()
+        wait(app.buttons["check-0-0"]).tap()
+        if app.buttons["timer-skip"].waitForExistence(timeout: 2) { app.buttons["timer-skip"].tap() }
+        app.buttons["pauseButton"].tap()
+        XCTAssert(waitGone(app.buttons["finishButton"]))
+        templateCard(second).tap()
+        wait(app.buttons["check-0-0"]).tap()
+        if app.buttons["timer-skip"].waitForExistence(timeout: 2) { app.buttons["timer-skip"].tap() }
+        minimiseSheet()
+        wait(app.buttons["miniBar"])
+        backToTop()
+        wait(pausedCard(first)).tap()
+        wait(app.buttons["Finish Current and Resume"]).tap()
+        if app.alerts.buttons["Keep Original"].waitForExistence(timeout: 2) { app.alerts.buttons["Keep Original"].tap() }
+        wait(app.buttons["finishButton"], 5)
+        XCTAssertEqual(app.buttons["check-0-0"].label, "Uncheck set") // A's checked set survived
+        XCTAssertFalse(el("restBar").exists)
+        minimiseSheet()
+        tab("History")
+        let card = wait(app.buttons.matching(identifier: "historyCard").firstMatch)
+        XCTAssert(card.label.hasPrefix(second), card.label)
+        cancelActiveWorkoutViaUI()
+    }
+
+    /// Tapping another template while one is active: "Pause It and Start New" pauses the current one.
+    func testPauseItAndStartNewFromATemplate() {
+        launch()
+        templateCard(first).tap()
+        wait(app.buttons["check-0-0"]).tap()
+        if app.buttons["timer-skip"].waitForExistence(timeout: 2) { app.buttons["timer-skip"].tap() }
+        minimiseSheet()
+        wait(app.buttons["miniBar"])
+        templateCard(second).tap()
+        wait(app.buttons["Pause It and Start New"]).tap()
+        wait(app.buttons["finishButton"], 5)
+        XCTAssert(app.staticTexts[second].exists || app.staticTexts.matching(NSPredicate(format: "label == %@", second)).count > 0)
+        minimiseSheet()
+        backToTop()
+        let card = wait(pausedCard(first))
+        XCTAssert(card.label.contains("1 of 4 sets"), card.label)
+        cancelActiveWorkoutViaUI()
+        app.buttons["pausedMenu-\(first)"].tap()
+        wait(app.buttons["Discard"]).tap()
+        wait(app.buttons["Discard Workout"]).tap()
+        XCTAssert(waitGone(card))
+    }
 }
