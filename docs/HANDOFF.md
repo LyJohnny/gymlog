@@ -22,14 +22,13 @@
 - Several older everkinetic drawings are cropped close-ups in one of their two frames (e.g. Deadlift (Dumbbell), Romanian Deadlift, Squat (Barbell), Chest Dip).
 - Watch saves the HealthKit workout; the phone must not also save one.
 
-## Installing on the iPhone (needs Johnny)
+## Installing on the iPhone (on hold until Johnny says go)
 
-1. Open `GymLog.xcodeproj` (run `xcodegen generate` first), pick your team under Signing for the three targets (GymLog, GymLogWidgets, GymLogWatch), or give the team id so it can go in `project.yml` as `DEVELOPMENT_TEAM`.
-2. The app uses an App Group, HealthKit (watch) and Time Sensitive notifications. A free Apple account signs for 7 days at a time and may refuse some of these; a paid account ($99/yr) does not expire weekly.
-3. Plug in the phone, select it, Run.
+Paid developer account; team is set in `project.yml` (`DEVELOPMENT_TEAM`) and Xcode is signed in. Not done yet, on Johnny's instruction (2026-12-10): no device build, nothing registered on the developer account.
+
+When he says go: phone plugged in, unlocked, trusted, Developer Mode on (also on the watch). The first device build registers three app ids, the App Group and the phone on his account; then install on phone and watch and check the "Not verified" list above.
 
 ## Open decisions
 
 - App name ("GymLog" is a working name).
-- Free or paid Apple developer account.
 - Later: machine/gym tag with separate history, gym check-in email, iCloud sync.
