@@ -110,3 +110,30 @@ History to show which body areas each day and week hit; wants to swipe between t
   accessibility XL, History list, Weeks, workout detail; after-only: history-axl, detail-axl).
 - Verified (iPhone 17 Pro simulator): `swift test` 185 passed; full UI suite "Executed 53 tests, with 0 failures",
   TEST SUCCEEDED; 0 new WidgetRenderer crash reports. Not on a real phone yet.
+
+### Pass 6: fonts, glass tab bar, softer cancel haptic (2026-12-11, build 2 feedback)
+Johnny (screenshot of the Profile stats grid): "idk why u used some weird font", wants a smaller iOS Liquid Glass bottom
+bar that shrinks on scroll "like youtube / instagram", and a gentler haptic on cancelling a workout.
+- **Fonts** (0262730): the expanded heavy `displayFont` ("Scoreboard" numerals) is gone; `numberFont` = SF Pro Bold,
+  regular width, monospaced digits (stat tiles and This week 30, finish 32, rest ring 44). `appFont` lost its width
+  option. Overline tracking 0.8 -> 0.3, History month heads 0.6 -> 0.3. Widgets, Live Activity and watch already used
+  plain system text styles (checked, nothing changed there).
+- **Tab bar** (bc5f824): system `TabView` bar (iOS 26 Liquid Glass) with icon + short label (Start tab label is now
+  "Start"), `.tabBarMinimizeBehavior(.onScrollDown)`, the workout mini bar as `.tabViewBottomAccessory(isEnabled:)`
+  (26.1+; on 26.0 it floats above the bar since 26.0 cannot hide an accessory without rebuilding the TabView).
+  `App/UI/GymTabBar.swift` became `App/UI/AppTab.swift` (titles + icons only). Note: the rename itself landed in
+  76b1a51 (a parallel docs commit picked up the staged `git mv`); the content change is in bc5f824.
+  Hard-won details: (1) system tab bar buttons carry no accessibility identifiers, tests find them by label in
+  `app.tabBars`; (2) minimised = one button left, value "Collapsed" — tap it to expand (`expandTabBar()`), the test
+  helper `tab()` does that; (3) a slow press-and-drag upward does not bring the bar back, a real flick does;
+  (4) tab swipe now offsets only the visible screen and ignores touches on the bar/accessory (class-name check
+  "TabBar"/"BottomAccessory" in `TabSwipe.swift`).
+- **Haptics** (f59f541): destructive prompt (cancel workout, discard paused, finish with unticked sets) = one light
+  impact (`Haptics.prompt`), was `.warning` notification.
+- Shots: `pass6-before-*` / `pass6-after-*` (four tabs at rest and scrolled, profile-week, profile-stats, rest-ring,
+  finish-summary, minibar, minibar-scrolled, history-axl; after-only reduce-transparency, taken with simctl after
+  writing `com.apple.Accessibility EnhancedBackgroundContrastEnabled`).
+- Verified (iPhone 17 Pro simulator, iOS 27.2): `swift test` 185 passed; full UI suite "Executed 54 tests, with 0
+  failures", TEST SUCCEEDED; 0 new WidgetRenderer crash reports. Reduce Transparency: bar and accessory turn opaque
+  (system). Accessibility XL: the bar keeps its size (system caps it). Not on a real phone yet; the iOS 26.0 fallback
+  for the mini bar was not run (simulator is 27.2).

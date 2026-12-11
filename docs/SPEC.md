@@ -12,26 +12,28 @@ notifies him, a Live Activity, widgets and a watch app. Then a few things Strong
 - Rest timers are per set and vary inside a workout (e.g. 1:30 after set 1, 1:40 after the rest). 45 s to 2:15.
 - So: starting a template must be 1 tap, finishing must be 1-2 taps, and the Start screen is the home screen.
 
-## Visual style: "Scoreboard" (pass 4, 2026-12-11; brief in docs/DESIGN-PASS4.md)
+## Visual style: "Scoreboard" (pass 4, 2026-12-11; brief in docs/DESIGN-PASS4.md; pass 6 changes below)
 
 Dark only. The numbers are the brand: quiet graphite chrome, big confident numerals, one electric blue that only
 means "live" or "the main action", green only for done, gold only for records. The app owns its frame: custom
-header on the four root screens, its own flat tab bar with a "now playing" workout bar, its own prompt cards.
+header on the four root screens, the system Liquid Glass tab bar (pass 6) with the "now playing" workout bar as its
+bottom accessory, its own prompt cards.
 Tokens live in `App/Theme.swift`; widgets (`WidgetColors`) and the watch (`WatchTheme`) still use the pass-3 values
 (same colours; their restyle is a later item that needs the real phone).
 
 Rules: (1) blue = live or primary only (running rest, focused field, Start tab, one main button per screen; everything
-else tappable is white or grey); (2) Scoreboard numerals (SF Pro Expanded Heavy, `displayFont`) for hero numbers only
-(pass 5: titles moved to plain SF Pro Bold, `titleFont`), standard-width monospaced digits in tables; (3) actions are capsules, containers 20-radius cards,
-inputs 10-radius; (4) no glass; (5) never slower: set table, keypad and rest timer keep their structure.
+else tappable is white or grey); (2) standard system font only, regular width, no
+custom, expanded or condensed faces anywhere (pass 6, owner: "I dont want weird fonts"; the expanded `displayFont`
+is gone): hero numbers are SF Pro Bold with monospaced digits (`numberFont`); (3) actions are capsules, containers
+20-radius cards, inputs 10-radius; (4) no glass of our own (the system tab bar and its accessory are glass); (5) never slower: set table, keypad and rest timer keep their structure.
 
 | Token | Value | Use |
 |---|---|---|
-| bg | #0E1116 | screen background, tab bar |
+| bg | #0E1116 | screen background |
 | card | #171C23, radius 20 continuous, no border | template/history/paused cards, each exercise in a workout, mini bar |
 | cardBorder | #232A33 | hairline: rest lines, column rules, underline-tab baseline |
 | field | #222933, radius 10 (pills, fields) / 12 (square keys) | number pills, inset fields, keypad keys, quiet capsules, header icon circles |
-| stroke | white 6% | 1 pt edge on floating things (prompt card, tab bar top) |
+| stroke | white 6% | 1 pt edge on floating things (prompt card, iOS 26.0 mini bar) |
 | scrim | black 55% | behind prompt cards |
 | text | #F2F5F8 | primary, exercise names (15.6:1 on card) |
 | textDim | #8792A0 | secondary, overlines, "..." glyphs, idle tab icons (the dimmest text allowed) |
@@ -46,29 +48,34 @@ inputs 10-radius; (4) no glass; (5) never slower: set table, keypad and rest tim
 | heat1-4 | #1D4268 / #2A6BB0 / #3EA6FF / #8CCBFF | weekly muscle load 1-4 / 5-9 / 10-14 / 15+ sets (not wired yet) |
 
 Type (all `appFont`, so everything scales with Dynamic Type): `titleFont(size)` = SF Pro Bold, standard width,
-tracking -0.4 (root screen titles 30); `displayFont(size)` = heavy, expanded, monospaced digits, tracking -0.3, numerals
-only (stat numbers 28-30, finish numbers, timer ring 40); user-typed names 24 bold standard width;
-card/exercise titles 17 semibold; body 15; captions 13 textDim; `Overline("...")` = 11 semibold, tracking 0.8, drawn
+tracking -0.4 (root screen titles 30); `numberFont(size)` = bold, standard width, monospaced digits, no
+tracking, big numbers only (stat tiles and This week 30, finish numbers 32, timer ring 44); user-typed names 24 bold standard width;
+card/exercise titles 17 semibold; body 15; captions 13 textDim; `Overline("...")` = 11 semibold, tracking 0.3 (was 0.8), drawn
 uppercase but read by VoiceOver as written (column heads, group heads, stat labels). Hero numbers: one line,
 `minimumScaleFactor(0.6)`, stop growing at accessibility 2 (`heroNumber()`).
 
 Components (App/UI/ and Theme.swift): `ScreenHeader` (overline + `titleFont` title, scrolls away, root screens hide the
 navigation bar; title id `screenTitle-<title>`), `HeaderIconButton` (40 pt field circle, 44 pt hit), `SearchField`
-(id `searchField`), `UnderlineTabs` / `PillPicker` (buttons `seg-<title>`), `GymTabBar` (`tabBar`, buttons
-`tab-profile|history|start|exercises`; drawn over a system `TabView` whose own bar is hidden, which keeps each
-screen's state and keeps hidden tabs away from VoiceOver), `PrimaryButtonStyle` (52 pt capsules: `.accent`, `.good`, `.tint` neutral,
+(id `searchField`), `UnderlineTabs` / `PillPicker` (buttons `seg-<title>`), `AppTab` (tab titles and icons for the
+system `TabView` in `RootView`; UI tests find the bar as `app.tabBars` and its buttons by label), `PrimaryButtonStyle` (52 pt capsules: `.accent`, `.good`, `.tint` neutral,
 `.danger` prompt-only, `.plainDanger` red text), `ChipLabel`/`EllipsisLabel` (grey "...", no fill), `AppPrompt`
-(PromptCard: radius 24, stroke, main action first, safe choice last as plain text, warning haptic when destructive),
+(PromptCard: radius 24, stroke, main action first, safe choice last as plain text, light-tap haptic when destructive),
 `Haptics` (prepared generators, gated by the Haptics setting: start medium, check rigid, uncheck soft, keypad soft /
-Next light / minus-plus selection, finish success, destructive prompt warning, tab change selection).
+Next light / minus-plus selection, finish success, destructive prompt light tap (pass 6, was the warning buzz), tab change selection; rest end success
+notification in `WorkoutSession`, watch rest end `.notification`).
 Spacing: 4-pt grid, screen margin 16, card padding 16.
 
-Tab bar: 4 icon-only tabs, Profile (person) / History (calendar) / Start Workout (plus in a capsule, default) /
-Exercises (dumbbell); outline when idle, filled + white when selected. Measure lives in Profile.
+Tab bar (pass 6): the system iOS 26 TabView bar, Liquid Glass, floating, with icon + short label: Profile (person) /
+History (calendar) / Start (plus.circle, default) / Exercises (dumbbell); selected = filled icon in accent (`.tint`).
+`.tabBarMinimizeBehavior(.onScrollDown)`: scrolling down shrinks it to a small pill with the current tab's icon,
+scrolling up (or tapping the pill) brings it back; works on all four tabs (UI test `Pass6ShotsTests`). The workout
+mini bar is `.tabViewBottomAccessory(isEnabled:)` (iOS 26.1+): full width above the bar, folded in beside the pill
+when minimised (`tabViewBottomAccessoryPlacement == .inline`: name and time, smaller, no chevron). On iOS 26.0 (no `isEnabled`) it
+floats above the bar with its own capsule. Reduce Transparency makes both opaque (system). Measure lives in Profile.
 Swipe sideways (pass 5, `App/UI/TabSwipe.swift`): a horizontal swipe on a root screen moves to the neighbouring tab
 (finger left = tab to the right); the screen follows the finger, slides out, the neighbour slides in (spring 0.3/0.85);
 past the first/last tab it rubber-bands; a quarter of the width or a flick commits. Reduce Motion: switches without
-sliding. Never on a pushed screen (system swipe-back wins), inside a sideways scroller (chip rows), slider, picker or
+sliding. Only the screen moves, the bar stays. Never on the tab bar or the workout accessory, on a pushed screen (system swipe-back wins), inside a sideways scroller (chip rows), slider, picker or
 switch, or for a leftward drag that starts on a list row (row swipe actions; a fast one is still the full-swipe Delete).
 
 ## Screens
@@ -93,7 +100,7 @@ switch, or for a leftward drag that starts on a list row (row swipe actions; a f
   and templates done today get a green check on their card.
 
 ### Active workout (sheet over the tabs, swipe down to minimise)
-- Minimised: bar above the tab bar with the workout name and, when resting, "Rest Timer - 1:35" in accent. Tap to expand.
+- Minimised: the tab bar's bottom accessory with the workout name and, when resting, "Rest Timer - 1:35" in accent. Tap to expand.
 - Header row: left = timer button (clock icon; while resting it becomes an accent pill with the live countdown; tap
   opens the timer panel), right = green "Finish".
 - Title (bold 22) + "..." chip: Edit Workout Name, Adjust Start/End Time, Add Note. Then date and live elapsed time.
