@@ -38,3 +38,13 @@ When he says go: phone plugged in, unlocked, trusted, Developer Mode on (also on
 
 - App name ("GymLog" is a working name).
 - Later: machine/gym tag with separate history, gym check-in email, iCloud sync.
+
+## Lesson: Live Activity renderer crash in the simulator (2026-12-10)
+
+- **Symptom:** macOS pop-up "WidgetRenderer_Activities quit unexpectedly", again and again during UI test runs. 26 crash reports between 6:26 and 7:22 PM ET, all `EXC_BREAKPOINT` in `LayoutSubview.place` under `GeometryReaderLayout.placeSubviews`, while the Dynamic Island resized.
+- **Cause (likely, not isolated):** polish pass 2 (5ed910b) put the rest countdown on a dark pill and sized it with `.fixedSize()` on a `Text(timerInterval:)`. A zero-length rest could also hand `ProgressView(timerInterval:)` an empty range.
+- **What did not work:** clicking Ignore (26 dialogs were queued behind each other); running one rest test alone did not reproduce it.
+- **Fix:** `ActivityRestBar` in `Widgets/Shared/LiveActivityViews.swift`: timer text gets a set width (52) instead of `fixedSize`, and a zero-length rest draws a plain empty bar. Both changes went in together, so which one mattered is not known.
+- **Verified:** full UI suite on the iPhone 17 Pro simulator, "Executed 35 tests, with 0 failures", 0 new crash reports (the same suite crashed the renderer many times before).
+- **Rule:** never put `.fixedSize()` on a timer `Text` in widget or Live Activity views. To stop pop-ups fast: kill `xcodebuild test`, then `xcrun simctl shutdown all`.
+- Crash report file dates can change later without a new crash; read `captureTime` inside the file.

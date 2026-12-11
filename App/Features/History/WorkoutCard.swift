@@ -50,9 +50,14 @@ struct WorkoutCard: View {
                 Label("\(Fmt.weight(Stats.volume(workout))) lb", systemImage: "scalemass.fill")
                     .frame(maxWidth: .infinity, alignment: .leading)
                 let prs = Stats.prCount(workout)
-                Label(HistoryFmt.plural(prs, "PR"), systemImage: "trophy.fill")
-                    .foregroundStyle(prs > 0 ? Theme.gold : Theme.textDim)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                // No records: say nothing. The empty third keeps duration and volume in the same columns on every card.
+                if prs > 0 {
+                    Label(HistoryFmt.plural(prs, "PR"), systemImage: "trophy.fill")
+                        .foregroundStyle(Theme.gold)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                } else if !typeSize.isAccessibilitySize {
+                    Color.clear.frame(maxWidth: .infinity, maxHeight: 0)
+                }
             }
             .appFont(14, mono: true)
             .foregroundStyle(Theme.textDim)

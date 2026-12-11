@@ -115,7 +115,10 @@ struct ActivityRestBar: View {
         ZStack {
             Group {
                 if let left = rest.pausedRemaining {
-                    ProgressView(value: rest.total > 0 ? left / rest.total : 0)
+                    ProgressView(value: rest.total > 0 ? min(max(left / rest.total, 0), 1) : 0)
+                } else if rest.endsAt <= rest.startedAt {
+                    // A zero-length rest has no fraction to draw; the timer bar would lay out with a NaN width.
+                    ProgressView(value: 0)
                 } else {
                     ProgressView(timerInterval: rest.startedAt...rest.endsAt, countsDown: true) { EmptyView() } currentValueLabel: { EmptyView() }
                 }
@@ -127,9 +130,12 @@ struct ActivityRestBar: View {
 
             Group {
                 if let left = rest.pausedRemaining {
-                    Text("\(Fmt.clock(left)) paused")
+                    Text("\(Fmt.clock(left)) paused").fixedSize()
                 } else {
-                    Text(timerInterval: rest.startedAt...rest.endsAt, countsDown: true)
+                    // A timer text has no usable ideal width (fixedSize on it is the likely cause of the Live Activity renderer crashes, see docs/HANDOFF.md),
+                    // so it gets a set width that fits "59:59".
+                    Text(timerInterval: rest.startedAt...max(rest.endsAt, rest.startedAt), countsDown: true)
+                        .frame(width: 52)
                 }
             }
             .font(.system(size: 17, weight: .semibold).monospacedDigit())
@@ -140,7 +146,6 @@ struct ActivityRestBar: View {
             .padding(.horizontal, 8)
             .padding(.vertical, 1)
             .background(WidgetColors.onAccent, in: Capsule())
-            .fixedSize()
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .frame(height: height)
