@@ -137,8 +137,13 @@ extension View {
         modifier(ScaledFont(size: size, weight: weight, design: design, mono: mono, width: width))
     }
 
-    /// Scoreboard numerals and short fixed titles: SF Pro Expanded Heavy, monospaced digits, tracking -0.3.
-    /// Screen titles 28, stat numbers 28-34, finish hero 44, timer ring 40.
+    /// Screen titles and headers: regular-width SF Pro Bold, slightly tightened (root screen titles 30).
+    func titleFont(_ size: CGFloat) -> some View {
+        appFont(size, .bold).tracking(-0.4)
+    }
+
+    /// Scoreboard numerals only (stat numbers, finish numbers, timer ring): SF Pro Expanded Heavy, monospaced digits,
+    /// tracking -0.3. Not for titles (`titleFont`).
     func displayFont(_ size: CGFloat) -> some View {
         appFont(size, .heavy, mono: true, width: .expanded).tracking(-0.3)
     }
