@@ -102,6 +102,7 @@ struct TabPager: UIViewControllerRepresentable {
 
     func makeUIViewController(context: Context) -> PagerController {
         let c = PagerController()
+        c.pan.addTarget(context.coordinator, action: #selector(Coordinator.handle(_:)))
         model.onOffset = { [weak c] x in c?.offset = x }
         model.onSettled = { [weak c] in c?.moving = false }
         return c
@@ -126,13 +127,67 @@ struct TabPager: UIViewControllerRepresentable {
 
     @MainActor final class Coordinator: NSObject {
         var parent: TabPager
+        /// `offset` when the current drag began (non-zero when it caught a settle mid-flight).
+        private var base: CGFloat = 0
 
         init(_ parent: TabPager) { self.parent = parent }
+
+        @objc func handle(_ pan: UIPanGestureRecognizer) {
+            guard let c = pan.view?.next as? PagerController else { return }
+            let t = pan.translation(in: pan.view).x
+            switch pan.state {
+            case .began:
+                parent.model.stop()
+                base = parent.model.offset
+                c.moving = true
+                changed(t, c)
+            case .changed: changed(t, c)
+            case .ended: ended(t, pan.velocity(in: pan.view).x, c)
+            case .cancelled, .failed: ended(0, 0, c, cancelled: true)
+            default: break
+            }
+        }
+
+        /// Follows the finger, at most one page either way; past the first or last tab it rubber-bands.
+        private func changed(_ t: CGFloat, _ c: PagerController) {
+            guard !parent.reduceMotion else { return }
+            let width = c.pageWidth, tab = parent.selection
+            var x = min(max(base + t, -width), width)
+            if (x > 0 && tab.neighbour(-1) == nil) || (x < 0 && tab.neighbour(1) == nil) {
+                x = TabPagerModel.rubberBand(x, width)
+            }
+            parent.model.offset = x
+        }
+
+        /// Where the pages would coast to (position + velocity x 0.2 s) decides: past half a page moves one tab that
+        /// way, otherwise back. The tab changes at release (bar and VoiceOver follow at once); the pages spring from
+        /// where they are, carrying the finger's speed.
+        private func ended(_ t: CGFloat, _ v: CGFloat, _ c: PagerController, cancelled: Bool = false) {
+            let width = c.pageWidth, model = parent.model
+            let x = parent.reduceMotion ? t : model.offset
+            let projected = x + v * 0.2
+            let step = cancelled ? 0 : projected < -width / 2 ? 1 : projected > width / 2 ? -1 : 0
+            let next = step == 0 ? nil : parent.selection.neighbour(step)
+            guard !parent.reduceMotion else {
+                model.jump()
+                if let next { parent.selection = next }
+                return
+            }
+            if let next {
+                // The same place on screen, now measured from the new page.
+                c.index = next.index
+                model.offset = x + CGFloat(step) * width
+                parent.selection = next
+            }
+            model.settle(velocity: cancelled ? 0 : v)
+        }
     }
 }
 
 /// UIKit container for the pages: places them by frame from `index` and `offset`.
 final class PagerController: UIViewController {
+    let pan = UIPanGestureRecognizer()
+    private let swipeGuard = TabSwipeGuard()
     private(set) var hosts: [AppTab: UIHostingController<AnyView>] = [:]
     /// The `isActiveTab` each page's root was last given.
     var activePage: [AppTab: Bool] = [:]
@@ -146,6 +201,9 @@ final class PagerController: UIViewController {
     override func viewDidLoad() {
         super.viewDidLoad()
         view.backgroundColor = UIColor(Theme.bg)
+        pan.maximumNumberOfTouches = 1
+        pan.delegate = swipeGuard
+        view.addGestureRecognizer(pan)
     }
 
     func setPage(_ t: AppTab, _ root: AnyView) {
