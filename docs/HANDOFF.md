@@ -75,3 +75,9 @@ When he says go: phone plugged in, unlocked, trusted, Developer Mode on (also on
 - Fix: the keypad calls `setWeight` / `setReps` with the default `commit: true` again. `commit: false` and `commitPendingEdits()` remain but nothing uses the former. Do not re-coalesce without solving both cases.
 - Test: `SafetyUITests.testKeypadValueSurvivesKillWithKeypadUp`.
 - Still open from the verifier (P2): backups only trigger when the build number changes (Xcode installs are always "1"); decimal-comma regions parse "102,5" as 1025 in the history editor; re-tapping the current tab no longer pops to the top; a failed save before the root view exists shows no banner; "Continue Without Importing" is not remembered.
+
+### TestFlight (2026-12-11)
+- App Store Connect app "GymLog Personal" (id 6845922780), internal group "GymLog Me" (all builds, Johnny as tester; testers can only be added on the website, the API refuses with "Tester(s) cannot be assigned").
+- Upload: `ASC_KEY_ID=… ASC_ISSUER_ID=… ./scripts/testflight.sh <build number>` (ids are in marketplace-watcher/mobile/scripts/testflight.sh). Build 1 = commit ae6705a, uploaded and "In beta testing".
+- Not yet known: whether the TestFlight install keeps the data from the cable-installed dev build (same bundle id, so it should update in place; unverified).
+- Final overnight test run: the Mac slept mid-run and stalled 4 UI tests (timeouts); all 4 passed on rerun. Keep the Mac on power for the 30-minute suite.
