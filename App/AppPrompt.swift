@@ -92,7 +92,7 @@ private struct AppPromptView: View {
             .scaleEffect(shown || reduceMotion ? 1 : 0.94)
         }
         .onAppear {
-            if prompt.actions.contains(where: { $0.role == .destructive }) { Haptics.warning() }
+            if prompt.actions.contains(where: { $0.role == .destructive }) { Haptics.prompt() }
             withAnimation(reduceMotion ? .easeOut(duration: 0.18) : .spring(response: 0.3, dampingFraction: 0.85)) { shown = true }
         }
     }

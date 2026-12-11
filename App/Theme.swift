@@ -245,8 +245,9 @@ enum Haptics {
     /// Minus/plus, tab change, tab-strip change.
     static func selection() { guard enabled else { return }; selectionGen.selectionChanged() }
     static func success() { guard enabled else { return }; notify.notificationOccurred(.success) }
-    /// A destructive prompt appears.
-    static func warning() { guard enabled else { return }; notify.notificationOccurred(.warning) }
+    /// A destructive prompt appears (cancel workout, discard a paused one, finish with unticked sets): one light tap,
+    /// not the warning buzz (too strong for a routine choice, owner feedback on build 2).
+    static func prompt() { guard enabled else { return }; light.impactOccurred() }
 }
 
 /// Tiny tracked uppercase label (column heads, month heads, stat labels, group heads). Drawn in capitals, but
