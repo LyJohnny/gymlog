@@ -64,4 +64,22 @@ final class SafetyUITests: GymLogUITestCase {
         XCTAssertEqual(value(wait(app.buttons["reps-0-2"]).identifier), "4", "typed reps lost after hide + kill")
         cancelActiveWorkoutViaUI()
     }
+
+    /// Killed in the foreground with the keypad still up (crash, watchdog): every digit must already be saved.
+    /// Seen failing ("90" != "123") while keypad digits were held in memory until focus moved.
+    func testKeypadValueSurvivesKillWithKeypadUp() {
+        launch(extra: ["-gymlogResetTemplate", "Chest Press Machine"])
+        templateCard("Chest Press Machine").tap()
+        wait(app.buttons["weight-0-1"]).tap()
+        wait(app.buttons["key-1"]).tap()
+        app.buttons["key-2"].tap()
+        app.buttons["key-3"].tap()
+        XCTAssertEqual(value("weight-0-1"), "123")
+        RunLoop.current.run(until: Date().addingTimeInterval(1))
+        app.terminate()
+        launch(cleanStart: false)
+        if !app.buttons["weight-0-1"].waitForExistence(timeout: 3) { app.buttons["miniBar"].tap() }
+        XCTAssertEqual(value(wait(app.buttons["weight-0-1"]).identifier), "123", "typed weight lost after kill with keypad up")
+        cancelActiveWorkoutViaUI()
+    }
 }

@@ -68,3 +68,10 @@ When he says go: phone plugged in, unlocked, trusted, Developer Mode on (also on
 - **Verified:** full UI suite on the iPhone 17 Pro simulator, "Executed 35 tests, with 0 failures", 0 new crash reports (the same suite crashed the renderer many times before).
 - **Rule:** never put `.fixedSize()` on a timer `Text` in widget or Live Activity views. To stop pop-ups fast: kill `xcodebuild test`, then `xcrun simctl shutdown all`.
 - Crash report file dates can change later without a new crash; read `captureTime` inside the file.
+
+### Keypad saves every digit again (2026-12-11, after the verifier pass)
+- Tried: holding keypad digits in memory and saving on focus move / hide / tick / background (commit 6762996).
+- Verifier broke it two ways: (1) app killed in the foreground with the keypad up lost the typed value ("90" instead of "123", reproduced); (2) a watch "Done" during typing would overwrite the phone's typed weight with the watch's stale one (reasoned, not run).
+- Fix: the keypad calls `setWeight` / `setReps` with the default `commit: true` again. `commit: false` and `commitPendingEdits()` remain but nothing uses the former. Do not re-coalesce without solving both cases.
+- Test: `SafetyUITests.testKeypadValueSurvivesKillWithKeypadUp`.
+- Still open from the verifier (P2): backups only trigger when the build number changes (Xcode installs are always "1"); decimal-comma regions parse "102,5" as 1025 in the history editor; re-tapping the current tab no longer pops to the top; a failed save before the root view exists shows no banner; "Continue Without Importing" is not remembered.

@@ -129,8 +129,8 @@ struct WorkoutKeypad: View {
         change(&editor)
         screen.editor = editor
         switch editor.kind {
-        case .weight: session.setWeight(editor.weight, for: set, commit: false)
-        case .reps: session.setReps(editor.reps, for: set, commit: false)
+        case .weight: session.setWeight(editor.weight, for: set)
+        case .reps: session.setReps(editor.reps, for: set)
         }
     }
 

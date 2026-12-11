@@ -281,7 +281,7 @@ final class WorkoutSession {
         save()
     }
 
-    /// `commit: false` (keypad digits): the value is set in memory only, so typing "102.5" is not five saves, Live
+    /// `commit: false` (unused since the keypad went back to saving every digit; see HANDOFF): the value is set in memory only, so typing "102.5" is not five saves, Live
     /// Activity refreshes and watch pushes. `commitPendingEdits()` saves it when focus moves, the keypad closes or the
     /// app leaves the foreground; checking the set or any other session change saves it too.
     func setWeight(_ weight: Double?, for set: SetEntry, commit: Bool = true) {
