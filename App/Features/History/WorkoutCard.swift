@@ -2,20 +2,38 @@ import GymCore
 import SwiftData
 import SwiftUI
 
-/// "Tue, Nov 24 · 4 workouts · 16 sets · 52 min". Stats are computed only when the row is on screen.
+/// "Tue, Nov 24 · 4 workouts · 16 sets · 52 min" with small front/back figures of what the day worked on the right
+/// (`figures: false` leaves them out). Stats and figures are computed only when the row is on screen.
 struct DayHeader: View {
     let workouts: [Workout]
+    var figures = true
 
     var body: some View {
         let s = HistoryWeeks.daySummary(workouts)
         let date = Text(HistoryFmt.dayHeader(workouts.first?.startedAt ?? Date())).foregroundStyle(Theme.text)
-        Text("\(date) · \(HistoryFmt.plural(s.workouts, "workout")) · \(HistoryFmt.plural(s.sets, "set")) · \(Fmt.duration(s.duration))")
-            .appFont(13, .semibold)
-            .foregroundStyle(Theme.textDim)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.top, 10)
-            .accessibilityAddTraits(.isHeader)
+        HStack(alignment: .center, spacing: 8) {
+            Text("\(date) · \(HistoryFmt.plural(s.workouts, "workout")) · \(HistoryFmt.plural(s.sets, "set")) · \(Fmt.duration(s.duration))")
+                .appFont(13, .semibold)
+                .foregroundStyle(Theme.textDim)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityAddTraits(.isHeader)
+            if figures && !DayHeader.hidesFigures {
+                WorkedFigures(workouts: workouts, spacing: 3, label: "Muscles worked that day")
+                    .frame(width: 66, height: 58)
+                    .accessibilityIdentifier("dayFigures")
+            }
+        }
+        .padding(.top, 10)
     }
+
+    /// DEBUG `-gymlogHideDayFigures YES`: History without the day figures, to compare scrolling.
+    static let hidesFigures: Bool = {
+        #if DEBUG
+        UserDefaults.standard.bool(forKey: "gymlogHideDayFigures")
+        #else
+        false
+        #endif
+    }()
 }
 
 /// History card: name, date, duration / volume / PRs in thirds, then "4 × Face Pull (Cable)" | "40 lb × 11" in halves

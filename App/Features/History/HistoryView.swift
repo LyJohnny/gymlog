@@ -123,6 +123,9 @@ struct HistoryView: View {
             }
         }
         .onAppear(perform: applyDebugScreen)
+        #if DEBUG
+        .overlay(alignment: .topTrailing) { if FrameStats.enabled { FrameStatsOverlay().padding(.top, 2) } }
+        #endif
     }
 
     // MARK: Header
@@ -304,7 +307,7 @@ struct HistoryView: View {
                         ForEach(days(in: week.weekStart)) { day in
                             Button { path.append(HistoryDayRoute(date: day.date)) } label: {
                                 HStack {
-                                    DayHeader(workouts: day.workouts).padding(.top, -10)
+                                    DayHeader(workouts: day.workouts, figures: false).padding(.top, -10)
                                     Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(Theme.textFaint)
                                 }
                                 .padding(.leading, 16)
@@ -321,7 +324,9 @@ struct HistoryView: View {
             .padding(.bottom, 24)
         }
         .task(id: workouts.count) {
-            if let loaded = try? await HistoryWeeks.load(container: context.container) { weeks = loaded }
+            if let loaded = try? await HistoryWeeks.load(container: context.container, muscles: { MuscleDiagram.muscles($0) }) {
+                weeks = loaded
+            }
         }
     }
 
@@ -345,7 +350,8 @@ struct HistoryView: View {
                 if list.isEmpty {
                     Text("No workouts on this day.").foregroundStyle(Theme.textDim).padding(.top, 40)
                 } else {
-                    DayHeader(workouts: list)
+                    DayHeader(workouts: list, figures: false)
+                    WorkedDiagramCard(workouts: list, label: "Muscles worked that day", identifier: "dayMuscleDiagram")
                     ForEach(list) { w in card(w) }
                 }
             }
@@ -391,23 +397,32 @@ private struct HistoryWeekRow: View {
     var body: some View {
         let t = week.totals
         Button(action: toggle) {
-            VStack(alignment: .leading, spacing: 6) {
-                HStack(alignment: .firstTextBaseline) {
-                    Text(HistoryFmt.weekRange(week.weekStart)).appFont(17, .semibold).foregroundStyle(Theme.text)
-                    Spacer()
-                    DotStrip(days: week.trainedDays)
-                    if t.workouts > 0 {
-                        Image(systemName: "chevron.down")
-                            .font(.caption.bold())
-                            .foregroundStyle(Theme.textDim)
-                            .rotationEffect(.degrees(expanded ? 180 : 0))
+            HStack(alignment: .center, spacing: 12) {
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack(alignment: .firstTextBaseline) {
+                        Text(HistoryFmt.weekRange(week.weekStart)).appFont(17, .semibold).foregroundStyle(Theme.text)
+                        Spacer(minLength: 4)
+                        if t.workouts > 0 {
+                            Image(systemName: "chevron.down")
+                                .font(.caption.bold())
+                                .foregroundStyle(Theme.textDim)
+                                .rotationEffect(.degrees(expanded ? 180 : 0))
+                        }
                     }
+                    Text(t.workouts == 0 ? "No workouts"
+                         : "\(HistoryFmt.plural(t.gymDays, "day")) · \(HistoryFmt.plural(t.workouts, "workout")) · \(HistoryFmt.plural(t.sets, "set")) · \(Fmt.weight(t.volume)) lb")
+                        .appFont(13, mono: true)
+                        .foregroundStyle(Theme.textDim)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    DotStrip(days: week.trainedDays)
                 }
-                Text(t.workouts == 0 ? "No workouts"
-                     : "\(HistoryFmt.plural(t.gymDays, "day")) · \(HistoryFmt.plural(t.workouts, "workout")) · \(HistoryFmt.plural(t.sets, "set")) · \(Fmt.weight(t.volume)) lb")
-                    .appFont(13, mono: true)
-                    .foregroundStyle(Theme.textDim)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                if t.workouts > 0 {
+                    // Same tiers as Profile's "This week so far".
+                    MuscleDiagram(fills: MuscleDiagram.tierFills(week.muscleScores), spacing: 4)
+                        .frame(width: 80, height: 72)
+                        .accessibilityElement()
+                        .accessibilityLabel("Muscles that week: \(MuscleDiagram.spoken(scores: week.muscleScores))")
+                }
             }
             .frame(minHeight: 44)
             .cardStyle(padding: 14)

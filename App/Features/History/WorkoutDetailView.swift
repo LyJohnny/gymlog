@@ -87,6 +87,8 @@ struct WorkoutDetailView: View {
                 .foregroundStyle(Theme.textDim)
                 .labelStyle(TightLabelStyle())
 
+                WorkedDiagramCard(workouts: [workout], label: "Muscles worked", identifier: "workoutMuscleDiagram")
+
                 if !workout.notes.isEmpty {
                     Text(workout.notes)
                         .appFont(15)

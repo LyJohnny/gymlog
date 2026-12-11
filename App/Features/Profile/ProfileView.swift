@@ -529,14 +529,11 @@ private struct MusclesSection: View {
 private struct WeekMuscleDiagram: View {
     let scores: [MuscleRegion: Double]
 
-    static let tierColors = [MuscleDiagram.base, Color(hex: 0x1F4A73), MuscleDiagram.secondaryColor, Theme.accent]
-    private static let tierLabels = ["None", "1–4 sets", "5–9", "10+"]
+    static let tierColors = MuscleDiagram.tierColors
+    private static let tierLabels = MuscleDiagram.tierLabels
 
     var body: some View {
-        let fills = scores.compactMapValues { score -> Color? in
-            let tier = MuscleCoverage.tier(score)
-            return tier > 0 ? Self.tierColors[tier] : nil
-        }
+        let fills = MuscleDiagram.tierFills(scores)
         let missing = MuscleCoverage.notHit(scores)
         VStack(alignment: .leading, spacing: 10) {
             Text("This week so far").font(.subheadline.weight(.semibold))

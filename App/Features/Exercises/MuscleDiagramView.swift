@@ -144,3 +144,80 @@ struct MuscleDiagramSection: View {
         }
     }
 }
+
+extension MuscleDiagram {
+    /// Weekly load tiers (Profile "This week so far" and History weeks): none, 1-4, 5-9, 10+ weighted sets.
+    static let tierColors = [base, Color(hex: 0x1F4A73), secondaryColor, Theme.accent]
+    static let tierLabels = ["None", "1–4 sets", "5–9", "10+"]
+
+    static func tierFills(_ scores: [MuscleRegion: Double]) -> [MuscleRegion: Color] {
+        scores.compactMapValues { score -> Color? in
+            let tier = MuscleCoverage.tier(score)
+            return tier > 0 ? tierColors[tier] : nil
+        }
+    }
+
+    /// Library muscles for an exercise (custom exercises fall back to their body part).
+    static func muscles(_ exercise: Exercise) -> ExerciseMuscles? {
+        MuscleCoverage.muscles(for: exercise, media: MediaLibrary.media)
+    }
+
+    /// "Main: chest, triceps. Also: shoulders." for VoiceOver.
+    static func spoken(_ m: ExerciseMuscles) -> String {
+        func names(_ r: Set<MuscleRegion>) -> String {
+            MuscleRegion.bodyOrder.filter(r.contains).map(\.displayName).joined(separator: ", ").lowercased()
+        }
+        if m.primary.isEmpty { return "No muscles recorded" }
+        return "Main: \(names(m.primary))." + (m.secondary.isEmpty ? "" : " Also: \(names(m.secondary)).")
+    }
+
+    /// "Chest, lats, triceps; 2 more" for weeks.
+    static func spoken(scores: [MuscleRegion: Double]) -> String {
+        let hit = MuscleRegion.bodyOrder.filter { (scores[$0] ?? 0) > 0 }
+        if hit.isEmpty { return "No muscles recorded" }
+        return hit.map { "\($0.displayName.lowercased()) \(Fmt.weight((scores[$0]! * 10).rounded() / 10)) sets" }.joined(separator: ", ")
+    }
+}
+
+/// What some workouts worked, as small front/back figures (History day headers, day screen, workout detail):
+/// main muscles accent, secondary dim blue. One VoiceOver element: "Worked: main chest. Also: shoulders."
+struct WorkedFigures: View {
+    let worked: ExerciseMuscles
+    var spacing: CGFloat = 4
+    var label = "Muscles worked"
+
+    init(workouts: [Workout], spacing: CGFloat = 4, label: String = "Muscles worked") {
+        worked = MuscleCoverage.worked(workouts, muscles: MuscleDiagram.muscles)
+        self.spacing = spacing
+        self.label = label
+    }
+
+    var body: some View {
+        MuscleDiagram(primary: worked.primary, secondary: worked.secondary, spacing: spacing)
+            .accessibilityElement()
+            .accessibilityAddTraits(.isImage)
+            .accessibilityLabel(label)
+            .accessibilityValue(MuscleDiagram.spoken(worked))
+    }
+}
+
+/// Card with large worked figures and a Main / Secondary key (workout detail, a History day).
+struct WorkedDiagramCard: View {
+    let workouts: [Workout]
+    let label: String
+    let identifier: String
+
+    var body: some View {
+        VStack(spacing: 10) {
+            WorkedFigures(workouts: workouts, spacing: 24, label: label)
+                .frame(maxWidth: .infinity)
+                .frame(height: 170)
+                .accessibilityIdentifier(identifier)
+            MuscleLegend(items: [("Main", MuscleDiagram.primaryColor), ("Secondary", MuscleDiagram.secondaryColor)])
+                .accessibilityHidden(true)
+        }
+        .padding(.vertical, 12)
+        .frame(maxWidth: .infinity)
+        .background(Theme.card, in: RoundedRectangle(cornerRadius: Theme.cornerRadius, style: .continuous))
+    }
+}
