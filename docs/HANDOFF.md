@@ -81,3 +81,32 @@ When he says go: phone plugged in, unlocked, trusted, Developer Mode on (also on
 - Upload: `ASC_KEY_ID=… ASC_ISSUER_ID=… ./scripts/testflight.sh <build number>` (ids are in marketplace-watcher/mobile/scripts/testflight.sh). Build 1 = commit ae6705a, uploaded and "In beta testing".
 - Not yet known: whether the TestFlight install keeps the data from the cable-installed dev build (same bundle id, so it should update in place; unverified).
 - Final overnight test run: the Mac slept mid-run and stalled 4 UI tests (timeouts); all 4 passed on rerun. Keep the Mac on power for the 30-minute suite.
+
+### Pass 5: feedback on the first installed build (2026-12-11)
+Johnny: titles font too wide/heavy; the in-workout body diagram too small and only about the current workout; wants
+History to show which body areas each day and week hit; wants to swipe between tabs.
+- **Titles** (575a049): `titleFont` = SF Pro Bold 30, tracking -0.4, on the four root screen titles. The expanded heavy
+  face (`displayFont`) is now numerals only (Profile stats, finish numbers, timer ring). `ScreenHeader` was the only
+  title using it.
+- **Workout strip** (22ad0fb): whole-day coverage, ~170 pt figures, legend Done now / Earlier today / To do, collapsed
+  still one line. GymCore `MuscleCoverage.dayStatus` / `worked`, `WeekSummary.muscleScores`; 8 new tests written
+  fail-first (stubs failed 18 expectations), 3 mutations (count warm-ups, count unfinished workouts, re-ask a muscle done
+  earlier) each caught. Day = calendar day the current workout started, in the phone's time zone (as History groups).
+  The old `workoutStatus` (ticked warm-up counts) is kept unchanged with its tests; nothing in the app uses it now.
+- **History diagrams** (03723e0): day header figures always on; Weeks rows with Profile's tiers; workout detail and the
+  day screen (from Calendar) with a large diagram. Scrolling measured with a DEBUG frame counter (`-gymlogFrameStats`,
+  `-gymlogHideDayFigures`; `Pass5Tests.testHistoryScroll*`), 15 fast swipes through 1,349 workouts, three runs:
+  with figures 40 / 41 / 47 long frames of ~2,630 (1.5-1.8%), without 30 / 36 / 26 (1.0-1.4%), worst frame 52-67 ms
+  either way. Kept always-on; if it feels heavy on the phone, make the header tap-to-show (one `DayHeader` flag).
+  XCTOSSignpostMetric gives no numbers on the simulator.
+- **Tab swipe** (bc9a93a, revert alone if unwanted): `App/UI/TabSwipe.swift`, a UIKit pan on the system TabView.
+  Hard-won details: (1) waiting for the row swipe recognizer to fail blocked rightward drags on Exercises rows, so
+  leftward drags on rows are refused and rightward ones run alongside the row recognizer; (2) a fast leftward drag on
+  an Exercises row is the row's full swipe = Delete (pre-existing), so tests drag across the title there; (3) the
+  exercise About picture is a sideways pager, not a place to test back-swipes; (4) right of Exercises is Start.
+  Tests: `TabSwipeTests` (all four tabs and back with only the visible tab in the accessibility tree; row swipe
+  actions, chip row scroll, pushed screen kept across a tab swipe, edge swipe-back).
+- Shots: `docs/reference/shots/pass5-before-*` / `pass5-after-*` (titles, strip 0 done / some done / earlier today /
+  accessibility XL, History list, Weeks, workout detail; after-only: history-axl, detail-axl).
+- Verified (iPhone 17 Pro simulator): `swift test` 185 passed; full UI suite "Executed 53 tests, with 0 failures",
+  TEST SUCCEEDED; 0 new WidgetRenderer crash reports. Not on a real phone yet.

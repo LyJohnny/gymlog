@@ -21,8 +21,8 @@ Tokens live in `App/Theme.swift`; widgets (`WidgetColors`) and the watch (`Watch
 (same colours; their restyle is a later item that needs the real phone).
 
 Rules: (1) blue = live or primary only (running rest, focused field, Start tab, one main button per screen; everything
-else tappable is white or grey); (2) Scoreboard numerals (SF Pro Expanded Heavy, `displayFont`) for short fixed titles
-and hero numbers, standard-width monospaced digits in tables; (3) actions are capsules, containers 20-radius cards,
+else tappable is white or grey); (2) Scoreboard numerals (SF Pro Expanded Heavy, `displayFont`) for hero numbers only
+(pass 5: titles moved to plain SF Pro Bold, `titleFont`), standard-width monospaced digits in tables; (3) actions are capsules, containers 20-radius cards,
 inputs 10-radius; (4) no glass; (5) never slower: set table, keypad and rest timer keep their structure.
 
 | Token | Value | Use |
@@ -45,13 +45,14 @@ inputs 10-radius; (4) no glass; (5) never slower: set table, keypad and rest tim
 | muscleSecondary | #295A86 | secondary muscles, "to do" in the workout muscle strip |
 | heat1-4 | #1D4268 / #2A6BB0 / #3EA6FF / #8CCBFF | weekly muscle load 1-4 / 5-9 / 10-14 / 15+ sets (not wired yet) |
 
-Type (all `appFont`, so everything scales with Dynamic Type): `displayFont(size)` = heavy, expanded, monospaced
-digits, tracking -0.3 (screen titles 28, stat numbers 28-30, timer ring 40); user-typed names 24 bold standard width;
+Type (all `appFont`, so everything scales with Dynamic Type): `titleFont(size)` = SF Pro Bold, standard width,
+tracking -0.4 (root screen titles 30); `displayFont(size)` = heavy, expanded, monospaced digits, tracking -0.3, numerals
+only (stat numbers 28-30, finish numbers, timer ring 40); user-typed names 24 bold standard width;
 card/exercise titles 17 semibold; body 15; captions 13 textDim; `Overline("...")` = 11 semibold, tracking 0.8, drawn
 uppercase but read by VoiceOver as written (column heads, group heads, stat labels). Hero numbers: one line,
 `minimumScaleFactor(0.6)`, stop growing at accessibility 2 (`heroNumber()`).
 
-Components (App/UI/ and Theme.swift): `ScreenHeader` (overline + title, scrolls away, root screens hide the
+Components (App/UI/ and Theme.swift): `ScreenHeader` (overline + `titleFont` title, scrolls away, root screens hide the
 navigation bar; title id `screenTitle-<title>`), `HeaderIconButton` (40 pt field circle, 44 pt hit), `SearchField`
 (id `searchField`), `UnderlineTabs` / `PillPicker` (buttons `seg-<title>`), `GymTabBar` (`tabBar`, buttons
 `tab-profile|history|start|exercises`; drawn over a system `TabView` whose own bar is hidden, which keeps each
@@ -64,6 +65,11 @@ Spacing: 4-pt grid, screen margin 16, card padding 16.
 
 Tab bar: 4 icon-only tabs, Profile (person) / History (calendar) / Start Workout (plus in a capsule, default) /
 Exercises (dumbbell); outline when idle, filled + white when selected. Measure lives in Profile.
+Swipe sideways (pass 5, `App/UI/TabSwipe.swift`): a horizontal swipe on a root screen moves to the neighbouring tab
+(finger left = tab to the right); the screen follows the finger, slides out, the neighbour slides in (spring 0.3/0.85);
+past the first/last tab it rubber-bands; a quarter of the width or a flick commits. Reduce Motion: switches without
+sliding. Never on a pushed screen (system swipe-back wins), inside a sideways scroller (chip rows), slider, picker or
+switch, or for a leftward drag that starts on a list row (row swipe actions; a fast one is still the full-swipe Delete).
 
 ## Screens
 
@@ -112,10 +118,13 @@ Exercises (dumbbell); outline when idle, filled + white when selected. Measure l
   full-width buttons; backdrop tap = the safe choice. Used for "Cancel Workout?" (red "Cancel Workout" / "Resume"),
   "Finish Workout?" (Complete Unfinished Sets / Discard Unfinished Sets / Cancel) and "Discard Workout?" on a paused
   card. Other confirmations (delete template, exercise, entry) stay system dialogs.
-- Muscle strip (refine 3) under the workout title: small front/back figures, "1 of 2 muscle groups done" and "To do:
-  ...". Primary muscles of exercises with a ticked set = accent (done), of the rest = dim blue (to do). Chevron
-  collapses it to one line (remembered); tap opens a larger diagram with a done / to-do checklist.
-  Logic: `GymCore/MuscleCoverage.workoutStatus`.
+- Muscle strip (pass 5; was refine 3) under the workout title covers the whole DAY, since each workout is one exercise:
+  "Today: Chest, Lats done" / "To do: Triceps", then front/back figures about 170 pt tall and a legend. Colours: ticked
+  in this workout = accent ("Done now"), trained in another FINISHED workout started the same local day = pale blue
+  `heat4` ("Earlier today"), this workout's other muscles = dim blue `muscleSecondary` ("To do"). Primary muscles
+  only; warm-ups never count; a muscle already done earlier is not asked for again. Chevron collapses it to one line
+  with small figures (remembered); tap opens the "Muscles Today" checklist sheet. VoiceOver: "Worked today: chest.
+  Earlier today: ... To do: triceps." Logic: `GymCore/MuscleCoverage.dayStatus`.
 - Custom keypad (not the system keyboard) when a field is focused: digits, ".", backspace, hide-keyboard,
   -/+ stepper (weight: step by exercise increment, default 5 lb, 2.5 for dumbbells; reps: 1), "Next" (moves lbs ->
   Reps -> next set's lbs; on the last field it says "Done"). RPE key on the reps field opens an RPE picker (6-10 by .5).
@@ -148,9 +157,15 @@ Exercises (dumbbell); outline when idle, filled + white when selected. Measure l
   day header ("Tue, Nov 24 - 5 exercises - 52 min - 9,340 lb") because his workouts are single-exercise.
 - Card: name, date (start time instead when under a day header; VoiceOver still reads the date), clock + duration, weight icon + volume, trophy + PR count, then two columns "Exercise" (e.g.
   "4 x Face Pull (Cable)") and "Best Set" ("40 lb x 11"). "..." chip: Edit, Save as template, Delete (confirm).
-- Tap -> workout detail (all sets, rest times, notes, PR badges), "Perform again", edit.
+- Body diagrams (pass 5): each day header has small front/back figures (66 x 58) of what the day worked (main muscles
+  accent, secondary dim blue; `MuscleCoverage.worked`, custom exercises use their body part), always on (measured:
+  full-history scroll had 40-47 long frames of ~2,630 with figures vs 26-36 without, worst frame the same, simulator).
+  Weeks rows have figures coloured with Profile's "This week so far" set tiers (`WeekSummary.muscleScores`, computed
+  with the weeks on a background context). Workout detail and the day screen show a large diagram with a Main /
+  Secondary key.
+- Tap -> workout detail (all sets, rest times, notes, PR badges, muscle diagram), "Perform again", edit.
 - Calendar: continuous vertical months, Mon-first, workout days = filled dark circle with a small green check badge.
-  Tap a day -> jumps to that day in History.
+  Tap a day -> that day's screen (its diagram, then its workouts).
 
 ### Exercises
 - Searchable list, category filter (body parts are the sections and jump chips; the old body-part dropdown is gone).

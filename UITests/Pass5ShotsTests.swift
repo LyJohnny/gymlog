@@ -82,5 +82,14 @@ final class Pass5ShotsTests: GymLogUITestCase {
         expandStrip()
         sleep(1)
         pass5Shot("strip-axl")
+        cancelActiveWorkoutViaUI()
+        // History day figures and workout detail at the same size.
+        tab("History")
+        wait(app.buttons.matching(identifier: "historyCard").firstMatch, 10)
+        sleep(2)
+        pass5Shot("history-axl")
+        app.buttons.matching(identifier: "historyCard").firstMatch.tap()
+        sleep(2)
+        pass5Shot("detail-axl")
     }
 }
