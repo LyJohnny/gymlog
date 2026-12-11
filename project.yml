@@ -57,6 +57,8 @@ targets:
         UIApplicationSupportsIndirectInputEvents: true
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         UIUserInterfaceStyle: Dark
+        # Lets the tab-swipe spring (a CADisplayLink) run at 120 Hz on ProMotion phones.
+        CADisableMinimumFrameDurationOnPhone: true
         NSSupportsLiveActivities: true
         NSHealthShareUsageDescription: GymLog reads your workouts to avoid duplicates in Apple Health.
         NSHealthUpdateUsageDescription: GymLog saves your finished workouts to Apple Health.

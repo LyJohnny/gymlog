@@ -69,65 +69,53 @@ struct RootView: View {
     }
 }
 
-/// The four root screens in the system TabView: its iOS 26 Liquid Glass bar floats over the content, minimises to a
-/// small pill while scrolling down and comes back on scrolling up. The "now playing" workout bar is the TabView's bottom
-/// accessory (it folds in beside the minimised bar). Each tab keeps its own scroll position and navigation path.
+/// The four root screens as side-by-side pages (`TabPager`: each keeps its scroll position and navigation path,
+/// swipe sideways to move between them) above the app's own flat bar (`GymTabBar`, after the Claude iOS app), with
+/// the "now playing" workout bar as a compact row just above it while a workout is minimised. Both sit on the app
+/// background; the pages end above them (extra bottom safe area = their measured height).
 private struct RootTabs: View {
     @Binding var tab: AppTab
     let showsMiniBar: Bool
 
-    /// Sideways offset of the visible screen while a tab swipe is under the finger or sliding in.
-    @State private var dragX: CGFloat = 0
-    @State private var width: CGFloat = 390
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var pager = TabPagerModel()
+    @State private var barsHeight: CGFloat = GymTabBar.height
+    @State private var pageWidth: CGFloat = 402
+    @Environment(\.modelContext) private var context
+    @Environment(WorkoutSession.self) private var session
 
     var body: some View {
-        TabView(selection: $tab) {
-            ForEach(AppTab.allCases, id: \.self) { t in
-                Tab(t.title, systemImage: t.symbol, value: t) {
-                    // Only the visible screen moves; the bar stays put.
-                    screen(t).offset(x: t == tab ? dragX : 0)
+        TabPager(selection: $tab, model: pager, bottomInset: barsHeight) { t, active in
+            AnyView(screen(t)
+                .environment(\.isActiveTab, active)
+                .environment(session)
+                .modelContext(context)
+                .tint(Theme.accent))
+        }
+        .ignoresSafeArea()
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { pageWidth = max($0, 1) }
+        .overlay(alignment: .bottom) {
+            VStack(spacing: 0) {
+                if showsMiniBar {
+                    WorkoutMiniBar()
+                        .padding(.horizontal, 12)
+                        .padding(.top, 8)
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                }
+                GymTabBar(selection: tab, model: pager, pageWidth: pageWidth) { t in
+                    pager.jump()
+                    tab = t
                 }
             }
+            .background(Theme.bg.ignoresSafeArea(edges: .bottom))
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { barsHeight = $0 }
+            .animation(.spring(response: 0.3, dampingFraction: 0.85), value: showsMiniBar)
+            // The keyboard covers the bars instead of lifting them.
+            .ignoresSafeArea(.keyboard, edges: .bottom)
         }
-        .tabBarMinimizeBehavior(.onScrollDown)
-        .workoutAccessory(showsMiniBar)
-        .tint(Theme.accent)
-        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = max($0, 1) }
-        .gesture(TabSwipeGesture(onChanged: dragChanged, onEnded: dragEnded))
-        .onChange(of: tab) { Haptics.selection() }
-    }
-
-    // MARK: Swipe between tabs
-
-    private static let slideBack = Animation.spring(response: 0.3, dampingFraction: 0.85)
-
-    /// The screen follows the finger; past either end it moves a third as far (rubber band). Reduce Motion: no follow.
-    private func dragChanged(_ t: CGFloat) {
-        guard !reduceMotion else { return }
-        dragX = tab.neighbour(t < 0 ? 1 : -1) == nil ? t / 3 : t
-    }
-
-    /// A quarter of the width, or a flick, moves to the neighbour: the old screen slides out, the new one slides in
-    /// from the same side. Otherwise the screen springs back.
-    private func dragEnded(_ t: CGFloat, _ v: CGFloat) {
-        let step = t < 0 ? 1 : -1
-        let flick = abs(v) > 500 && (v < 0) == (t < 0)
-        guard t != 0, abs(t) > width * 0.25 || flick, let next = tab.neighbour(step) else {
-            withAnimation(Self.slideBack) { dragX = 0 }
-            return
-        }
-        guard !reduceMotion else { dragX = 0; tab = next; return }
-        withAnimation(.easeIn(duration: 0.12)) {
-            dragX = -CGFloat(step) * width
-        } completion: {
-            var still = Transaction()
-            still.disablesAnimations = true
-            withTransaction(still) {
-                tab = next
-                dragX = CGFloat(step) * width
-            }
-            withAnimation(Self.slideBack) { dragX = 0 }
+        .onChange(of: tab) {
+            Haptics.selection()
+            // A field focused on the page that left (History or Exercises search) must not keep the keyboard up.
+            UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
         }
     }
 
@@ -137,27 +125,6 @@ private struct RootTabs: View {
         case .history: HistoryView()
         case .start: StartView()
         case .exercises: ExercisesView()
-        }
-    }
-}
-
-private extension View {
-    /// The mini workout bar as the tab bar's bottom accessory while a workout is minimised. iOS 26.0 has no way to
-    /// hide an accessory without rebuilding the TabView (which would lose every tab's state), so there it floats just
-    /// above the bar instead.
-    @ViewBuilder func workoutAccessory(_ shown: Bool) -> some View {
-        if #available(iOS 26.1, *) {
-            tabViewBottomAccessory(isEnabled: shown) { WorkoutMiniBar() }
-        } else {
-            overlay(alignment: .bottom) {
-                if shown {
-                    WorkoutMiniBar()
-                        .padding(.horizontal, 20)
-                        .padding(.bottom, 64)
-                        .transition(.move(edge: .bottom).combined(with: .opacity))
-                }
-            }
-            .animation(.spring(response: 0.3, dampingFraction: 0.85), value: shown)
         }
     }
 }

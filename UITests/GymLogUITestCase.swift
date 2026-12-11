@@ -84,35 +84,27 @@ class GymLogUITestCase: XCTestCase {
 
     func value(_ id: String) -> String { (el(id).value as? String) ?? "" }
 
-    /// The system tab bar (Liquid Glass since pass 6; its buttons carry no identifiers, only their labels).
-    var tabBar: XCUIElement { app.tabBars.firstMatch }
+    /// The app's own flat tab bar (pass 7, after the Claude iOS app): `tabBar` with buttons `tab-<id>`.
+    var tabBar: XCUIElement { el("tabBar") }
 
-    /// Bar labels by tab id: "profile" -> "Profile", "start" -> "Start".
-    static let tabLabels = ["profile": "Profile", "history": "History", "start": "Start", "exercises": "Exercises"]
+    /// Bar button accessibility labels by tab id (the bar shows icons only).
+    static let tabLabels = ["profile": "Profile", "history": "History", "start": "Start workout", "exercises": "Exercises"]
 
     /// A tab bar button by tab id ("profile", "history", "start", "exercises").
-    func tabButton(_ id: String) -> XCUIElement { tabBar.buttons[Self.tabLabels[id] ?? id].firstMatch }
+    func tabButton(_ id: String) -> XCUIElement { app.buttons["tab-\(id)"] }
 
-    /// The selected tab's id, also while the bar is minimised (scrolled down: only the selected tab's button is left).
+    /// The selected tab's id (the bar button with the selected trait).
     func selectedTab() -> String? {
         Self.tabLabels.keys.first { id in
             let b = tabButton(id)
-            return b.exists && (b.isSelected || tabBar.buttons.count == 1)
+            return b.exists && b.isSelected
         }
-    }
-
-    /// Brings a minimised tab bar back (tapping the small pill expands it, as on the phone).
-    func expandTabBar() {
-        guard tabBar.buttons.count == 1 else { return }
-        tabBar.buttons.firstMatch.tap()
-        XCTAssert(waitUntil(3) { self.tabBar.buttons.count == 4 }, "tab bar did not expand")
     }
 
     /// Taps a root tab by its screen name ("Profile", "History", "Start Workout", "Exercises") in the tab bar.
     func tab(_ name: String) {
         let ids = ["Profile": "profile", "History": "history", "Start Workout": "start", "Exercises": "exercises"]
         let id = ids[name] ?? name
-        expandTabBar()
         let button = tabButton(id)
         XCTAssertEqual(button.label, Self.tabLabels[id], "tab label")
         button.tap()

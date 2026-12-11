@@ -36,7 +36,9 @@ final class Pass4ShotsTests: XCTestCase {
             // launch shows those screens in a separate window without the tab bar).
             if ["history", "profile", "exercises"].contains(screen), prefix != "before" {
                 open("start")
-                app.tabBars.buttons[screen.capitalized].firstMatch.tap()
+                // Pass 7 flat bar: `tab-<id>`; pass 6 glass bar: by label.
+                let own = app.buttons["tab-\(screen)"]
+                if own.exists { own.tap() } else { app.tabBars.buttons[screen.capitalized].firstMatch.tap() }
                 sleep(3)
             } else {
                 open(screen)

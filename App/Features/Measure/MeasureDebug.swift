@@ -21,45 +21,5 @@ enum MeasureDebug {
         context.insert(BodyMeasurement(kind: .leftBicep, value: 14.25, date: now.addingTimeInterval(-3 * day)))
         try? context.save()
     }
-
-    /// `-gymlogScreen profile|muscles|settings|measure|measureDetail|profile2...`: switches the tab bar to Profile
-    /// (Body measurements now live there).
-    static func selectTabIfRequested() {
-        guard !didSelect, let screen = UserDefaults.standard.string(forKey: "gymlogScreen") else { return }
-        let index: Int
-        switch screen {
-        case "profile", "muscles", "settings", "settingsData", "measure", "measureDetail", "profilePRs", "profileParts", "profileTop", "profileBottom", "settingsVideo": index = 0
-        default: return
-        }
-        didSelect = true
-        func attempt(_ tries: Int) {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
-                let roots = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
-                    .flatMap(\.windows).compactMap(\.rootViewController)
-                if let tabs = roots.lazy.compactMap(findTabs).first, tabs.tabs.count > index {
-                    // Go through the delegate like a real tap so SwiftUI's selection binding follows.
-                    let tab = tabs.tabs[index]
-                    if tabs.delegate?.tabBarController?(tabs, shouldSelectTab: tab) ?? true {
-                        let previous = tabs.selectedTab
-                        tabs.selectedTab = tab
-                        tabs.delegate?.tabBarController?(tabs, didSelectTab: tab, previousTab: previous)
-                    }
-                } else if tries > 0 {
-                    attempt(tries - 1)
-                }
-            }
-        }
-        attempt(60)
-    }
-
-    private static var didSelect = false
-
-    private static func findTabs(_ vc: UIViewController) -> UITabBarController? {
-        if let t = vc as? UITabBarController { return t }
-        for child in vc.children + [vc.presentedViewController].compactMap({ $0 }) {
-            if let t = findTabs(child) { return t }
-        }
-        return nil
-    }
 }
 #endif

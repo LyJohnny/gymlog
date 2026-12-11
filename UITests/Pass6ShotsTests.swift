@@ -2,7 +2,8 @@ import XCTest
 
 /// Pass 6 before/after screenshots: docs/reference/shots/pass6-<prefix>-<name>.png, prefix from the PASS6_PREFIX
 /// environment variable (`TEST_RUNNER_PASS6_PREFIX=before xcodebuild test ...`), default "after".
-/// Self-contained (its own tab tapping), so the same file runs against the old flat bar and the system tab bar.
+/// Self-contained (its own tab tapping), so the same file runs against the flat bars (pass 4-5, pass 7+) and the
+/// pass 6 system tab bar.
 final class Pass6ShotsTests: XCTestCase {
     private var app: XCUIApplication!
     private let prefix = ProcessInfo.processInfo.environment["PASS6_PREFIX"] ?? "after"
@@ -69,6 +70,42 @@ final class Pass6ShotsTests: XCTestCase {
         XCTAssert(e.exists, "missing \(e)")
     }
 
+    /// The flat bar is still there (same place, four buttons) after scrolling, and scrolled to the end the lowest
+    /// content of the tab ends above it (nothing left hidden under the bar). History is narrowed with its search
+    /// first (1,349 workouts are too many to swipe through).
+    private func checkBarStaysAndLastRowReachable(_ id: String) {
+        let bar = app.descendants(matching: .any)["tabBar"]
+        XCTAssert(bar.exists, "\(id): bar gone after scrolling")
+        XCTAssertEqual(bar.buttons.count, 4, "\(id): bar lost buttons after scrolling")
+        let barTop = bar.frame.minY
+        XCTAssertGreaterThan(barTop, app.frame.height - 120, "\(id): bar moved")
+        for t in ["profile", "history", "start", "exercises"] { XCTAssert(app.buttons["tab-\(t)"].isHittable, "\(id): tab-\(t)") }
+        let search = app.textFields["historySearch"]
+        if id == "history" {
+            search.tap()
+            search.typeText("Dumbbell Lateral\n")
+            sleep(2)
+        }
+        // Fling to the end: until the screen stops changing.
+        var previous = Data()
+        for _ in 0..<30 {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7))
+                .press(forDuration: 0.02, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2)),
+                       withVelocity: .fast, thenHoldForDuration: 0)
+            sleep(2)
+            let png = XCUIScreen.main.screenshot().pngRepresentation
+            if png == previous { break }
+            previous = png
+        }
+        let content = (app.staticTexts.allElementsBoundByIndex + app.buttons.allElementsBoundByIndex)
+            .filter { !$0.identifier.hasPrefix("tab-") && $0.identifier != "frameStatsReset" && $0.identifier != "frameStats" }
+            .map(\.frame).filter { !$0.isEmpty && $0.minY < app.frame.height && $0.minY > 0 }
+        let lowest = content.map(\.maxY).max() ?? 0
+        XCTAssertLessThanOrEqual(lowest, barTop + 1, "\(id): content ends under the bar (\(lowest) > \(barTop))")
+        XCTAssertGreaterThan(lowest, barTop - 250, "\(id): did not reach the end (\(lowest) vs bar \(barTop))")
+        if id == "history", app.buttons["Clear search"].exists { app.buttons["Clear search"].tap() }
+    }
+
     func testShots() {
         // Four tabs, bar at rest and after scrolling down.
         open("start")
@@ -78,16 +115,9 @@ final class Pass6ShotsTests: XCTestCase {
             scrollDown(2)
             shot("tab-\(id)-scrolled")
             if prefix != "before" {
-                // The bar minimises on every tab: only the selected tab's button is left, marked "Collapsed".
-                let bar = app.tabBars.firstMatch
-                XCTAssertEqual(bar.buttons.count, 1, "\(id): bar did not minimise")
-                XCTAssertEqual(bar.buttons.firstMatch.value as? String, "Collapsed", "\(id): bar did not minimise")
-                XCTAssertEqual(bar.buttons.firstMatch.label, label)
-                // Scrolling back up brings the full bar back.
-                let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.4))
-                from.press(forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: 0, dy: 150)), withVelocity: .fast,
-                           thenHoldForDuration: 0.2)
-                XCTAssert(waitUntil(3) { bar.buttons.count == 4 }, "\(id): bar did not come back on scrolling up")
+                // Pass 7 replaced the minimising glass bar on purpose (owner asked for the Claude app's flat bar that
+                // never hides): the bar stays put while scrolling, and the end of every tab is reachable above it.
+                checkBarStaysAndLastRowReachable(id)
             }
         }
 

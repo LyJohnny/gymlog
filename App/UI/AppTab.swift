@@ -1,20 +1,30 @@
 import SwiftUI
 
-/// The four root tabs, in bar order. The bar itself is the system TabView's (Liquid Glass on iOS 26), see `RootTabs`.
+/// The four root tabs, in bar order. The bar is the app's own (`GymTabBar`), the pages are `TabPager`.
 extension AppTab: CaseIterable {
     static var allCases: [AppTab] { [.profile, .history, .start, .exercises] }
 
-    /// Short label under the icon in the tab bar.
-    var title: String {
+    /// Accessibility label of the tab's bar button (the bar shows icons only).
+    var label: String {
         switch self {
         case .profile: "Profile"
         case .history: "History"
-        case .start: "Start"
+        case .start: "Start workout"
         case .exercises: "Exercises"
         }
     }
 
-    /// Tab icon (the system bar fills it when selected where SF Symbols has a filled variant).
+    /// Identifier suffix: `tab-profile`, `tab-history`, `tab-start`, `tab-exercises`.
+    var id: String {
+        switch self {
+        case .profile: "profile"
+        case .history: "history"
+        case .start: "start"
+        case .exercises: "exercises"
+        }
+    }
+
+    /// Tab icon, drawn with the `.fill` variant.
     var symbol: String {
         switch self {
         case .profile: "person"
@@ -23,4 +33,6 @@ extension AppTab: CaseIterable {
         case .exercises: "dumbbell"
         }
     }
+
+    var index: Int { AppTab.allCases.firstIndex(of: self) ?? 0 }
 }

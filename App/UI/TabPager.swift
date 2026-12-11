@@ -1,0 +1,184 @@
+import SwiftUI
+import UIKit
+
+extension EnvironmentValues {
+    /// True on the root tab that is showing. Pages stay alive side by side (`TabPager`) and never disappear, so they
+    /// no longer get onAppear when their tab is chosen; screens that refresh on showing watch this instead.
+    @Entry var isActiveTab = true
+}
+
+/// Sideways position of the pages, in points from the selected page (0 = at rest, negative = the page on the right is
+/// coming in). Observable so the bar's pill follows it; the pages themselves are moved by `onOffset` in UIKit, so a
+/// drag frame never re-renders a screen. Settling is a hand-run spring (not a SwiftUI animation) so a new drag can
+/// pick the pages up mid-flight.
+@Observable @MainActor final class TabPagerModel {
+    var offset: CGFloat = 0 {
+        didSet { if offset != oldValue { onOffset?(offset) } }
+    }
+
+    @ObservationIgnored var onOffset: ((CGFloat) -> Void)?
+    @ObservationIgnored var onSettled: (() -> Void)?
+    @ObservationIgnored private var velocity: CGFloat = 0
+    @ObservationIgnored private var link: CADisplayLink?
+    @ObservationIgnored private var last: CFTimeInterval = 0
+
+    /// Springs `offset` to 0, starting at `velocity` (points per second, finger velocity at release).
+    func settle(velocity v: CGFloat) {
+        velocity = v
+        last = 0
+        guard link == nil else { return }
+        let l = CADisplayLink(target: self, selector: #selector(tick(_:)))
+        l.preferredFrameRateRange = CAFrameRateRange(minimum: 60, maximum: 120, preferred: 120) // ProMotion
+        l.add(to: .main, forMode: .common)
+        link = l
+    }
+
+    /// Stops a settle where it is (a new drag grabs the pages).
+    func stop() {
+        link?.invalidate()
+        link = nil
+    }
+
+    /// Stops and puts the pages at rest at once (tab tapped, Reduce Motion).
+    func jump() {
+        stop()
+        offset = 0
+        onSettled?()
+    }
+
+    /// Spring with response 0.34 s and damping 0.92: no visible overshoot, quick settle.
+    @objc private func tick(_ l: CADisplayLink) {
+        let now = l.timestamp
+        let dt = last == 0 ? 1.0 / 120 : min(now - last, 1.0 / 30)
+        last = now
+        let response = 0.34, damping = 0.92
+        let k = pow(2 * .pi / response, 2), c = 4 * .pi * damping / response
+        var x = Double(offset), v = Double(velocity)
+        let steps = max(1, Int((dt * 480).rounded(.up)))
+        let h = dt / Double(steps)
+        for _ in 0..<steps {
+            v += (-k * x - c * v) * h
+            x += v * h
+        }
+        if abs(x) < 0.4 && abs(v) < 8 {
+            velocity = 0
+            stop()
+            offset = 0
+            onSettled?()
+        } else {
+            velocity = CGFloat(v)
+            offset = CGFloat(x)
+        }
+    }
+
+    /// iOS-style rubber band: resistance grows with distance, never past half a page.
+    static func rubberBand(_ x: CGFloat, _ d: CGFloat) -> CGFloat {
+        let r = (1 - 1 / (abs(x) * 0.55 / d + 1)) * d * 0.5
+        return x < 0 ? -r : r
+    }
+}
+
+/// The four root screens side by side, one page wide each, like a paging scroll view. Each page is its own
+/// `UIHostingController` that is never removed (each keeps its scroll position and navigation path), built the first
+/// time it or a neighbour is shown. At rest only the selected page is visible; the others are `isHidden` (out of
+/// hit testing, drawing and the status-bar scroll-to-top), and every page but the selected one has
+/// `accessibilityElementsHidden`, also while it slides out (VoiceOver and UI tests see one tab; SwiftUI's
+/// `accessibilityHidden` and UIKit flags on pages inside ONE SwiftUI tree did not work: they were still listed, so
+/// each page is its own hosting controller). A sideways drag (`TabSwipeGuard` decides when) shows both neighbours and moves the pages
+/// 1:1 by frame (UIKit only, no SwiftUI update per frame); past the first and last tab it rubber-bands. Release snaps
+/// by position + velocity with a spring that keeps the finger's speed. Reduce Motion: nothing follows the finger, the
+/// tab changes at once on release. Pages get the bars' height as extra bottom safe area.
+struct TabPager: UIViewControllerRepresentable {
+    @Binding var selection: AppTab
+    let model: TabPagerModel
+    /// Extra bottom safe area for every page (the tab bar and the workout row above it).
+    let bottomInset: CGFloat
+    /// A page's SwiftUI root, given whether it is the selected tab. It must carry the environment it needs: a separate
+    /// hosting controller does not inherit RootView's.
+    let page: (AppTab, Bool) -> AnyView
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func makeCoordinator() -> Coordinator { Coordinator(self) }
+
+    func makeUIViewController(context: Context) -> PagerController {
+        let c = PagerController()
+        model.onOffset = { [weak c] x in c?.offset = x }
+        model.onSettled = { [weak c] in c?.moving = false }
+        return c
+    }
+
+    func updateUIViewController(_ c: PagerController, context: Context) {
+        context.coordinator.parent = self
+        c.bottomInset = bottomInset
+        var load: Set<AppTab> = [selection]
+        if let l = selection.neighbour(-1) { load.insert(l) }
+        if let r = selection.neighbour(1) { load.insert(r) }
+        // A page's root is set when it is built and when it becomes or stops being the tab (its `isActiveTab`);
+        // other updates leave the pages alone.
+        for t in AppTab.allCases where load.contains(t) || c.hosts[t] != nil {
+            let active = t == selection
+            if c.hosts[t] == nil || c.activePage[t] != active { c.setPage(t, page(t, active)) }
+            c.activePage[t] = active
+        }
+        c.index = selection.index
+        c.layoutPages()
+    }
+
+    @MainActor final class Coordinator: NSObject {
+        var parent: TabPager
+
+        init(_ parent: TabPager) { self.parent = parent }
+    }
+}
+
+/// UIKit container for the pages: places them by frame from `index` and `offset`.
+final class PagerController: UIViewController {
+    private(set) var hosts: [AppTab: UIHostingController<AnyView>] = [:]
+    /// The `isActiveTab` each page's root was last given.
+    var activePage: [AppTab: Bool] = [:]
+    var index = AppTab.start.index { didSet { if index != oldValue { layoutPages() } } }
+    var bottomInset: CGFloat = 0
+    var pageWidth: CGFloat { max(view.bounds.width, 1) }
+    var offset: CGFloat = 0 { didSet { layoutPages() } }
+    /// A drag or settle is under way: both neighbours are shown.
+    var moving = false { didSet { if moving != oldValue { layoutPages() } } }
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        view.backgroundColor = UIColor(Theme.bg)
+    }
+
+    func setPage(_ t: AppTab, _ root: AnyView) {
+        if let host = hosts[t] {
+            host.rootView = root
+            return
+        }
+        let host = UIHostingController(rootView: root)
+        host.view.backgroundColor = UIColor(Theme.bg)
+        addChild(host)
+        view.addSubview(host.view)
+        host.didMove(toParent: self)
+        hosts[t] = host
+        layoutPages()
+    }
+
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        layoutPages()
+    }
+
+    func layoutPages() {
+        guard isViewLoaded else { return }
+        let w = pageWidth, h = view.bounds.height
+        for (t, host) in hosts {
+            let i = t.index
+            let frame = CGRect(x: CGFloat(i - index) * w + offset, y: 0, width: w, height: h)
+            // Drawn only while some of it is on screen; read by VoiceOver / UI tests only when it is the tab.
+            let shown = i == index || (moving && frame.maxX > 1 && frame.minX < w - 1)
+            if host.view.isHidden == shown { host.view.isHidden = !shown }
+            if host.view.accessibilityElementsHidden != (i != index) { host.view.accessibilityElementsHidden = i != index }
+            if host.view.frame != frame { host.view.frame = frame }
+            if host.additionalSafeAreaInsets.bottom != bottomInset { host.additionalSafeAreaInsets.bottom = bottomInset }
+        }
+    }
+}
