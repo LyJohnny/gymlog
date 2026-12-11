@@ -78,7 +78,7 @@ final class WorkoutFlowTests: GymLogUITestCase {
         let mini = wait(app.buttons["miniBar"], 5)
         XCTAssert(waitGone(app.buttons["finishButton"]))
         shot("a", "08-minimised")
-        XCTAssertLessThan(mini.frame.maxY, app.tabBars.firstMatch.frame.maxY)
+        XCTAssertLessThan(mini.frame.maxY, el("tabBar").frame.maxY)
         mini.tap()
         wait(app.buttons["finishButton"])
 
@@ -87,7 +87,7 @@ final class WorkoutFlowTests: GymLogUITestCase {
         wait(app.buttons["Complete Unfinished Sets"])
         shot("a", "09-finish-prompt")
         app.buttons["Complete Unfinished Sets"].tap()
-        wait(app.staticTexts["Great Job!"])
+        wait(el("summaryHero"))
         shot("a", "10-summary")
         app.buttons["summaryDone"].tap()
         if app.alerts.buttons["Keep Original"].waitForExistence(timeout: 1) { app.alerts.buttons["Keep Original"].tap() }
@@ -195,7 +195,7 @@ final class WorkoutFlowTests: GymLogUITestCase {
         if app.buttons["timer-skip"].waitForExistence(timeout: 2) { app.buttons["timer-skip"].tap() }
         app.buttons["finishButton"].tap()
         if app.buttons["Discard Unfinished Sets"].waitForExistence(timeout: 2) { app.buttons["Discard Unfinished Sets"].tap() }
-        wait(app.staticTexts["Great Job!"])
+        wait(el("summaryHero"))
         shot("b", "03-summary")
         app.buttons["summaryDone"].tap()
 

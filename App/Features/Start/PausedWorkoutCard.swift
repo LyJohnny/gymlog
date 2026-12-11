@@ -11,12 +11,7 @@ struct PausedWorkoutCard: View {
 
     var body: some View {
         Button(action: onResume) {
-            HStack(spacing: 12) {
-                Image(systemName: "pause.fill")
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(Theme.accent)
-                    .frame(width: 36, height: 36)
-                    .background(Theme.accentTint, in: Circle())
+            VStack(alignment: .leading, spacing: 12) {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(workout.name)
                         .appFont(17, .semibold)
@@ -31,21 +26,29 @@ struct PausedWorkoutCard: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.trailing, 36)
+                // Resuming is the main action on Start while a workout waits: the one accent capsule (the whole card
+                // is the button).
+                Label("Resume", systemImage: "play.fill")
+                    .appFont(15, .semibold)
+                    .foregroundStyle(Theme.onAccent)
+                    .frame(maxWidth: .infinity, minHeight: 40)
+                    .background(Theme.accent, in: Capsule())
+                    .accessibilityHidden(true)
             }
-            .cardStyle(padding: 14)
+            .cardStyle(padding: 16)
             .contentShape(RoundedRectangle(cornerRadius: Theme.cornerRadius))
         }
         .buttonStyle(.pressable)
         .accessibilityLabel("\(workout.name), paused, \(WorkoutPause.setsText(workout))")
         .accessibilityHint("Resumes the workout")
         .accessibilityIdentifier("paused-\(workout.name)")
-        .overlay(alignment: .trailing) {
+        .overlay(alignment: .topTrailing) {
             Menu {
                 Button("Resume", systemImage: "play.fill", action: onResume)
                 Button("Finish", systemImage: "checkmark", action: onFinish)
                 Button("Discard", systemImage: "trash", role: .destructive, action: onDiscard)
             } label: { ChipLabel().frame(width: 44, height: 44).contentShape(Rectangle()) }
-            .padding(.trailing, 6)
+            .padding(.top, 6).padding(.trailing, 4)
             .accessibilityLabel("Options for paused \(workout.name)")
             .accessibilityIdentifier("pausedMenu-\(workout.name)")
         }

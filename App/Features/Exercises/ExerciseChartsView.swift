@@ -22,10 +22,7 @@ struct ExerciseChartsView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Picker("Range", selection: $range) {
-                ForEach(Range.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-            }
-            .pickerStyle(.segmented)
+            PillPicker(selection: $range, items: Range.allCases.map { ($0, $0.rawValue) })
 
             let data = visible
             if points.isEmpty {

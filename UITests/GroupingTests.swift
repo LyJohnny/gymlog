@@ -47,7 +47,8 @@ final class GroupingTests: GymLogUITestCase {
         // Collapse Legs: its cards go, the choice survives a relaunch (no `-gymlogScreen start` reset).
         // "Hittable" is also true under the inline nav bar (the tap then lands on the bar): scroll until it is clear.
         var n = 0
-        let navBottom = app.navigationBars.firstMatch.frame.maxY
+        // No navigation bar on Start since pass 4 (own header): the status bar is the top edge.
+        let navBottom = app.navigationBars.firstMatch.exists ? app.navigationBars.firstMatch.frame.maxY : 60
         while !(legs.exists && legs.isHittable && legs.frame.minY > navBottom) && n < 8 { app.swipeDown(velocity: .fast); n += 1 }
         legs.tap()
         XCTAssert(waitGone(legCurls, timeout: 3), "collapsing Legs hides its cards")
@@ -99,9 +100,12 @@ final class GroupingTests: GymLogUITestCase {
         groupShot("exercises-scrolled")
 
         // Search: one flat list, no body-part headers, no chips; rows name their body part again.
-        app.collectionViews.firstMatch.swipeDown(velocity: .fast)
-        app.collectionViews.firstMatch.swipeDown(velocity: .fast)
-        let search = wait(app.searchFields.firstMatch, 5)
+        // The search field is the list's first row since pass 4 (it scrolls away): back to the top.
+        var up = 0
+        while !(app.textFields["searchField"].exists && app.textFields["searchField"].isHittable) && up < 25 {
+            app.collectionViews.firstMatch.swipeDown(velocity: XCUIGestureVelocity(4000)); up += 1
+        }
+        let search = wait(app.textFields["searchField"], 5)
         search.tap()
         search.typeText("press")
         wait(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Chest Press (Machine)'")).firstMatch)

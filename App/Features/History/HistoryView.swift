@@ -95,6 +95,7 @@ struct HistoryView: View {
             // position. (It used to sit in each view's own top inset under a collapsing large title and a search
             // drawer that hid on scroll, so it jumped between three heights.)
             VStack(spacing: 0) {
+                ScreenHeader(title: "History").padding(.horizontal, Theme.margin)
                 modePicker
                 if mode == .list {
                     searchField
@@ -113,8 +114,7 @@ struct HistoryView: View {
                 .frame(maxHeight: .infinity)
             }
             .background(Theme.bg)
-            .navigationTitle("History")
-            .navigationBarTitleDisplayMode(.inline)
+            .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(for: WorkoutRoute.self) { route in
                 WorkoutDetailView(workout: route.workout, startEditing: route.editing)
             }
@@ -128,13 +128,11 @@ struct HistoryView: View {
     // MARK: Header
 
     private var modePicker: some View {
-        Picker("View", selection: $mode) {
-            ForEach(Mode.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-        }
-        .pickerStyle(.segmented)
-        .padding(.horizontal, 20)
-        .padding(.vertical, 6)
-        .accessibilityIdentifier("historyMode")
+        UnderlineTabs(selection: $mode, items: Mode.allCases.map { ($0, $0.rawValue) })
+            .padding(.horizontal, Theme.margin)
+            .padding(.bottom, 8)
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("historyMode")
     }
 
     /// Always visible in List mode (it was a search drawer that only showed after pulling the list down).
@@ -157,7 +155,7 @@ struct HistoryView: View {
         .padding(.horizontal, 10)
         .frame(minHeight: 38)
         .background(Theme.field, in: RoundedRectangle(cornerRadius: Theme.controlRadius, style: .continuous))
-        .padding(.horizontal, 20)
+        .padding(.horizontal, Theme.margin)
         .padding(.bottom, 8)
     }
 
@@ -185,7 +183,7 @@ struct HistoryView: View {
                 }
                 .accessibilityIdentifier("historyFilterBodyPart")
             }
-            .padding(.horizontal, 20)
+            .padding(.horizontal, Theme.margin)
         }
     }
 
@@ -212,7 +210,7 @@ struct HistoryView: View {
                     }
                 }
             }
-            .padding(.horizontal, 20)
+            .padding(.horizontal, Theme.margin)
             .padding(.bottom, 24)
         }
         .scrollDismissesKeyboard(.immediately)
@@ -319,7 +317,7 @@ struct HistoryView: View {
                     }
                 }
             }
-            .padding(.horizontal, 20)
+            .padding(.horizontal, Theme.margin)
             .padding(.bottom, 24)
         }
         .task(id: workouts.count) {
@@ -351,7 +349,7 @@ struct HistoryView: View {
                     ForEach(list) { w in card(w) }
                 }
             }
-            .padding(.horizontal, 20)
+            .padding(.horizontal, Theme.margin)
             .padding(.bottom, 24)
         }
         .background(Theme.bg)

@@ -32,12 +32,9 @@ struct ExerciseDetailView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            Picker("Section", selection: $tab) {
-                ForEach(Tab.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-            }
-            .pickerStyle(.segmented)
-            .padding(.horizontal, 16)
-            .padding(.vertical, 8)
+            UnderlineTabs(selection: $tab, items: Tab.allCases.map { ($0, $0.rawValue) })
+                .padding(.horizontal, 16)
+                .padding(.bottom, 4)
 
             ScrollView {
                 Group {

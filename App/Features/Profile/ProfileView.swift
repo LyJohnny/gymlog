@@ -61,6 +61,12 @@ struct ProfileView: View {
             ScrollViewReader { proxy in
                 ScrollView {
                     VStack(alignment: .leading, spacing: 24) {
+                        ScreenHeader(title: "Profile") {
+                            HeaderIconButton(systemImage: "gearshape", label: "Settings", identifier: "settingsButton") {
+                                showSettings = true
+                            }
+                        }
+                        .padding(.bottom, -12)
                         BodyCard()
                         if let d = model.dashboard {
                             if d.totals.workouts == 0 {
@@ -92,13 +98,7 @@ struct ProfileView: View {
                 }
             }
             .background(Theme.bg)
-            .navigationTitle("Profile")
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button { showSettings = true } label: { Image(systemName: "gearshape") }
-                        .accessibilityLabel("Settings")
-                }
-            }
+            .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(for: ProfileRoute.self) { route in
                 switch route {
                 case .measurements: MeasureView()
@@ -122,7 +122,9 @@ struct ProfileView: View {
                 // that) and gone.
                 guard screen == "settings" || screen == "settingsData" || screen == "settingsVideo" else { return }
                 while session.isExpanded || session.presentedSummary != nil { try? await Task.sleep(for: .milliseconds(200)) }
-                try? await Task.sleep(for: .milliseconds(700))
+                // 1.5 s: since pass 4 the tab is a TabView page built when selected, and a sheet asked for before it
+                // is on screen is dropped.
+                try? await Task.sleep(for: .milliseconds(1500))
                 showSettings = true
             }
             #endif
@@ -150,11 +152,12 @@ struct ProfileView: View {
         let now = d.comparison.thisWeek, last = d.comparison.lastWeek
         return VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .firstTextBaseline) {
-                Text("This week").font(.headline)
+                Text("This week").appFont(17, .semibold)
                 Spacer()
-                Text("vs last week").font(.caption).foregroundStyle(Theme.textDim)
+                Overline("vs last week")
             }
-            LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)],
+            // One column at accessibility text sizes: Scoreboard numbers need the width.
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: typeSize.isAccessibilitySize ? 1 : 2),
                       alignment: .leading, spacing: 12) {
                 CompareCell(label: "Gym days", value: Double(now.gymDays), last: Double(last.gymDays))
                 CompareCell(label: "Workouts", value: Double(now.workouts), last: Double(last.workouts))
@@ -171,7 +174,7 @@ struct ProfileView: View {
                 HStack {
                     Text("Per week").font(.headline)
                     Spacer()
-                    countPicker.frame(width: 190)
+                    countPicker
                 }
                 VStack(alignment: .leading, spacing: 8) {
                     Text("Per week").font(.headline)
@@ -218,10 +221,7 @@ struct ProfileView: View {
     }
 
     private var countPicker: some View {
-        Picker("Count", selection: $countMode) {
-            ForEach(CountMode.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-        }
-        .pickerStyle(.segmented)
+        PillPicker(selection: $countMode, items: CountMode.allCases.map { ($0, $0.rawValue) })
     }
 
     private func statsGrid(_ d: ProfileDashboard) -> some View {
@@ -271,10 +271,7 @@ struct ProfileView: View {
     }
 
     private func rangePicker(_ selection: Binding<StatsRange>) -> some View {
-        Picker("Range", selection: selection) {
-            ForEach(StatsRange.allCases) { Text($0.short).tag($0).accessibilityLabel($0.rawValue) }
-        }
-        .pickerStyle(.segmented)
+        PillPicker(selection: selection, items: StatsRange.allCases.map { ($0, $0.short) })
     }
 
     private func bodyParts(_ d: ProfileDashboard) -> some View {
@@ -419,8 +416,8 @@ private struct CompareCell: View {
     var body: some View {
         let delta = value - last
         VStack(alignment: .leading, spacing: 2) {
-            Text(label).font(.caption).foregroundStyle(Theme.textDim)
-            Text(format(value)).font(.title3.bold()).monospacedDigit()
+            Overline(label)
+            Text(format(value)).displayFont(28).foregroundStyle(Theme.text).heroNumber()
             HStack(spacing: 3) {
                 if delta != 0 {
                     Image(systemName: delta > 0 ? "arrowtriangle.up.fill" : "arrowtriangle.down.fill").font(.system(size: 8))
@@ -431,7 +428,7 @@ private struct CompareCell: View {
                 Text("· \(format(last)) last")
                     .foregroundStyle(Theme.textDim)
             }
-            .font(.caption.monospacedDigit())
+            .appFont(12, .medium, mono: true)
             .foregroundStyle(delta > 0 ? Theme.good : Theme.textDim)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -448,9 +445,9 @@ private struct StatTile: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Image(systemName: icon).font(.caption).foregroundStyle(Theme.accent).frame(height: 16)
-            Text(value).font(.title2.bold()).monospacedDigit().lineLimit(1).minimumScaleFactor(0.6)
-            Text(label).font(.caption).foregroundStyle(Theme.textDim).lineLimit(1).minimumScaleFactor(0.8)
+            Image(systemName: icon).appFont(13, .semibold).foregroundStyle(Theme.textDim).frame(height: 16)
+            Text(value).displayFont(28).foregroundStyle(Theme.text).heroNumber()
+            Overline(label).lineLimit(1).minimumScaleFactor(0.8)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .cardStyle()

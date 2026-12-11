@@ -21,15 +21,7 @@ struct RootView: View {
                     Task { await importer.runIfNeeded(container: context.container) }
                 }, skip: importer.canSkip ? { importer.skip(container: context.container) } : nil)
             } else {
-                TabView(selection: $tab) {
-                    Tab("Profile", systemImage: "person.fill", value: .profile) { ProfileView() }
-                    Tab("History", systemImage: "clock.fill", value: .history) { HistoryView() }
-                    Tab("Start Workout", systemImage: "plus", value: .start) { StartView() }
-                    Tab("Exercises", systemImage: "dumbbell.fill", value: .exercises) { ExercisesView() }
-                }
-                .modifier(WorkoutMiniBarAccessory(isEnabled: session.activeWorkout != nil && session.presentedSummary == nil) {
-                    WorkoutMiniBar()
-                })
+                RootTabs(tab: $tab, showsMiniBar: session.activeWorkout != nil && session.presentedSummary == nil)
                 .sheet(isPresented: sheetBinding) {
                     WorkoutSheet()
                 }
@@ -47,7 +39,8 @@ struct RootView: View {
             Task.detached(priority: .utility) { _ = MediaLibrary.media }
             #if DEBUG
             switch WorkoutDebug.screen {
-            case "profile", "measure", "measureDetail": tab = .profile
+            case "profile", "measure", "measureDetail", "muscles", "profilePRs", "profileParts", "profileTop", "profileBottom",
+                 "settings", "settingsData", "settingsVideo": tab = .profile
             case "history": tab = .history
             case "start": tab = .start
             case "exercises": tab = .exercises
@@ -76,16 +69,44 @@ struct RootView: View {
     }
 }
 
-/// `tabViewBottomAccessory` that can be hidden (iOS 26.1+ API; on 26.0 it is always attached but empty when disabled).
-private struct WorkoutMiniBarAccessory<Bar: View>: ViewModifier {
-    let isEnabled: Bool
-    @ViewBuilder let bar: () -> Bar
+/// The four root screens (each keeps its state and scroll position) above the app's own tab bar, with the "now playing" workout bar on top of it while a workout is minimised.
+private struct RootTabs: View {
+    @Binding var tab: AppTab
+    let showsMiniBar: Bool
 
-    func body(content: Content) -> some View {
-        if #available(iOS 26.1, *) {
-            content.tabViewBottomAccessory(isEnabled: isEnabled) { bar() }
-        } else {
-            content.tabViewBottomAccessory { if isEnabled { bar() } }
+    /// Height of the mini bar + tab bar, measured; the screens get it as bottom safe-area padding.
+    @State private var barHeight: CGFloat = 52
+
+    var body: some View {
+        // A system TabView with its own bar hidden keeps each screen's state and keeps the other tabs out of the
+        // accessibility tree (a hand-made ZStack of opacity-0 screens left their lists visible to VoiceOver and UI
+        // tests). No bottom accessory is used. The app's bar is drawn on top; screens get its height as padding.
+        ZStack(alignment: .bottom) {
+            TabView(selection: $tab) {
+                ForEach(AppTab.allCases, id: \.self) { t in
+                    screen(t)
+                        .safeAreaPadding(.bottom, barHeight)
+                        .toolbar(.hidden, for: .tabBar)
+                        .tag(t)
+                }
+            }
+            VStack(spacing: 0) {
+                if showsMiniBar { WorkoutMiniBar().transition(.move(edge: .bottom).combined(with: .opacity)) }
+                GymTabBar(selection: $tab)
+            }
+            .background(Theme.bg.ignoresSafeArea(edges: .bottom))
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { barHeight = $0 }
+            .animation(.spring(response: 0.3, dampingFraction: 0.85), value: showsMiniBar)
+        }
+        .ignoresSafeArea(.keyboard, edges: .bottom)
+    }
+
+    @ViewBuilder private func screen(_ t: AppTab) -> some View {
+        switch t {
+        case .profile: ProfileView()
+        case .history: HistoryView()
+        case .start: StartView()
+        case .exercises: ExercisesView()
         }
     }
 }

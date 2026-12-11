@@ -9,6 +9,7 @@ struct ExercisesView: View {
     @Query(sort: \Exercise.name) private var exercises: [Exercise]
     @State private var path: [Exercise] = []
     @State private var search = ""
+    @FocusState private var searchFocused: Bool
     @State private var category: ExerciseCategory?
     @State private var counts: [String: Int] = [:]
     @State private var editing: Exercise?
@@ -94,6 +95,15 @@ struct ExercisesView: View {
             ScrollViewReader { proxy in
             let sections = listSections
             List {
+                VStack(spacing: 4) {
+                    ScreenHeader(title: "Exercises") {
+                        HeaderIconButton(systemImage: "plus", label: "New", identifier: "newExercise") { creating = true }
+                    }
+                    SearchField(prompt: "Search exercises", text: $search, focused: $searchFocused)
+                }
+                .listRowBackground(Theme.bg)
+                .listRowSeparator(.hidden)
+                .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 4, trailing: 16))
                 filterBar
                     .listRowBackground(Theme.bg)
                     .listRowSeparator(.hidden)
@@ -114,7 +124,7 @@ struct ExercisesView: View {
                         Section {
                             rows(section.items, inBodyPartSection: section.bodyPart != nil)
                         } header: {
-                            Text(title).appFont(13, .semibold).foregroundStyle(Theme.textDim)
+                            Overline(title)
                                 .accessibilityAddTraits(.isHeader)
                                 .accessibilityIdentifier("section-\(section.id)")
                                 .id("section-\(section.id)")
@@ -128,13 +138,8 @@ struct ExercisesView: View {
             .listSectionSpacing(0)
             .scrollContentBackground(.hidden)
             .background(Theme.bg)
-            .navigationTitle("Exercises")
-            .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search exercises")
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button("New") { creating = true }
-                }
-            }
+            .scrollDismissesKeyboard(.immediately)
+            .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(for: Exercise.self) { ExerciseDetailView(exercise: $0) }
             .sheet(isPresented: $creating) { ExerciseEditView(exercise: nil) }
             .sheet(item: $editing) { ExerciseEditView(exercise: $0) }

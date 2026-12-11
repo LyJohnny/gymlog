@@ -14,7 +14,7 @@ final class CoverageTests: GymLogUITestCase {
 
     private func openAbout(_ exercise: String, extra: [String] = []) {
         launch(cleanStart: false, extra: ["-gymlogScreen", "exerciseAbout", "-gymlogExercise", exercise, "-gymlogDebugPhoto", "remove"] + extra)
-        wait(app.segmentedControls.buttons["About"], 15)
+        wait(app.buttons["seg-About"], 15)
     }
 
     private func scrollToDiagram() -> XCUIElement {
@@ -64,16 +64,16 @@ final class CoverageTests: GymLogUITestCase {
     func testListThumbnailsPerTier() {
         launch(extra: ["-gymlogThumbIDs", "YES"])
         tab("Exercises")
-        let search = wait(app.searchFields.firstMatch, 10)
+        let search = wait(app.textFields["searchField"], 10)
         search.tap()
         search.typeText("Face Pull")
         wait(el("exerciseThumb-diagram"), 5, "Face Pull should show the diagram thumbnail")
         XCTAssertFalse(el("exerciseThumb-letter").exists)
-        search.buttons["Clear text"].firstMatch.tap()
+        app.buttons["Clear search"].firstMatch.tap()
         search.typeText("Lat Pulldown (Cable)")
         wait(el("exerciseThumb-diagram"), 5, "Lat Pulldown (Cable) has only a Similar drawing: diagram thumbnail")
         XCTAssertFalse(el("exerciseThumb-picture").exists)
-        search.buttons["Clear text"].firstMatch.tap()
+        app.buttons["Clear search"].firstMatch.tap()
         search.typeText("Leg Extension (Machine)")
         wait(el("exerciseThumb-picture"), 5, "Leg Extension should show its exact drawing")
         XCTAssertFalse(el("exerciseThumb-diagram").exists)
@@ -113,7 +113,7 @@ final class CoverageTests: GymLogUITestCase {
         }
         launch(extra: ["-gymlogThumbIDs", "YES"])
         tab("Exercises")
-        wait(app.searchFields.firstMatch, 10)
+        wait(app.textFields["searchField"], 10)
         sleep(2)
         let list = app.collectionViews.firstMatch
         for i in 1...4 {
@@ -123,8 +123,10 @@ final class CoverageTests: GymLogUITestCase {
             sleep(1)
         }
         // One screen with all three thumbnail kinds: drawings, "similar" drawings and diagrams.
-        let search = app.searchFields.firstMatch
-        list.swipeDown(velocity: .fast)
+        let search = app.textFields["searchField"]
+        // The search field is the list's first row since pass 4 (it scrolls away): back to the top.
+        var up = 0
+        while !(search.exists && search.isHittable) && up < 10 { list.swipeDown(velocity: .fast); up += 1 }
         search.tap()
         search.typeText("Raise")
         wait(el("exerciseThumb-diagram"))

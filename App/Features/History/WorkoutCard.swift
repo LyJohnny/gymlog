@@ -45,9 +45,9 @@ struct WorkoutCard: View {
                 .accessibilityLabel(underDayHeader ? "\(HistoryFmt.cardDate(workout.startedAt)) at \(HistoryFmt.time(workout.startedAt))"
                                                    : HistoryFmt.cardDate(workout.startedAt))
             stats {
-                Label(Fmt.duration(workout.duration()), systemImage: "clock.fill")
+                Text(Fmt.duration(workout.duration()))
                     .frame(maxWidth: .infinity, alignment: .leading)
-                Label("\(Fmt.weight(Stats.volume(workout))) lb", systemImage: "scalemass.fill")
+                Text("\(Fmt.weight(Stats.volume(workout))) lb")
                     .frame(maxWidth: .infinity, alignment: .leading)
                 let prs = Stats.prCount(workout)
                 // No records: say nothing. The empty third keeps duration and volume in the same columns on every card.
@@ -67,11 +67,9 @@ struct WorkoutCard: View {
 
             Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 4) {
                 GridRow {
-                    Text("Exercise").frame(maxWidth: .infinity, alignment: .leading)
-                    Text("Best Set").frame(maxWidth: .infinity, alignment: .leading)
+                    Overline("Exercise").frame(maxWidth: .infinity, alignment: .leading)
+                    Overline("Best Set").frame(maxWidth: .infinity, alignment: .leading)
                 }
-                .appFont(13, .semibold)
-                .foregroundStyle(Theme.textDim)
                 ForEach(entries) { entry in
                     GridRow {
                         Text("\(entry.sets.filter(\.isCompleted).count) x \(entry.exercise?.name ?? "Deleted exercise")".timesSign)

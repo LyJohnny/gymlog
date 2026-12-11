@@ -12,38 +12,58 @@ notifies him, a Live Activity, widgets and a watch app. Then a few things Strong
 - Rest timers are per set and vary inside a workout (e.g. 1:30 after set 1, 1:40 after the rest). 45 s to 2:15.
 - So: starting a template must be 1 tap, finishing must be 1-2 taps, and the Start screen is the home screen.
 
-## Visual style (match the recordings in docs/reference)
+## Visual style: "Scoreboard" (pass 4, 2026-12-11; brief in docs/DESIGN-PASS4.md)
 
-Dark only. Flat, dense, no gradients. Strong's layout, "Graphite blue" look (restyle 2026-12-10). Tokens live in
-`App/Theme.swift`; widgets (`WidgetColors`) and the watch (`WatchTheme`) copy the same values.
+Dark only. The numbers are the brand: quiet graphite chrome, big confident numerals, one electric blue that only
+means "live" or "the main action", green only for done, gold only for records. The app owns its frame: custom
+header on the four root screens, its own flat tab bar with a "now playing" workout bar, its own prompt cards.
+Tokens live in `App/Theme.swift`; widgets (`WidgetColors`) and the watch (`WatchTheme`) still use the pass-3 values
+(same colours; their restyle is a later item that needs the real phone).
+
+Rules: (1) blue = live or primary only (running rest, focused field, Start tab, one main button per screen; everything
+else tappable is white or grey); (2) Scoreboard numerals (SF Pro Expanded Heavy, `displayFont`) for short fixed titles
+and hero numbers, standard-width monospaced digits in tables; (3) actions are capsules, containers 20-radius cards,
+inputs 10-radius; (4) no glass; (5) never slower: set table, keypad and rest timer keep their structure.
 
 | Token | Value | Use |
 |---|---|---|
-| bg | #0E1116 | screen background |
-| card | #171C23, radius 14 continuous, no border | template/history/paused cards, each exercise in a workout, chart cards |
-| cardBorder | #232A33 | hairline only where needed (header rule, keypad top edge, toast) |
-| field | #222933, radius 8 (pills) / 10 (fields, buttons) | number pills, inset fields, keypad keys, quiet icon buttons |
-| text | #F2F5F8 | primary (15.6:1 on card) |
-| textDim | #8792A0 | secondary, "Previous" column, captions (6.0 bg / 5.4 card / 4.6 field / 4.5 goodRow) |
-| accent | #3EA6FF | links, exercise names, primary buttons, rest bar |
-| onAccent | #06121F | text on solid accent (7.3:1; white would be 2.6:1) |
-| accentTint | #123152 | quiet buttons ("Add Exercises", "..." chips), rest line under an unchecked set, rest-bar track |
-| good | #34D17A | Finish button, completed check, done rest time |
-| onGood | #06210F | text/icon on solid good (8.6:1) |
-| goodRow | #12301F | whole completed set row (and its rest line) |
-| danger | #FF5A52 on #3A1A1C | Cancel/Delete Workout (5.1:1) |
-| gold | #FFC233 on #352B16 | PRs, trophies, finish stars |
+| bg | #0E1116 | screen background, tab bar |
+| card | #171C23, radius 20 continuous, no border | template/history/paused cards, each exercise in a workout, mini bar |
+| cardBorder | #232A33 | hairline: rest lines, column rules, underline-tab baseline |
+| field | #222933, radius 10 (pills, fields) / 12 (square keys) | number pills, inset fields, keypad keys, quiet capsules, header icon circles |
+| stroke | white 6% | 1 pt edge on floating things (prompt card, tab bar top) |
+| scrim | black 55% | behind prompt cards |
+| text | #F2F5F8 | primary, exercise names (15.6:1 on card) |
+| textDim | #8792A0 | secondary, overlines, "..." glyphs, idle tab icons (the dimmest text allowed) |
+| accent | #3EA6FF | running rest (bar, header pill, mini-bar countdown), Start tab, one main button per screen |
+| onAccent | #06121F | text on solid accent (7.3:1) |
+| accentTint | #123152 | idle Start tab capsule, rest-bar track |
+| good / onGood / goodRow / goodLine | #34D17A / #06210F / #12301F / #1F5A38 | Finish, completed check/row/rest line |
+| danger / dangerBg | #FF5A52 / #3A1A1C | destructive (plain red text on pages, filled only in prompt cards), save-error banner |
+| gold / goldTint | #FFC233 / #352B16 | PRs, trophies, the finish "new record" banner and its falling stars |
+| barIdle | #3A4452 | chart bars under the goal, inactive dots |
+| muscleSecondary | #295A86 | secondary muscles, "to do" in the workout muscle strip |
+| heat1-4 | #1D4268 / #2A6BB0 / #3EA6FF / #8CCBFF | weekly muscle load 1-4 / 5-9 / 10-14 / 15+ sets (not wired yet) |
 
-Shared styles (Theme.swift): `cardStyle()`, `insetField()`, `PrimaryButtonStyle` (`.primary` accent / `.good` /
-`.danger` / `.tint` quiet), `.pressable` (pressed shrink+dim for custom-drawn buttons), `ChipLabel`.
-Type: 26 bold screen/sheet titles, 17 semibold section and exercise titles, 15 body, 13 dim captions; changing
-numbers use monospaced digits.
-Dynamic Type (2026-12-10): app text uses `.appFont(size, weight)` (Theme.swift), which is exactly that size at the
-default text size and scales like the nearest text style; icons inside fixed-size buttons stay fixed. At accessibility
-sizes the history card stats stack and Profile "Top exercises" puts the 1RM under the name.
+Type (all `appFont`, so everything scales with Dynamic Type): `displayFont(size)` = heavy, expanded, monospaced
+digits, tracking -0.3 (screen titles 28, stat numbers 28-30, timer ring 40); user-typed names 24 bold standard width;
+card/exercise titles 17 semibold; body 15; captions 13 textDim; `Overline("...")` = 11 semibold, tracking 0.8, drawn
+uppercase but read by VoiceOver as written (column heads, group heads, stat labels). Hero numbers: one line,
+`minimumScaleFactor(0.6)`, stop growing at accessibility 2 (`heroNumber()`).
 
-Font: system (SF), bold titles. Set-row numbers are semibold 15-16 pt. Tab bar: 5 tabs,
-Profile / History / Start Workout (+, centre, default) / Exercises / Measure.
+Components (App/UI/ and Theme.swift): `ScreenHeader` (overline + title, scrolls away, root screens hide the
+navigation bar; title id `screenTitle-<title>`), `HeaderIconButton` (40 pt field circle, 44 pt hit), `SearchField`
+(id `searchField`), `UnderlineTabs` / `PillPicker` (buttons `seg-<title>`), `GymTabBar` (`tabBar`, buttons
+`tab-profile|history|start|exercises`; drawn over a system `TabView` whose own bar is hidden, which keeps each
+screen's state and keeps hidden tabs away from VoiceOver), `PrimaryButtonStyle` (52 pt capsules: `.accent`, `.good`, `.tint` neutral,
+`.danger` prompt-only, `.plainDanger` red text), `ChipLabel`/`EllipsisLabel` (grey "...", no fill), `AppPrompt`
+(PromptCard: radius 24, stroke, main action first, safe choice last as plain text, warning haptic when destructive),
+`Haptics` (prepared generators, gated by the Haptics setting: start medium, check rigid, uncheck soft, keypad soft /
+Next light / minus-plus selection, finish success, destructive prompt warning, tab change selection).
+Spacing: 4-pt grid, screen margin 16, card padding 16.
+
+Tab bar: 4 icon-only tabs, Profile (person) / History (calendar) / Start Workout (plus in a capsule, default) /
+Exercises (dumbbell); outline when idle, filled + white when selected. Measure lives in Profile.
 
 ## Screens
 

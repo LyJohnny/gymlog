@@ -15,7 +15,7 @@ final class Refine3Tests: GymLogUITestCase {
     private func historyFrames(_ step: String) {
         let picker = app.descendants(matching: .any)["historyMode"].firstMatch
         let search = app.searchFields.firstMatch.exists ? app.searchFields.firstMatch : app.textFields["historySearch"]
-        let title = app.navigationBars["History"].firstMatch
+        let title = app.descendants(matching: .any)["screenTitle-History"].firstMatch
         let card = app.buttons.matching(identifier: "historyCard").firstMatch
         func y(_ e: XCUIElement) -> String { e.exists ? String(format: "%.0f-%.0f", e.frame.minY, e.frame.maxY) : "gone" }
         print("[hist] \(step): nav \(y(title)) search \(y(search)) picker \(y(picker)) firstCard \(y(card))")

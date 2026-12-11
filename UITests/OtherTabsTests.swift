@@ -14,7 +14,8 @@ final class OtherTabsTests: GymLogUITestCase {
     }
 
     private func clearSearch(_ field: XCUIElement) {
-        if field.buttons["Clear text"].exists { field.buttons["Clear text"].tap() }
+        // The Exercises search is the app's own field now: its clear button sits next to the text field.
+        if app.buttons["Clear search"].exists { app.buttons["Clear search"].tap() }
     }
 
     /// (e) Exercises: search, filters, detail tabs, custom exercise, delete blocked when it has history.
@@ -23,12 +24,12 @@ final class OtherTabsTests: GymLogUITestCase {
         tab("Exercises")
         sleep(1)
         shot("e", "00-list")
-        let search = wait(app.searchFields.firstMatch, 5)
+        let search = wait(app.textFields["searchField"], 5)
         search.tap()
         search.typeText("chest press")
         wait(row("Chest Press (Machine)")).tap()
         for name in ["About", "History", "Charts", "Records"] {
-            wait(app.segmentedControls.buttons[name]).tap()
+            wait(app.buttons["seg-\(name)"]).tap()
             shot("e", "detail-\(name.lowercased())")
         }
         app.navigationBars.buttons.element(boundBy: 0).tap()
@@ -45,7 +46,7 @@ final class OtherTabsTests: GymLogUITestCase {
         wait(app.buttons["Any Category"])
 
         // New custom exercise, then delete it (no history: allowed, confirmed).
-        app.navigationBars.buttons["New"].tap()
+        app.buttons["newExercise"].tap()
         let name = wait(app.textFields["Name"])
         name.tap()
         name.typeText("UITest Curl")
@@ -85,7 +86,7 @@ final class OtherTabsTests: GymLogUITestCase {
         shot("f", "01-profile")
 
         // Weekly goal +1 moves the chart line.
-        app.navigationBars.buttons["Settings"].tap()
+        app.buttons["settingsButton"].tap()
         let stepper = wait(app.steppers.firstMatch)
         stepper.buttons["Increment"].tap()
         // Haptics off (persistence check after relaunch).
@@ -102,7 +103,7 @@ final class OtherTabsTests: GymLogUITestCase {
         app.terminate()
         launch()
         tab("Profile")
-        app.navigationBars.buttons["Settings"].tap()
+        app.buttons["settingsButton"].tap()
         XCTAssert(wait(app.steppers.firstMatch).label.contains("\(goal == 7 ? 7 : goal + 1) gym"), app.steppers.firstMatch.label)
         scrollTo(app.switches["Haptics"])
         XCTAssertNotEqual(app.switches["Haptics"].value as? String, hapticsWas, "Haptics toggle did not persist")

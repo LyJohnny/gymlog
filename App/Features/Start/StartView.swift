@@ -140,15 +140,27 @@ struct StartView: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
+                VStack(alignment: .leading, spacing: 12) {
+                    ScreenHeader(title: "Start Workout", overline: HeaderDate.today()) {
+                        HeaderIconButton(systemImage: searching ? "xmark" : "magnifyingglass",
+                                         label: searching ? "Close search" : "Search templates") {
+                            withAnimation {
+                                searching.toggle()
+                                if !searching { search = "" }
+                            }
+                            searchFocused = searching
+                        }
+                    }
                     if searching { searchField }
                     if searching {
-                        Text("Results (\(shown.count))").appFont(17, .semibold)
+                        Overline("Results (\(shown.count))")
                     } else {
-                        Button("Start an Empty Workout") { requestStart(nil) }
-                            .buttonStyle(.primary)
-                            .padding(.top, 6)
-                            .accessibilityIdentifier("startEmpty")
+                        // Quiet: he starts nearly every workout from a template.
+                        Button { requestStart(nil) } label: {
+                            Label("Start an Empty Workout", systemImage: "plus")
+                        }
+                        .buttonStyle(.primary(.tint))
+                        .accessibilityIdentifier("startEmpty")
                         if !paused.isEmpty { pausedSection }
                         if !today.isEmpty { todayStrip }
                         templatesHeader
@@ -173,27 +185,7 @@ struct StartView: View {
             }
             .scrollDismissesKeyboard(.immediately)
             .background(Theme.bg)
-            .navigationTitle("Start Workout")
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button {
-                        withAnimation {
-                            searching.toggle()
-                            if !searching { search = "" }
-                        }
-                        searchFocused = searching
-                    } label: {
-                        Image(systemName: searching ? "xmark" : "magnifyingglass")
-                            .font(.system(size: 20, weight: .regular))
-                            .foregroundStyle(Theme.accent)
-                            .frame(width: 44, height: 44)
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(searching ? "Close search" : "Search templates")
-                }
-                .sharedBackgroundVisibility(.hidden)
-            }
+            .toolbar(.hidden, for: .navigationBar)
         }
         #if DEBUG
         .onAppear {
@@ -294,8 +286,8 @@ struct StartView: View {
     private func groupHeader(_ part: BodyPart, count: Int, collapsed: Bool) -> some View {
         Button { toggle(part) } label: {
             HStack(spacing: 8) {
-                Text(part.displayName).appFont(15, .semibold).foregroundStyle(Theme.text)
-                Text("\(count)").appFont(15, .medium, mono: true).foregroundStyle(Theme.textDim)
+                Overline(part.displayName, color: Theme.text)
+                Overline("\(count)")
                 Spacer()
                 Image(systemName: "chevron.down")
                     .font(.system(size: 13, weight: .bold))
@@ -314,7 +306,7 @@ struct StartView: View {
 
     private var pausedSection: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Paused").appFont(17, .semibold)
+            Overline("Paused")
             ForEach(paused) { workout in
                 PausedWorkoutCard(workout: workout,
                                   onResume: { requestResume(workout) },
@@ -326,18 +318,12 @@ struct StartView: View {
     }
 
     private var searchField: some View {
-        HStack {
-            Image(systemName: "magnifyingglass").foregroundStyle(Theme.textDim)
-            TextField("Search templates", text: $search)
-                .focused($searchFocused)
-                .submitLabel(.search)
-        }
-        .insetField()
+        SearchField(prompt: "Search templates", text: $search, focused: $searchFocused)
     }
 
     private var todayStrip: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Today").appFont(17, .semibold)
+            Overline("Today")
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
                     ForEach(todayChips, id: \.self) { text in
@@ -355,7 +341,7 @@ struct StartView: View {
 
     @ViewBuilder private var templatesHeader: some View {
         let title = HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Text("Templates").appFont(26, .bold)
+            Text("Templates").appFont(20, .bold)
                 .accessibilityAddTraits(.isHeader)
             Text("\(templates.count)").appFont(17, .medium, mono: true)
                 .foregroundStyle(Theme.textDim)
@@ -381,15 +367,13 @@ struct StartView: View {
 
     private var newTemplateButton: some View {
         Button { editing = EditorTarget(template: nil) } label: {
-            HStack(spacing: 3) {
-                Image(systemName: "plus").font(.system(size: 14, weight: .semibold))
-                Text("Template").appFont(15, .medium)
-            }
-            .foregroundStyle(Theme.accent)
-            .padding(.horizontal, 10).frame(minHeight: 30)
-            .background(Theme.accentTint, in: RoundedRectangle(cornerRadius: Theme.fieldRadius, style: .continuous))
-            .frame(minHeight: 44)
-            .contentShape(Rectangle())
+            Image(systemName: "plus")
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(Theme.text)
+                .frame(width: 36, height: 36)
+                .background(Theme.field, in: Circle())
+                .frame(width: 44, height: 44)
+                .contentShape(Circle())
         }
         .buttonStyle(.pressable)
         .accessibilityLabel("New template")
@@ -516,21 +500,23 @@ struct TemplateCard: View {
                 Text(template.sortedExercises.compactMap { $0.exercise?.name }.joined(separator: ", "))
                     .appFont(13)
                     .foregroundStyle(Theme.textDim)
-                    .lineLimit(3)
+                    .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
                     .multilineTextAlignment(.leading)
-                Spacer(minLength: 6)
-                HStack(spacing: 4) {
-                    Image(systemName: isDoneToday ? "checkmark.circle.fill" : "clock.fill")
-                        .appFont(12)
-                        .foregroundStyle(isDoneToday ? Theme.good : Theme.textDim)
+                Spacer(minLength: 8)
+                if isDoneToday {
+                    Label("Done today", systemImage: "checkmark.circle.fill")
+                        .labelStyle(TintedIconLabelStyle())
+                        .appFont(12, .semibold)
+                        .foregroundStyle(Theme.good)
+                } else {
                     Text(template.lastPerformedAt.map { Fmt.relative($0) } ?? "Never")
+                        .appFont(12, .medium)
                         .foregroundStyle(Theme.textDim)
                 }
-                .appFont(13)
             }
             // Height follows the content; cards in one row match the taller one so the "last done" lines align.
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            .cardStyle(padding: 14)
+            .cardStyle(padding: 16)
             .contentShape(RoundedRectangle(cornerRadius: Theme.cornerRadius))
         }
         .buttonStyle(.pressable)
@@ -545,7 +531,7 @@ struct TemplateCard: View {
                 Button("Duplicate", systemImage: "plus.square.on.square", action: onDuplicate)
                 Button("Delete", systemImage: "trash", role: .destructive, action: onDelete)
             } label: { ChipLabel().frame(width: 44, height: 44).contentShape(Rectangle()) }
-            .padding(.top, 5).padding(.trailing, 6)
+            .padding(.top, 6).padding(.trailing, 4)
             .accessibilityLabel("Options for \(template.name)")
             .accessibilityIdentifier("templateMenu-\(template.name)")
         }

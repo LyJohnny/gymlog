@@ -1,7 +1,8 @@
 import GymCore
 import SwiftUI
 
-/// After Finish: stars, "Great Job!", nth workout, a history-style card and the PR list. Asks to update the template
+/// After Finish: the workout number, name and three Scoreboard numbers, a gold records banner (with falling stars)
+/// only when there is a PR, a history-style card and the PR list. Asks to update the template
 /// when values changed and the "always update" setting is off.
 struct FinishSummaryView: View {
     @Environment(WorkoutSession.self) private var session
@@ -17,45 +18,26 @@ struct FinishSummaryView: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack {
-                Button { session.dismissSummary() } label: {
-                    Image(systemName: "xmark").font(.system(size: 17, weight: .bold))
-                        .foregroundStyle(Theme.text)
-                        .frame(width: 34, height: 28)
-                        .background(Theme.field, in: RoundedRectangle(cornerRadius: Theme.fieldRadius, style: .continuous))
-                        .frame(width: 44, height: 44)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.pressable)
-                .accessibilityLabel("Close")
+                HeaderIconButton(systemImage: "xmark", label: "Close") { session.dismissSummary() }
                 Spacer()
                 ShareLink(item: shareText) {
-                    Image(systemName: "square.and.arrow.up").font(.system(size: 15, weight: .semibold))
-                        .foregroundStyle(Theme.accent)
-                        .frame(width: 34, height: 28)
-                        .background(Theme.accentTint, in: RoundedRectangle(cornerRadius: Theme.fieldRadius, style: .continuous))
+                    Image(systemName: "square.and.arrow.up")
+                        .font(.system(size: 17, weight: .semibold))
+                        .foregroundStyle(Theme.text)
+                        .frame(width: 40, height: 40)
+                        .background(Theme.field, in: Circle())
                         .frame(width: 44, height: 44)
-                        .contentShape(Rectangle())
+                        .contentShape(Circle())
                 }
                 .accessibilityLabel("Share workout")
             }
-            .padding(.horizontal, 10)
+            .padding(.horizontal, 12)
             .padding(.top, 10)
             ScrollView {
-                VStack(spacing: 18) {
-                    HStack(alignment: .center, spacing: 18) {
-                        star(28).rotationEffect(.degrees(-12)).offset(y: 10)
-                        star(46)
-                        star(28).rotationEffect(.degrees(12)).offset(y: 10)
-                    }
-                    .padding(.top, 4)
-                    VStack(spacing: 10) {
-                        Text("Great Job!").appFont(28, .bold)
-                        Text("You completed your \(Fmt.ordinal(summary.workoutNumber)) workout!")
-                            .appFont(16).foregroundStyle(Theme.textDim)
-                            .multilineTextAlignment(.center)
-                    }
+                VStack(alignment: .leading, spacing: 16) {
+                    hero
+                    if prCount > 0 { recordBanner }
                     card
-                        .padding(.top, 110)
                     if summary.templateUpdated {
                         Label("Template updated with today's values", systemImage: "checkmark.circle")
                             .appFont(14).foregroundStyle(Theme.textDim)
@@ -69,7 +51,8 @@ struct FinishSummaryView: View {
                 .accessibilityIdentifier("summaryDone")
                 .padding(16)
         }
-        .background { if !reduceMotion { FallingStars() } }
+        // Stars only for a new record; otherwise the numbers speak.
+        .background { if !reduceMotion && prCount > 0 { FallingStars() } }
         .background(Theme.bg)
         .onAppear { askUpdate = summary.wouldUpdateTemplate && !summary.templateUpdated }
         .alert("Update Template", isPresented: $askUpdate) {
@@ -80,8 +63,50 @@ struct FinishSummaryView: View {
         }
     }
 
-    private func star(_ size: CGFloat) -> some View {
-        Image(systemName: "star.fill").font(.system(size: size)).foregroundStyle(Theme.gold)
+    private var prCount: Int { max(summary.prCount, prSets.count) }
+
+    /// "WORKOUT #1,374", the name, then duration / volume / sets as Scoreboard numbers.
+    private var hero: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Overline("Workout #\(Fmt.weight(Double(summary.workoutNumber)))")
+            Text(workout.name)
+                .appFont(24, .bold)
+                .foregroundStyle(Theme.text)
+                .lineLimit(2)
+            HStack(alignment: .top, spacing: 12) {
+                stat(Fmt.duration(summary.duration), "Duration")
+                stat(Fmt.weight(summary.volume), "Volume lb")
+                stat("\(setCount)", "Sets")
+            }
+            .padding(.top, 10)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("summaryHero")
+    }
+
+    private var setCount: Int { workout.entries.reduce(0) { $0 + $1.sets.filter(\.isCompleted).count } }
+
+    private func stat(_ value: String, _ label: String) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(value).displayFont(30).foregroundStyle(Theme.text).heroNumber()
+            Overline(label)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var recordBanner: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "trophy.fill").font(.system(size: 17, weight: .semibold)).foregroundStyle(Theme.gold)
+            Text(prCount == 1 ? "1 new record" : "\(prCount) new records")
+                .appFont(17, .semibold)
+                .foregroundStyle(Theme.gold)
+            Spacer(minLength: 0)
+        }
+        .padding(16)
+        .background(Theme.goldTint, in: RoundedRectangle(cornerRadius: Theme.cornerRadius, style: .continuous))
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("summaryRecords")
     }
 
     /// The same card as History (Strong reuses its history card here).
@@ -149,7 +174,7 @@ private struct FallingStars: View {
                     c.draw(symbol, at: .zero)
                 }
             } symbols: {
-                Image(systemName: "star.fill").font(.system(size: 20)).foregroundStyle(Theme.textDim).tag(0)
+                Image(systemName: "star.fill").font(.system(size: 20)).foregroundStyle(Theme.gold).tag(0)
             }
         }
         .allowsHitTesting(false)

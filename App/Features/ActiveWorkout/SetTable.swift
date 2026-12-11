@@ -6,7 +6,7 @@ import SwiftUI
 enum SetColumns {
     static let set: CGFloat = 32
     static let pill: CGFloat = 72
-    static let check: CGFloat = 32
+    static let check: CGFloat = 36
     static let spacing: CGFloat = 6
     /// Leading/trailing inset of the table inside the exercise card.
     static let inset: CGFloat = 12
@@ -135,13 +135,13 @@ struct ExerciseSection: View {
                 screen.focus = nil
                 session.addSet(to: entry)
             } label: {
-                Text("+ Add Set (\(Fmt.clock(TimeInterval(sets.last?.restSeconds ?? session.settings.defaultRest))))")
+                (Text("+ Add Set").foregroundStyle(Theme.text)
+                 + Text("  ·  \(Fmt.clock(TimeInterval(sets.last?.restSeconds ?? session.settings.defaultRest)))").foregroundStyle(Theme.textDim))
                     .appFont(15, .semibold, mono: true)
-                    .foregroundStyle(Theme.text)
-                    .frame(maxWidth: .infinity, minHeight: 32)
-                    .background(Theme.field, in: RoundedRectangle(cornerRadius: Theme.fieldRadius, style: .continuous))
-                    // Visually 32 pt; the tap area stays 44 pt.
-                    .padding(.vertical, 6)
+                    .frame(maxWidth: .infinity, minHeight: 36)
+                    .background(Theme.field, in: Capsule())
+                    // Visually 36 pt; the tap area stays 44 pt.
+                    .padding(.vertical, 4)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.pressable)
@@ -160,10 +160,16 @@ struct ExerciseSection: View {
             HStack(spacing: 0) {
                 VStack(alignment: .leading, spacing: 2) {
                     Button { showsDetail = true } label: {
-                        Text(entry.exercise?.name ?? "Exercise")
-                            .appFont(17, .semibold)
-                            .foregroundStyle(Theme.accent)
-                            .multilineTextAlignment(.leading)
+                        HStack(alignment: .firstTextBaseline, spacing: 6) {
+                            Text(entry.exercise?.name ?? "Exercise")
+                                .appFont(17, .semibold)
+                                .foregroundStyle(Theme.text)
+                                .multilineTextAlignment(.leading)
+                            Image(systemName: "chevron.right")
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundStyle(Theme.textDim)
+                                .accessibilityHidden(true)
+                        }
                     }
                     .disabled(entry.exercise == nil)
                     .accessibilityHint("Shows the exercise history, charts and records")
@@ -215,14 +221,12 @@ struct ExerciseSection: View {
 
     private var columnHeader: some View {
         HStack(spacing: SetColumns.spacing) {
-            Text("Set").frame(width: SetColumns.set)
-            Text("Previous").frame(maxWidth: .infinity)
-            Text("lbs").frame(width: SetColumns.pill)
-            Text("Reps").frame(width: SetColumns.pill)
-            Image(systemName: "checkmark").frame(width: SetColumns.check)
+            Overline("Set").frame(width: SetColumns.set)
+            Overline("Previous").frame(maxWidth: .infinity)
+            Overline("lbs").frame(width: SetColumns.pill)
+            Overline("Reps").frame(width: SetColumns.pill)
+            Image(systemName: "checkmark").appFont(11, .bold).foregroundStyle(Theme.textDim).frame(width: SetColumns.check)
         }
-        .appFont(13, .semibold)
-        .foregroundStyle(Theme.textDim)
         .padding(.horizontal, SetColumns.inset)
         .frame(minHeight: 30)
         .workoutCardRow(.middle)
@@ -437,12 +441,12 @@ struct SetRow: View {
                 HStack(spacing: 10) {
                     line
                     Text(Fmt.clock(TimeInterval(set.restSeconds)))
-                        .appFont(16, .semibold, mono: true)
-                        .foregroundStyle(set.isCompleted ? Theme.good : Theme.accent)
+                        .appFont(13, .semibold, mono: true)
+                        .foregroundStyle(set.isCompleted ? Theme.good : Theme.textDim)
                         .fixedSize()
                     line
                 }
-                .foregroundStyle(set.isCompleted ? Theme.goodLine : Theme.accentTint)
+                .foregroundStyle(set.isCompleted ? Theme.goodLine : Theme.cardBorder)
                 .padding(.horizontal, SetColumns.inset)
                 .frame(height: 20)
                 .contentShape(Rectangle())
@@ -458,7 +462,7 @@ struct SetRow: View {
         }
     }
 
-    private var line: some View { Capsule().frame(height: 3) }
+    private var line: some View { Capsule().frame(height: 1) }
 }
 
 /// The running rest: tall accent bar emptying toward the left with the live countdown, driven by the end date.
@@ -481,7 +485,7 @@ struct RestBar: View {
                         .mask(alignment: .leading) { Rectangle().frame(width: fill) }
                 }
             }
-            .frame(height: 31)
+            .frame(height: 34)
             .clipShape(RoundedRectangle(cornerRadius: Theme.fieldRadius, style: .continuous))
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("Rest remaining")
@@ -533,16 +537,15 @@ private struct FocusMetricChip: View {
             }
             var link = Path()
             link.addLines(pts)
-            ctx.stroke(link, with: .color(Theme.accent), lineWidth: 2)
+            ctx.stroke(link, with: .color(Theme.textDim), lineWidth: 2)
             for p in pts {
                 let r: CGFloat = 3.2
                 let ring = Path(ellipseIn: CGRect(x: p.x - r, y: p.y - r, width: 2 * r, height: 2 * r))
-                ctx.fill(ring, with: .color(Theme.accentTint))
-                ctx.stroke(ring, with: .color(Theme.accent), lineWidth: 2.2)
+                ctx.fill(ring, with: .color(Theme.card))
+                ctx.stroke(ring, with: .color(Theme.textDim), lineWidth: 2.2)
             }
         }
         .frame(width: 18, height: 16)
         .frame(width: 34, height: 26)
-        .background(Theme.accentTint, in: RoundedRectangle(cornerRadius: Theme.fieldRadius, style: .continuous))
     }
 }

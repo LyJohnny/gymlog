@@ -9,7 +9,7 @@ struct WorkoutMuscleStrip: View {
     @AppStorage("workoutMusclesCollapsed") private var collapsed = false
     @State private var showsDetail = false
 
-    static let toDoColor = Color(hex: 0x2B5A87)
+    static let toDoColor = Theme.muscleSecondary
 
     static func status(_ workout: Workout) -> MuscleCoverage.WorkoutStatus {
         MuscleCoverage.workoutStatus(workout) { MuscleCoverage.muscles(for: $0, media: MediaLibrary.media) }

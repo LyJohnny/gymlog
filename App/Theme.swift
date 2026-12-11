@@ -1,4 +1,6 @@
+import GymCore
 import SwiftUI
+import UIKit
 
 /// Colour tokens from docs/SPEC.md "Visual style" ("Graphite blue"). Dark only.
 enum Theme {
@@ -38,12 +40,30 @@ enum Theme {
     static let drop = Color(hex: 0xB78CFF)
     static let failure = danger
 
-    /// Cards and sheets-in-page.
-    static let cornerRadius: CGFloat = 14
-    /// Buttons.
-    static let controlRadius: CGFloat = 10
-    /// Number pills and small inset fields.
-    static let fieldRadius: CGFloat = 8
+    /// 1 pt edge on floating things only (prompt card, banner, tab bar top): white at 6%.
+    static let stroke = Color.white.opacity(0.06)
+    /// Behind prompt cards.
+    static let scrim = Color.black.opacity(0.55)
+    /// Chart bars for weeks under the goal, inactive dots.
+    static let barIdle = Color(hex: 0x3A4452)
+    /// Body silhouette in muscle diagrams.
+    static let muscleBase = field
+    /// Secondary muscles (accent at 45% over card, as a solid).
+    static let muscleSecondary = Color(hex: 0x295A86)
+    /// Weekly muscle load: 1-4, 5-9, 10-14, 15+ sets.
+    static let heat1 = Color(hex: 0x1D4268)
+    static let heat2 = Color(hex: 0x2A6BB0)
+    static let heat3 = accent
+    static let heat4 = Color(hex: 0x8CCBFF)
+
+    /// Containers (cards).
+    static let cornerRadius: CGFloat = 20
+    /// Square controls (keypad keys, icon tiles). Buttons with words in them are capsules.
+    static let controlRadius: CGFloat = 12
+    /// Number pills, check box, inset fields.
+    static let fieldRadius: CGFloat = 10
+    /// Screen side margin.
+    static let margin: CGFloat = 16
 }
 
 extension Color {
@@ -58,8 +78,8 @@ extension String {
 }
 
 extension View {
-    /// The one card style: surface fill, 14 pt continuous corners, no border.
-    func cardStyle(padding: CGFloat = 14) -> some View {
+    /// The one card style: surface fill, 20 pt continuous corners, no border.
+    func cardStyle(padding: CGFloat = 16) -> some View {
         self.padding(padding)
             .background(Theme.card, in: RoundedRectangle(cornerRadius: Theme.cornerRadius, style: .continuous))
     }
@@ -67,7 +87,7 @@ extension View {
     /// The one inset-field style (text fields, search, notes): field fill, 10 pt corners.
     func insetField(padding: CGFloat = 10) -> some View {
         self.padding(padding)
-            .background(Theme.field, in: RoundedRectangle(cornerRadius: Theme.controlRadius, style: .continuous))
+            .background(Theme.field, in: RoundedRectangle(cornerRadius: Theme.fieldRadius, style: .continuous))
     }
 }
 
@@ -78,16 +98,18 @@ struct ScaledFont: ViewModifier {
     private let weight: Font.Weight
     private let design: Font.Design
     private let mono: Bool
+    private let width: Font.Width
 
-    init(size: CGFloat, weight: Font.Weight, design: Font.Design, mono: Bool) {
+    init(size: CGFloat, weight: Font.Weight, design: Font.Design, mono: Bool, width: Font.Width = .standard) {
         _size = ScaledMetric(wrappedValue: size, relativeTo: Self.style(for: size))
         self.weight = weight
         self.design = design
         self.mono = mono
+        self.width = width
     }
 
     func body(content: Content) -> some View {
-        let font = Font.system(size: size, weight: weight, design: design)
+        let font = Font.system(size: size, weight: weight, design: design).width(width)
         content.font(mono ? font.monospacedDigit() : font)
     }
 
@@ -110,28 +132,43 @@ struct ScaledFont: ViewModifier {
 
 extension View {
     /// Fixed-design-size text that scales with Dynamic Type (see `ScaledFont`). Use instead of `.font(.system(size:))`.
-    func appFont(_ size: CGFloat, _ weight: Font.Weight = .regular, design: Font.Design = .default, mono: Bool = false) -> some View {
-        modifier(ScaledFont(size: size, weight: weight, design: design, mono: mono))
+    func appFont(_ size: CGFloat, _ weight: Font.Weight = .regular, design: Font.Design = .default, mono: Bool = false,
+                 width: Font.Width = .standard) -> some View {
+        modifier(ScaledFont(size: size, weight: weight, design: design, mono: mono, width: width))
+    }
+
+    /// Scoreboard numerals and short fixed titles: SF Pro Expanded Heavy, monospaced digits, tracking -0.3.
+    /// Screen titles 28, stat numbers 28-34, finish hero 44, timer ring 40.
+    func displayFont(_ size: CGFloat) -> some View {
+        appFont(size, .heavy, mono: true, width: .expanded).tracking(-0.3)
+    }
+
+    /// Hero numbers: one line, shrink before truncating, stop growing at accessibility 2.
+    func heroNumber() -> some View {
+        lineLimit(1).minimumScaleFactor(0.6).dynamicTypeSize(...DynamicTypeSize.accessibility2)
     }
 }
 
-/// The small accentTint "..." chip used on cards, exercises and the workout title. Put it inside a Menu or Button label.
+/// The "..." (or other icon) on cards, exercises and the workout title: a quiet grey glyph, no fill. Put it inside a
+/// 44 x 44 Menu or Button label.
 struct ChipLabel: View {
     var systemImage = "ellipsis"
     var body: some View {
         Image(systemName: systemImage)
-            .font(.system(size: 14, weight: .bold))
-            .foregroundStyle(Theme.accent)
+            .font(.system(size: 16, weight: .semibold))
+            .foregroundStyle(Theme.textDim)
             .frame(width: 34, height: 26)
-            .background(Theme.accentTint, in: RoundedRectangle(cornerRadius: Theme.fieldRadius, style: .continuous))
             .contentShape(Rectangle())
     }
 }
 
-/// Full-width filled button. Defaults to accent (primary); `.good` for Finish, `.danger` for destructive,
-/// `.tint` for quiet actions (Add Exercises), `.neutral` for the safe choice in a prompt ("Resume").
+typealias EllipsisLabel = ChipLabel
+
+/// Capsule button, 52 pt. `.accent` = the one main action on a screen, `.good` Finish, `.tint` quiet (text on field),
+/// `.danger` destructive inside prompt cards, `.neutral` the safe choice in a prompt, `.plainDanger` page-level
+/// Cancel/Delete as red text with no fill.
 struct PrimaryButtonStyle: ButtonStyle {
-    enum Kind { case accent, good, danger, tint, neutral }
+    enum Kind { case accent, good, danger, tint, neutral, plainDanger }
     var kind: Kind = .accent
     var fullWidth = true
 
@@ -140,18 +177,16 @@ struct PrimaryButtonStyle: ButtonStyle {
         case .accent: (Theme.onAccent, Theme.accent)
         case .good: (Theme.onGood, Theme.good)
         case .danger: (Theme.danger, Theme.dangerBg)
-        case .tint: (Theme.accent, Theme.accentTint)
-        case .neutral: (Theme.text, Theme.field)
+        case .tint, .neutral: (Theme.text, Theme.field)
+        case .plainDanger: (Theme.danger, .clear)
         }
-        // 40 pt visible; the extra 2 pt above and below keeps a 44 pt tap area.
         configuration.label
             .appFont(17, .semibold)
             .foregroundStyle(fg)
-            .frame(maxWidth: fullWidth ? .infinity : nil, minHeight: 40)
-            .padding(.horizontal, fullWidth ? 0 : 16)
-            .background(bg, in: RoundedRectangle(cornerRadius: Theme.controlRadius, style: .continuous))
-            .padding(.vertical, 2)
-            .contentShape(Rectangle())
+            .frame(maxWidth: fullWidth ? .infinity : nil, minHeight: kind == .plainDanger ? 44 : 52)
+            .padding(.horizontal, fullWidth ? 16 : 20)
+            .background(bg, in: Capsule())
+            .contentShape(Capsule())
             .pressEffect(configuration.isPressed)
     }
 }
@@ -181,4 +216,56 @@ extension ButtonStyle where Self == PrimaryButtonStyle {
 
 extension ButtonStyle where Self == PressableButtonStyle {
     static var pressable: PressableButtonStyle { PressableButtonStyle() }
+}
+
+/// Prepared haptic generators, all gated by the Haptics setting (`AppSettings.haptics`).
+@MainActor
+enum Haptics {
+    private static let medium = UIImpactFeedbackGenerator(style: .medium)
+    private static let rigid = UIImpactFeedbackGenerator(style: .rigid)
+    private static let soft = UIImpactFeedbackGenerator(style: .soft)
+    private static let light = UIImpactFeedbackGenerator(style: .light)
+    private static let selectionGen = UISelectionFeedbackGenerator()
+    private static let notify = UINotificationFeedbackGenerator()
+
+    private static var enabled: Bool { AppSettings().haptics }
+
+    /// Start a workout (template card, Resume).
+    static func start() { guard enabled else { return }; medium.impactOccurred() }
+    /// Check a set.
+    static func check() { guard enabled else { return }; rigid.impactOccurred(intensity: 0.8) }
+    /// Uncheck a set.
+    static func uncheck() { guard enabled else { return }; soft.impactOccurred(intensity: 0.5) }
+    /// Keypad digit.
+    static func key() { guard enabled else { return }; soft.impactOccurred(intensity: 0.4) }
+    /// Keypad Next.
+    static func next() { guard enabled else { return }; light.impactOccurred() }
+    /// Minus/plus, tab change, tab-strip change.
+    static func selection() { guard enabled else { return }; selectionGen.selectionChanged() }
+    static func success() { guard enabled else { return }; notify.notificationOccurred(.success) }
+    /// A destructive prompt appears.
+    static func warning() { guard enabled else { return }; notify.notificationOccurred(.warning) }
+}
+
+/// Tiny tracked uppercase label (column heads, month heads, stat labels, group heads). Drawn in capitals, but
+/// VoiceOver and UI tests read the text as written ("This week", not "THIS WEEK").
+struct Overline: View {
+    let text: String
+    var color: Color = Theme.textDim
+
+    init(_ text: String, color: Color = Theme.textDim) {
+        self.text = text
+        self.color = color
+    }
+
+    var body: some View {
+        Text(text.uppercased())
+            .appFont(11, .semibold)
+            .tracking(0.8)
+            .foregroundStyle(color)
+            .lineLimit(1)
+            .minimumScaleFactor(0.7)
+            .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+            .accessibilityLabel(text)
+    }
 }

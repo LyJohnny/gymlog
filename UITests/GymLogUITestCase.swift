@@ -34,7 +34,7 @@ class GymLogUITestCase: XCTestCase {
         app.launchArguments = ["-gymlogProvisionalNotifications", "YES"] + store + (cleanStart ? ["-gymlogScreen", "start"] : []) + extra
         app.launch()
         // First launch imports 1,349 workouts; afterwards the tab bar shows almost at once.
-        XCTAssert(app.tabBars.firstMatch.waitForExistence(timeout: 240), "tab bar never appeared")
+        XCTAssert(app.buttons["tab-start"].waitForExistence(timeout: 240), "tab bar never appeared")
         if cleanStart { XCTAssert(waitGone(app.buttons["miniBar"], timeout: 5)) }
     }
 
@@ -71,8 +71,8 @@ class GymLogUITestCase: XCTestCase {
         XCTAssert(card.exists, "template \(name) not found")
         // "Hittable" is also true for a card half under the inline nav bar or the workout mini bar; the tap then lands
         // on the bar. Nudge it into the clear middle of the screen (body-part headers move cards around).
-        let top = app.navigationBars.firstMatch.frame.maxY + 10
-        let bottom = app.tabBars.firstMatch.frame.minY - 80
+        let top = (app.navigationBars.firstMatch.exists ? app.navigationBars.firstMatch.frame.maxY : 60) + 10
+        let bottom = el("tabBar").frame.minY - 80
         n = 0
         while card.exists && (card.frame.midY < top || card.frame.midY > bottom) && n < 6 {
             let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
@@ -84,8 +84,12 @@ class GymLogUITestCase: XCTestCase {
 
     func value(_ id: String) -> String { (el(id).value as? String) ?? "" }
 
+    /// Taps a root tab by its label ("Profile", "History", "Start Workout", "Exercises") in the app's own tab bar.
     func tab(_ name: String) {
-        app.tabBars.buttons[name].firstMatch.tap()
+        let ids = ["Profile": "tab-profile", "History": "tab-history", "Start Workout": "tab-start", "Exercises": "tab-exercises"]
+        let button = app.buttons[ids[name] ?? name].firstMatch
+        XCTAssertEqual(button.label, name, "tab label")
+        button.tap()
     }
 
     /// Scrolls the main scroll view up until the element is hittable.

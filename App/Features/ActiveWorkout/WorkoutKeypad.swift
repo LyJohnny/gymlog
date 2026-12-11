@@ -99,8 +99,8 @@ struct WorkoutKeypad: View {
     }
 
     private func digit(_ n: Int) -> some View {
-        Button("\(n)") { edit { $0.type(digit: n) } }
-            .font(.system(size: 24, weight: .regular))
+        Button("\(n)") { Haptics.key(); edit { $0.type(digit: n) } }
+            .font(.system(size: 26, weight: .medium))
             .foregroundStyle(Theme.text)
             .frame(maxWidth: .infinity, minHeight: keyHeight, maxHeight: keyHeight)
             .contentShape(Rectangle())
@@ -135,6 +135,7 @@ struct WorkoutKeypad: View {
     }
 
     private func step(_ direction: Double) {
+        Haptics.selection()
         guard let set = focusedSet, let kind = screen.focus?.kind else { return }
         let p = session.placeholder(for: set)
         switch kind {
@@ -153,6 +154,7 @@ struct WorkoutKeypad: View {
     }
 
     private func next() {
+        Haptics.next()
         let ids = orderedSets.map(\.id)
         guard let next = screen.focus?.next(in: ids), let set = orderedSets.first(where: { $0.id == next.setID }) else {
             screen.focus = nil
@@ -269,27 +271,36 @@ struct TimerPanel: View {
         Button {
             timer.isPaused ? session.resumeRest() : session.pauseRest()
         } label: {
-            Text(timer.isPaused ? "Resume" : "Pause")
-                .font(.system(size: 22, weight: .semibold))
-                .foregroundStyle(Theme.text)
-                .frame(width: 164, height: 164)
-                .background(Theme.field, in: Circle())
-                .overlay { RestRing(timer: timer) }
-                .contentShape(Circle())
+            // Countdown in Scoreboard numerals, the action as a small label under it.
+            TimelineView(.periodic(from: .now, by: 0.5)) { context in
+                VStack(spacing: 4) {
+                    Text(Fmt.clock(timer.remaining(at: context.date).rounded(.up)))
+                        .displayFont(40)
+                        .foregroundStyle(Theme.text)
+                        .heroNumber()
+                    Overline(timer.isPaused ? "Resume" : "Pause", color: timer.isPaused ? Theme.accent : Theme.textDim)
+                }
+                .padding(.horizontal, 16)
+            }
+            .frame(width: 164, height: 164)
+            .background(Theme.field, in: Circle())
+            .overlay { RestRing(timer: timer) }
+            .contentShape(Circle())
         }
+        .accessibilityLabel(timer.isPaused ? "Resume" : "Pause")
         .accessibilityIdentifier("timer-pause")
     }
 
     private var presets: some View {
         VStack(spacing: 10) {
-            Text("Start a rest timer").font(.headline).frame(maxWidth: .infinity, alignment: .leading)
+            Text("Start a rest timer").appFont(17, .semibold).frame(maxWidth: .infinity, alignment: .leading)
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 8) {
                 ForEach([30, 60, 90, 120, 150, 180], id: \.self) { s in
                     Button(Fmt.clock(TimeInterval(s))) { session.startManualRest(seconds: s) }
                         .font(.system(size: 17, weight: .semibold))
                         .foregroundStyle(Theme.text)
                         .frame(maxWidth: .infinity, minHeight: 50)
-                        .background(Theme.field, in: RoundedRectangle(cornerRadius: Theme.controlRadius, style: .continuous))
+                        .background(Theme.field, in: Capsule())
                 }
             }
             Spacer(minLength: 0)
@@ -306,9 +317,9 @@ private struct RestRing: View {
         TimelineView(.periodic(from: .now, by: 0.1)) { context in
             Circle()
                 .trim(from: 0, to: timer.progress(at: context.date))
-                .stroke(Theme.accent, style: StrokeStyle(lineWidth: 4, lineCap: .round))
+                .stroke(Theme.accent, style: StrokeStyle(lineWidth: 6, lineCap: .round))
                 .rotationEffect(.degrees(-90))
-                .padding(2)
+                .padding(3)
         }
         .accessibilityHidden(true)
     }

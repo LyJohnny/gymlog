@@ -189,6 +189,7 @@ final class WorkoutSession {
         plannedEnd = nil
         activeWorkout = workout
         isExpanded = true
+        Haptics.start()
         save()
     }
 
@@ -360,6 +361,7 @@ final class WorkoutSession {
     /// Checks a set (empty fields take the placeholders, starts its rest timer) or unchecks it (cancels its timer).
     func toggleSetDone(_ set: SetEntry, now: Date = Date()) {
         if set.isCompleted {
+            Haptics.uncheck()
             set.completedAt = nil
             if restTimer?.setID == set.id { setTimer(nil) }
         } else {
@@ -368,7 +370,7 @@ final class WorkoutSession {
             if set.reps == nil { set.reps = p.reps }
             set.completedAt = now
             recordRestTaken(now: now)
-            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            Haptics.check()
             if set.restSeconds > 0 {
                 setTimer(timerState(seconds: TimeInterval(set.restSeconds), owner: set, now: now))
             } else {
@@ -427,7 +429,7 @@ final class WorkoutSession {
         let summary = FinishSummary(workout: workout, duration: workout.duration(), volume: Stats.volume(workout),
                                     prCount: Stats.prCount(workout), workoutNumber: number,
                                     wouldUpdateTemplate: wouldUpdate, templateUpdated: autoUpdate)
-        if present { presentedSummary = summary } else if isActive { isExpanded = false }
+        if present { presentedSummary = summary; Haptics.success() } else if isActive { isExpanded = false }
         return summary
     }
 

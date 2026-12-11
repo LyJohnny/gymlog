@@ -55,7 +55,7 @@ enum HistoryFmt {
     static func plural(_ n: Int, _ word: String) -> String { "\(n) \(word)\(n == 1 ? "" : "s")" }
 }
 
-/// Pill label for filter menus (Exercises and History): tinted when idle, solid accent when a filter is on.
+/// Pill label for filter menus (Exercises and History): neutral field pill when idle, white with dark text when a filter is on.
 struct FilterChipLabel: View {
     let text: String
     let active: Bool
@@ -67,10 +67,10 @@ struct FilterChipLabel: View {
             Image(systemName: systemImage).font(.system(size: 11, weight: .bold))
         }
         .appFont(14, .semibold)
-        .foregroundStyle(active ? Theme.onAccent : Theme.accent)
+        .foregroundStyle(active ? Theme.bg : Theme.text)
         .padding(.horizontal, 12)
         .frame(minHeight: 34)
-        .background(active ? Theme.accent : Theme.accentTint, in: Capsule())
+        .background(active ? Theme.text : Theme.field, in: Capsule())
         .contentShape(Capsule())
         .frame(minHeight: 44)
     }

@@ -42,7 +42,7 @@ struct MuscleDiagram: View {
     var spacing: CGFloat = 12
 
     static let primaryColor = Theme.accent
-    static let secondaryColor = Color(hex: 0x2A6FAD)
+    static let secondaryColor = Theme.muscleSecondary
     static let base = Color(hex: 0x343D49)
     private static let head = Color(hex: 0x2B333D)
 

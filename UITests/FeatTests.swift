@@ -9,7 +9,7 @@ final class FeatTests: GymLogUITestCase {
 
     func testTabsAndMeasurementsInProfile() {
         launch()
-        let tabs = app.tabBars.firstMatch.buttons
+        let tabs = el("tabBar").buttons
         XCTAssertEqual(tabs.count, 4, "tab count")
         for name in ["Profile", "History", "Start Workout", "Exercises"] { XCTAssert(tabs[name].exists, name) }
         XCTAssertFalse(tabs["Measure"].exists)
@@ -74,7 +74,7 @@ final class FeatTests: GymLogUITestCase {
     func testVideoLinkOnAboutTab() {
         launch()
         tab("Exercises")
-        let search = wait(app.searchFields.firstMatch, 5)
+        let search = wait(app.textFields["searchField"], 5)
         search.tap()
         search.typeText("Hip Abductor")
         wait(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Hip Abductor (Machine)'")).firstMatch).tap()

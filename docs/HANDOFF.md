@@ -1,4 +1,4 @@
-# GymLog handoff (2026-12-10)
+# GymLog handoff (2026-12-11)
 
 ## Done (all checked in the iPhone 17 Pro simulator, nothing on a real device yet)
 
@@ -22,6 +22,19 @@
   Height / Weight card on top (height = new `MeasurementKind.height` row in inches, no schema change) and a "This week
   so far" front/back diagram in Muscles this week; the active workout has a collapsible muscle strip (done / to do)
   with a checklist sheet. Logic + tests: `GymCore/MuscleCoverage.swift`. Shots `docs/reference/shots/refine3-*`.
+
+- Pass 4 (2026-12-11, overnight): data-safety fixes (commit "Fix: data-safety pass"): store-open failure shows an
+  error screen (never deletes or resets the store; new builds copy the store to `Backups/<build>/` first, newest 3
+  kept), failed saves show a red banner that stays (`saveOrReport`), missing App Group is an error instead of a private
+  store, notification permission asked at workout start plus a "Rest alerts are off" chip, keypad digits saved once
+  per field instead of per tap, 1,000 lb+ history edits, "Set end time" survives relaunch, missing bundled CSV is an
+  error. Then the "Scoreboard" restyle (tokens and components in `docs/SPEC.md`): own header on the 4 root screens,
+  own flat tab bar + "now playing" mini bar (system TabView kept underneath with its bar hidden, for state and
+  VoiceOver), underline tabs / pill pickers instead of segmented
+  controls, blue only for live rest and main actions, numbers-first finish summary (stars only with a PR), Scoreboard
+  numerals on Profile and the timer ring, capsule buttons, PromptCard look for the in-app prompts, haptics map.
+  Not done: S6 (Delete all data ghost rows) and S9 (rest taken after pausing the timer); later items L1-L10 in the
+  brief. Shots `docs/reference/shots/pass4-before-*` / `pass4-after-*`.
 
 ## Not verified (needs a real iPhone / watch)
 

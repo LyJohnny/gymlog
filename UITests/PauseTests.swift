@@ -23,7 +23,7 @@ final class PauseTests: GymLogUITestCase {
     func finishOpenWorkout() {
         wait(app.buttons["finishButton"]).tap()
         if app.buttons["Discard Unfinished Sets"].waitForExistence(timeout: 2) { app.buttons["Discard Unfinished Sets"].tap() }
-        wait(app.staticTexts["Great Job!"], 5)
+        wait(el("summaryHero"), 5)
         app.buttons["summaryDone"].tap()
         if app.alerts.buttons["Keep Original"].waitForExistence(timeout: 1) { app.alerts.buttons["Keep Original"].tap() }
         XCTAssert(waitGone(app.buttons["summaryDone"]))
@@ -183,7 +183,7 @@ final class PauseTests: GymLogUITestCase {
         wait(app.buttons["pausedMenu-\(first)"]).tap()
         wait(app.buttons["Finish"]).tap()
         wait(app.buttons["Discard Unfinished Sets"]).tap() // 3 unchecked sets: same prompt as the sheet
-        wait(app.staticTexts["Great Job!"], 5)
+        wait(el("summaryHero"), 5)
         app.buttons["summaryDone"].tap()
         if app.alerts.buttons["Keep Original"].waitForExistence(timeout: 1) { app.alerts.buttons["Keep Original"].tap() }
         XCTAssert(waitGone(pausedCard(first)))

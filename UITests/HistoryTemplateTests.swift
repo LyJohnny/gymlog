@@ -21,7 +21,7 @@ final class HistoryTemplateTests: GymLogUITestCase {
         // Opens in about a second with 1,350 workouts. Baseline: the same tap + wait on the Exercises tab.
         var t0 = Date()
         tab("Exercises")
-        wait(app.navigationBars["Exercises"], 5)
+        wait(el("screenTitle-Exercises"), 5)
         let baseline = Date().timeIntervalSince(t0)
         t0 = Date()
         tab("History")

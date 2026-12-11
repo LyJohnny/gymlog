@@ -1,7 +1,8 @@
 import SwiftUI
 
-/// The in-app "are you sure?" card for workout choices (cancel, discard paused, finish with unticked sets): dimmed
-/// backdrop, centred card, bold title, one line of text, stacked full-width buttons. Tapping the backdrop picks the
+/// The in-app "are you sure?" card (PromptCard) for workout choices (cancel, discard paused, finish with unticked
+/// sets): scrim, centred 24-radius card with a faint edge, bold title, one line of text, stacked 52 pt capsules with
+/// the main action first and the safe choice last as plain text. Tapping the backdrop picks the
 /// `.cancel` action (the safe one). Other dialogs in the app stay system dialogs.
 struct AppPrompt {
     struct Action: Identifiable {
@@ -76,7 +77,7 @@ private struct AppPromptView: View {
 
     var body: some View {
         ZStack {
-            Color.black.opacity(shown ? 0.6 : 0)
+            Theme.scrim.opacity(shown ? 1 : 0)
                 .ignoresSafeArea()
                 .contentShape(Rectangle())
                 .onTapGesture { if let safeAction { pick(safeAction) } }
@@ -90,7 +91,10 @@ private struct AppPromptView: View {
             .opacity(shown ? 1 : 0)
             .scaleEffect(shown || reduceMotion ? 1 : 0.94)
         }
-        .onAppear { withAnimation(.easeOut(duration: 0.18)) { shown = true } }
+        .onAppear {
+            if prompt.actions.contains(where: { $0.role == .destructive }) { Haptics.warning() }
+            withAnimation(reduceMotion ? .easeOut(duration: 0.18) : .spring(response: 0.3, dampingFraction: 0.85)) { shown = true }
+        }
     }
 
     private var card: some View {
@@ -108,18 +112,30 @@ private struct AppPromptView: View {
                 .padding(.top, 8)
             VStack(spacing: 8) {
                 ForEach(prompt.actions) { action in
-                    Button(action.title) { pick(action) }
-                        .buttonStyle(.primary(kind(action.role)))
-                        .multilineTextAlignment(.center)
-                        .accessibilityIdentifier(action.id)
+                    if action.role == .cancel {
+                        // The safe choice: a plain text button at the bottom.
+                        Button(action.title) { pick(action) }
+                            .appFont(17, .semibold)
+                            .foregroundStyle(Theme.textDim)
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                            .contentShape(Rectangle())
+                            .buttonStyle(.pressable)
+                            .multilineTextAlignment(.center)
+                            .accessibilityIdentifier(action.id)
+                    } else {
+                        Button(action.title) { pick(action) }
+                            .buttonStyle(.primary(kind(for: action)))
+                            .multilineTextAlignment(.center)
+                            .accessibilityIdentifier(action.id)
+                    }
                 }
             }
             .padding(.top, 20)
         }
         .padding(20)
-        .frame(maxWidth: 340)
-        .background(Theme.card, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(Theme.cardBorder, lineWidth: 1))
+        .frame(maxWidth: 320)
+        .background(Theme.card, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).stroke(Theme.stroke, lineWidth: 1))
         .padding(.horizontal, 28)
         .accessibilityElement(children: .contain)
         .accessibilityAddTraits(.isModal)
@@ -127,11 +143,13 @@ private struct AppPromptView: View {
         .accessibilityIdentifier("appPrompt")
     }
 
-    private func kind(_ role: AppPrompt.Action.Role) -> PrimaryButtonStyle.Kind {
-        switch role {
-        case .destructive: .danger
-        case .confirm: .good
-        case .cancel: .neutral
+    /// The first non-cancel action is the main one (accent, or danger when it destroys something); the rest are quiet.
+    private func kind(for action: AppPrompt.Action) -> PrimaryButtonStyle.Kind {
+        let isFirst = prompt.actions.first { $0.role != .cancel }?.id == action.id
+        switch action.role {
+        case .destructive: return .danger
+        case .confirm: return isFirst ? .accent : .tint
+        case .cancel: return .neutral
         }
     }
 

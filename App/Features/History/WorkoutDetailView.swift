@@ -101,7 +101,7 @@ struct WorkoutDetailView: View {
                     .buttonStyle(.primary)
                     .padding(.top, 6)
                 Button("Delete Workout", role: .destructive) { confirmDelete = true }
-                    .buttonStyle(.primary(.danger))
+                    .buttonStyle(.primary(.plainDanger))
                     .confirmationDialog("Delete this workout?", isPresented: $confirmDelete, titleVisibility: .visible) {
                         Button("Delete Workout", role: .destructive) {
                             HistoryActions.delete(workout, context: context)

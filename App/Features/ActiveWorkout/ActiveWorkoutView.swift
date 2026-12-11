@@ -142,14 +142,14 @@ struct ActiveWorkoutView: View {
                         .appFont(17, .semibold, mono: true)
                         .foregroundStyle(Theme.onAccent)
                         .padding(.horizontal, 12).frame(height: 36)
-                        .background(Theme.accent, in: RoundedRectangle(cornerRadius: Theme.controlRadius, style: .continuous))
+                        .background(Theme.accent, in: Capsule())
                     }
                 } else {
                     Image(systemName: "timer")
-                        .font(.system(size: 18, weight: .semibold))
+                        .font(.system(size: 17, weight: .semibold))
                         .foregroundStyle(Theme.text)
-                        .frame(width: 48, height: 36)
-                        .background(Theme.field, in: RoundedRectangle(cornerRadius: Theme.controlRadius, style: .continuous))
+                        .frame(width: 40, height: 40)
+                        .background(Theme.field, in: Circle())
                 }
             }
             .buttonStyle(.pressable)
@@ -168,10 +168,10 @@ struct ActiveWorkoutView: View {
             }
             Button { pause() } label: {
                 Image(systemName: "pause.fill")
-                    .font(.system(size: 16, weight: .semibold))
+                    .font(.system(size: 15, weight: .semibold))
                     .foregroundStyle(Theme.text)
-                    .frame(width: 44, height: 36)
-                    .background(Theme.field, in: RoundedRectangle(cornerRadius: Theme.controlRadius, style: .continuous))
+                    .frame(width: 40, height: 40)
+                    .background(Theme.field, in: Circle())
             }
             .buttonStyle(.pressable)
             .frame(minHeight: 44)
@@ -187,7 +187,7 @@ struct ActiveWorkoutView: View {
             .appFont(17, .semibold)
             .foregroundStyle(Theme.onGood)
             .frame(width: 78, height: 36)
-            .background(Theme.good, in: RoundedRectangle(cornerRadius: Theme.controlRadius, style: .continuous))
+            .background(Theme.good, in: Capsule())
             .frame(minHeight: 44)
             .accessibilityIdentifier("finishButton")
         }
@@ -205,9 +205,9 @@ struct ActiveWorkoutView: View {
     // MARK: Title
 
     private var titleSection: some View {
-        VStack(alignment: .leading, spacing: 7) {
+        VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 8) {
-                Text(workout.name).appFont(26, .bold).lineLimit(2)
+                Text(workout.name).appFont(24, .bold).lineLimit(2)
                 Menu {
                     Button("Edit Workout Name", systemImage: "pencil") { nameDraft = workout.name; renaming = true }
                     Button("Adjust Start/End Time", systemImage: "clock.arrow.circlepath") { adjustingTimes = true }
@@ -220,11 +220,12 @@ struct ActiveWorkoutView: View {
                 .padding(.vertical, -10)
                 .accessibilityLabel("Workout options")
             }
-            Label(workout.startedAt.formatted(.dateTime.month(.abbreviated).day().year()), systemImage: "calendar")
-                .labelStyle(CompactLabelStyle())
+            // Date and elapsed on one line, no icons: "Dec 10 · 3:10".
             TimelineView(.periodic(from: .now, by: 1)) { context in
-                Label(Fmt.clock(workout.duration(now: session.plannedEnd ?? context.date)), systemImage: "clock")
-                    .labelStyle(CompactLabelStyle()).monospacedDigit()
+                (Text(workout.startedAt.formatted(.dateTime.month(.abbreviated).day())) + Text("  ·  ")
+                 + Text(Fmt.clock(workout.duration(now: session.plannedEnd ?? context.date))).monospacedDigit())
+                    .appFont(15)
+                    .foregroundStyle(Theme.textDim)
             }
             if editingNote || !workout.notes.isEmpty {
                 TextField("Workout note", text: Binding(get: { workout.notes }, set: { session.setNotes($0) }), axis: .vertical)
@@ -235,7 +236,7 @@ struct ActiveWorkoutView: View {
             }
         }
         .padding(.horizontal, 16)
-        .padding(.top, 40)
+        .padding(.top, 16)
         .padding(.bottom, 12)
         .plainRow()
     }
@@ -248,7 +249,7 @@ struct ActiveWorkoutView: View {
                 .buttonStyle(.primary(.tint))
                 .accessibilityIdentifier("addExercises")
             Button("Cancel Workout") { screen.focus = nil; askCancel = true }
-                .buttonStyle(.primary(.danger))
+                .buttonStyle(.primary(.plainDanger))
                 .accessibilityIdentifier("cancelWorkout")
         }
         .padding(.horizontal, 16)
@@ -287,17 +288,6 @@ extension View {
             .listRowSeparator(.hidden)
             .listRowBackground(background)
             .buttonStyle(.borderless)
-    }
-}
-
-/// Small dim icon + text, tight spacing (date and elapsed time under the workout title).
-private struct CompactLabelStyle: LabelStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        HStack(spacing: 10) {
-            configuration.icon.appFont(14).frame(width: 18)
-            configuration.title.appFont(15)
-        }
-        .foregroundStyle(Theme.textDim)
     }
 }
 

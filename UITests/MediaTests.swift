@@ -14,11 +14,11 @@ final class MediaTests: GymLogUITestCase {
     func testAboutStepsAndFlip() {
         launch(extra: ["-gymlogDebugPhoto", "remove"])
         tab("Exercises")
-        let search = wait(app.searchFields.firstMatch, 10)
+        let search = wait(app.textFields["searchField"], 10)
         search.tap()
         search.typeText("Chest Press (Machine)")
         wait(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Chest Press (Machine)'")).firstMatch).tap()
-        wait(app.segmentedControls.buttons["About"]).tap()
+        wait(app.buttons["seg-About"]).tap()
 
         // Step text from exercises.json.
         wait(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'bars at chest height'")).firstMatch)
