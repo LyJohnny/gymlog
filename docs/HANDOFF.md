@@ -137,3 +137,45 @@ bar that shrinks on scroll "like youtube / instagram", and a gentler haptic on c
   failures", TEST SUCCEEDED; 0 new WidgetRenderer crash reports. Reduce Transparency: bar and accessory turn opaque
   (system). Accessibility XL: the bar keeps its size (system caps it). Not on a real phone yet; the iOS 26.0 fallback
   for the mini bar was not run (simulator is 27.2).
+
+### Pass 7: flat bar like the Claude iOS app, real paging swipe (2026-12-11, build 3 feedback)
+Johnny (screenshot of the Claude iOS app, `docs/reference/claude-ios-tabbar.png`): "make the bottom navbar match
+Claude iOS app. Allow swiping tho between tabs and make it smooth".
+- **Third bar in a row.** (1) Pass 4 (88a1420): flat bar with icon + label over a hidden system TabView. (2) Pass 6
+  (bc5f824): system Liquid Glass bar that shrank on scroll, workout bar as its accessory. (3) Now: no container,
+  four filled icons, no labels, selected = white icon on a 68 x 45 `field` capsule; it never shrinks. The glass bar
+  could not look like the reference (glass, labels, minimise) and a system TabView only ever shows one tab, which
+  rules out a swipe where both pages are visible.
+- **Measured reference** (it is an iPhone 15 Pro Max shot, 1188 px wide = 2.763 px/pt, not 2.58): icon centres at
+  1/5..4/5 of the width; glyphs ~19-20 pt; pill 68.4 x 45 pt, a plain capsule (fits a circle end exactly), centre
+  52.5 pt above the screen bottom (4 pt into the home-indicator area); colours bg 24, pill 42, idle icon 116, white
+  246 (grey levels). GymLog uses its tokens (bg, field, textDim, text). The earlier guess "56 x 36, radius 14" was off.
+- **Pages** (`App/UI/TabPager.swift`): each root screen is its own UIHostingController in a UIKit container, moved by
+  frame. Hard-won: SwiftUI `accessibilityHidden`, UIKit `accessibilityElementsHidden` and even `isHidden` on the
+  NavigationStack views of pages inside ONE SwiftUI tree did not take them out of the UI-test tree (dumped:
+  still listed). Separate hosting controllers + `isHidden` at rest + `accessibilityElementsHidden` on non-selected
+  pages works. A first try with all pages in one SwiftUI HStack also hung at launch (the four-page-wide track sized
+  its own measuring frame: a layout loop; fixed with a `Color.clear` base, then dropped with that approach).
+  Pages never disappear, so Profile's stats refresh and Exercises' counts now key on `isActiveTab`. Hosting
+  controllers do not inherit RootView's environment: RootTabs passes session, modelContext and tint by hand
+  (anything new that RootView injects must be added there too).
+- **Swipe**: own spring on a CADisplayLink (response 0.34, damping 0.92, keeps release velocity, a new drag grabs it
+  mid-flight), commit by position + 0.2 s of velocity past half a page, iOS rubber band at the ends, pill and icon
+  colours follow the fractional position. `CADisableMinimumFrameDurationOnPhone` added so it can run at 120 Hz.
+  Guards unchanged (`TabSwipeGuard`, was `TabSwipeGesture`'s coordinator); the pan sits on the pages' container,
+  so the bar, workout row and sheet never start it.
+- **Frame numbers** (simulator, `-gymlogFrameStats`, 10 swipe round trips History<->Start / History<->Profile with
+  1 s pauses, deltas of one run): new 40/1,510, 36/1,110, 27/1,130 long frames; the pass-6 build (HEAD c95bdcc, same
+  test in a scratch worktree) 87/1,730, 103/1,280, 105/1,060. Tab taps: 33/890 new vs 24/1,900 old. Worst frame
+  146 ms new vs 123 ms old (likely the first build of the Profile page). `Pass7Tests.testSwipeFrameStatsAroundHistory`
+  (20 swipes, no pauses): 90 long of 1,320, worst 160 ms. The DEBUG reset button "R" did not reset during these
+  runs (counts kept growing), so read deltas.
+- **Tests**: `Pass7Tests` (bar labels, ids, 44 pt targets, even spacing; swipe keeps History scroll position and a
+  pushed detail, selection follows; workout row above the bar, opens the sheet, a sideways swipe on the sheet changes
+  nothing; frame stats). `Pass6ShotsTests` minimise checks REPLACED on purpose by: bar still there with four
+  hittable buttons after scrolling, and scrolled to the end the lowest content of each tab ends above the bar
+  (History narrowed with its search first). Helpers find `tabBar` / `tab-<id>`; Start's label is "Start workout".
+- Shots: `pass7-before-*` / `pass7-after-*` (tab-start/history/profile/exercises, minibar, history-axl; after-only
+  history-keyboard, mid-swipe), `pass7-compare-tabbar.png` (reference over GymLog at the same pt scale).
+- Remaining differences: idle icons are textDim (blue-grey, a bit brighter than the reference's neutral 116 grey);
+  pill is the bluish `field`; dumbbell glyph is wider than the reference's square glyphs; screens are 402 vs 430 pt.

@@ -16,8 +16,8 @@ notifies him, a Live Activity, widgets and a watch app. Then a few things Strong
 
 Dark only. The numbers are the brand: quiet graphite chrome, big confident numerals, one electric blue that only
 means "live" or "the main action", green only for done, gold only for records. The app owns its frame: custom
-header on the four root screens, the system Liquid Glass tab bar (pass 6) with the "now playing" workout bar as its
-bottom accessory, its own prompt cards.
+header on the four root screens, its own flat icon-only tab bar after the Claude iOS app (pass 7) with the "now
+playing" workout bar as a flat row just above it, its own prompt cards.
 Tokens live in `App/Theme.swift`; widgets (`WidgetColors`) and the watch (`WatchTheme`) still use the pass-3 values
 (same colours; their restyle is a later item that needs the real phone).
 
@@ -25,15 +25,15 @@ Rules: (1) blue = live or primary only (running rest, focused field, Start tab, 
 else tappable is white or grey); (2) standard system font only, regular width, no
 custom, expanded or condensed faces anywhere (pass 6, owner: "I dont want weird fonts"; the expanded `displayFont`
 is gone): hero numbers are SF Pro Bold with monospaced digits (`numberFont`); (3) actions are capsules, containers
-20-radius cards, inputs 10-radius; (4) no glass of our own (the system tab bar and its accessory are glass); (5) never slower: set table, keypad and rest timer keep their structure.
+20-radius cards, inputs 10-radius; (4) no glass anywhere in the app chrome (pass 7: the tab bar and workout row are flat); (5) never slower: set table, keypad and rest timer keep their structure.
 
 | Token | Value | Use |
 |---|---|---|
 | bg | #0E1116 | screen background |
-| card | #171C23, radius 20 continuous, no border | template/history/paused cards, each exercise in a workout, mini bar |
+| card | #171C23, radius 20 continuous, no border | template/history/paused cards, each exercise in a workout, workout row above the tab bar (radius 14) |
 | cardBorder | #232A33 | hairline: rest lines, column rules, underline-tab baseline |
-| field | #222933, radius 10 (pills, fields) / 12 (square keys) | number pills, inset fields, keypad keys, quiet capsules, header icon circles |
-| stroke | white 6% | 1 pt edge on floating things (prompt card, iOS 26.0 mini bar) |
+| field | #222933, radius 10 (pills, fields) / 12 (square keys) | number pills, inset fields, keypad keys, quiet capsules, header icon circles, the tab bar's selected pill |
+| stroke | white 6% | 1 pt edge on floating things (prompt card) |
 | scrim | black 55% | behind prompt cards |
 | text | #F2F5F8 | primary, exercise names (15.6:1 on card) |
 | textDim | #8792A0 | secondary, overlines, "..." glyphs, idle tab icons (the dimmest text allowed) |
@@ -56,8 +56,8 @@ uppercase but read by VoiceOver as written (column heads, group heads, stat labe
 
 Components (App/UI/ and Theme.swift): `ScreenHeader` (overline + `titleFont` title, scrolls away, root screens hide the
 navigation bar; title id `screenTitle-<title>`), `HeaderIconButton` (40 pt field circle, 44 pt hit), `SearchField`
-(id `searchField`), `UnderlineTabs` / `PillPicker` (buttons `seg-<title>`), `AppTab` (tab titles and icons for the
-system `TabView` in `RootView`; UI tests find the bar as `app.tabBars` and its buttons by label), `PrimaryButtonStyle` (52 pt capsules: `.accent`, `.good`, `.tint` neutral,
+(id `searchField`), `UnderlineTabs` / `PillPicker` (buttons `seg-<title>`), `AppTab` (tab labels, ids and icons),
+`GymTabBar` / `TabPager` (`App/UI/GymTabBar.swift`, `TabPager.swift`; UI tests find the bar as `tabBar` and its buttons as `tab-<id>`), `PrimaryButtonStyle` (52 pt capsules: `.accent`, `.good`, `.tint` neutral,
 `.danger` prompt-only, `.plainDanger` red text), `ChipLabel`/`EllipsisLabel` (grey "...", no fill), `AppPrompt`
 (PromptCard: radius 24, stroke, main action first, safe choice last as plain text, light-tap haptic when destructive),
 `Haptics` (prepared generators, gated by the Haptics setting: start medium, check rigid, uncheck soft, keypad soft /
@@ -65,18 +65,32 @@ Next light / minus-plus selection, finish success, destructive prompt light tap 
 notification in `WorkoutSession`, watch rest end `.notification`).
 Spacing: 4-pt grid, screen margin 16, card padding 16.
 
-Tab bar (pass 6): the system iOS 26 TabView bar, Liquid Glass, floating, with icon + short label: Profile (person) /
-History (calendar) / Start (plus.circle, default) / Exercises (dumbbell); selected = filled icon in accent (`.tint`).
-`.tabBarMinimizeBehavior(.onScrollDown)`: scrolling down shrinks it to a small pill with the current tab's icon,
-scrolling up (or tapping the pill) brings it back; works on all four tabs (UI test `Pass6ShotsTests`). The workout
-mini bar is `.tabViewBottomAccessory(isEnabled:)` (iOS 26.1+): full width above the bar, folded in beside the pill
-when minimised (`tabViewBottomAccessoryPlacement == .inline`: name and time, smaller, no chevron). On iOS 26.0 (no `isEnabled`) it
-floats above the bar with its own capsule. Reduce Transparency makes both opaque (system). Measure lives in Profile.
-Swipe sideways (pass 5, `App/UI/TabSwipe.swift`): a horizontal swipe on a root screen moves to the neighbouring tab
-(finger left = tab to the right); the screen follows the finger, slides out, the neighbour slides in (spring 0.3/0.85);
-past the first/last tab it rubber-bands; a quarter of the width or a flick commits. Reduce Motion: switches without
-sliding. Only the screen moves, the bar stays. Never on the tab bar or the workout accessory, on a pushed screen (system swipe-back wins), inside a sideways scroller (chip rows), slider, picker or
-switch, or for a leftward drag that starts on a list row (row swipe actions; a fast one is still the full-swipe Delete).
+Tab bar (pass 7, after the Claude iOS app; replaced the pass 6 Liquid Glass bar): no container, no border, no
+divider, sits on `bg`. Four filled icons, no labels, 21 pt medium: Profile (person) / History (calendar) / Start
+(plus.circle, default) / Exercises (dumbbell), centres at 1/5, 2/5, 3/5, 4/5 of the width. Idle = textDim, selected =
+text on a 68 x 45 capsule in `field` (no accent in the bar). The icon row is 45 pt tall (the tap height; slots are a
+fifth of the width), its centre 52.5 pt above the screen bottom, reaching 4 pt into the home-indicator area; the bar
+takes 51 pt above the bottom safe area. Never shrinks or hides. Pages end above it (bottom safe-area padding = the
+measured bar height, plus the workout row when shown); the keyboard covers it. Buttons: labels "Profile", "History",
+"Start workout", "Exercises", selected trait, ids `tab-<id>`, container `tabBar`; Large Content Viewer on long press
+at accessibility sizes. Tap = the page changes at once, the pill slides (spring 0.3/0.86; Reduce Motion: jumps),
+selection haptic. Re-tapping the current tab does nothing.
+Workout row (minimised workout): a flat 48 pt `card` row, radius 14, 12 pt side margins, directly above the bar; name
+left, rest countdown in accent (thin progress line) or elapsed time in grey right, chevron up. Tap opens the sheet.
+Pages (`TabPager`, `App/UI/TabPager.swift`): the four root screens side by side, one page wide, each in its own
+UIHostingController that is never removed, so each keeps its scroll position and navigation path. A page is built
+the first time it or a neighbour is shown. At rest the other pages are `isHidden` (no drawing, touches, VoiceOver or
+status-bar scroll-to-top); every page but the selected one is `accessibilityElementsHidden`, also while it slides out.
+Pages never disappear, so screens that refresh on showing (Profile stats, Exercises counts) watch `isActiveTab`.
+Swipe sideways (`App/UI/TabSwipe.swift` decides when, `TabPager` moves the pages by frame in UIKit, no SwiftUI update
+per frame): the pages follow the finger 1:1, both neighbours visible; at the first/last tab they rubber-band (iOS curve, at most half a page). Release: position +
+velocity x 0.2 s past half a page commits one tab, otherwise back; the pages spring from where they are with the
+finger's speed (own spring, response 0.34, damping 0.92; a new drag catches it mid-flight). The bar's pill and icon
+colours follow the drag continuously. Reduce Motion: nothing follows the finger, the tab changes at once on release.
+Never on a pushed screen (system swipe-back wins), the bar or the workout row, the workout sheet, inside a sideways
+scroller (chip rows), slider, picker or switch; only for a clearly sideways move (|vx| > 1.5 |vy|), so vertical
+scrolling wins; a leftward drag that starts on a list row is left to the row's swipe actions (a fast one is still the
+full-swipe Delete). Measure lives in Profile.
 
 ## Screens
 
@@ -100,7 +114,7 @@ switch, or for a leftward drag that starts on a list row (row swipe actions; a f
   and templates done today get a green check on their card.
 
 ### Active workout (sheet over the tabs, swipe down to minimise)
-- Minimised: the tab bar's bottom accessory with the workout name and, when resting, "Rest Timer - 1:35" in accent. Tap to expand.
+- Minimised: the workout row just above the tab bar with the workout name and, when resting, the countdown in accent. Tap to expand.
 - Header row: left = timer button (clock icon; while resting it becomes an accent pill with the live countdown; tap
   opens the timer panel), right = green "Finish".
 - Title (bold 22) + "..." chip: Edit Workout Name, Adjust Start/End Time, Add Note. Then date and live elapsed time.
