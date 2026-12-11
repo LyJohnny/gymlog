@@ -34,7 +34,7 @@ class GymLogUITestCase: XCTestCase {
         app.launchArguments = ["-gymlogProvisionalNotifications", "YES"] + store + (cleanStart ? ["-gymlogScreen", "start"] : []) + extra
         app.launch()
         // First launch imports 1,349 workouts; afterwards the tab bar shows almost at once.
-        XCTAssert(app.buttons["tab-start"].waitForExistence(timeout: 240), "tab bar never appeared")
+        XCTAssert(tabButton("start").waitForExistence(timeout: 240), "tab bar never appeared")
         if cleanStart { XCTAssert(waitGone(app.buttons["miniBar"], timeout: 5)) }
     }
 
@@ -72,7 +72,7 @@ class GymLogUITestCase: XCTestCase {
         // "Hittable" is also true for a card half under the inline nav bar or the workout mini bar; the tap then lands
         // on the bar. Nudge it into the clear middle of the screen (body-part headers move cards around).
         let top = (app.navigationBars.firstMatch.exists ? app.navigationBars.firstMatch.frame.maxY : 60) + 10
-        let bottom = el("tabBar").frame.minY - 80
+        let bottom = tabBar.frame.minY - 80
         n = 0
         while card.exists && (card.frame.midY < top || card.frame.midY > bottom) && n < 6 {
             let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
@@ -84,11 +84,37 @@ class GymLogUITestCase: XCTestCase {
 
     func value(_ id: String) -> String { (el(id).value as? String) ?? "" }
 
-    /// Taps a root tab by its label ("Profile", "History", "Start Workout", "Exercises") in the app's own tab bar.
+    /// The system tab bar (Liquid Glass since pass 6; its buttons carry no identifiers, only their labels).
+    var tabBar: XCUIElement { app.tabBars.firstMatch }
+
+    /// Bar labels by tab id: "profile" -> "Profile", "start" -> "Start".
+    static let tabLabels = ["profile": "Profile", "history": "History", "start": "Start", "exercises": "Exercises"]
+
+    /// A tab bar button by tab id ("profile", "history", "start", "exercises").
+    func tabButton(_ id: String) -> XCUIElement { tabBar.buttons[Self.tabLabels[id] ?? id].firstMatch }
+
+    /// The selected tab's id, also while the bar is minimised (scrolled down: only the selected tab's button is left).
+    func selectedTab() -> String? {
+        Self.tabLabels.keys.first { id in
+            let b = tabButton(id)
+            return b.exists && (b.isSelected || tabBar.buttons.count == 1)
+        }
+    }
+
+    /// Brings a minimised tab bar back (tapping the small pill expands it, as on the phone).
+    func expandTabBar() {
+        guard tabBar.buttons.count == 1 else { return }
+        tabBar.buttons.firstMatch.tap()
+        XCTAssert(waitUntil(3) { self.tabBar.buttons.count == 4 }, "tab bar did not expand")
+    }
+
+    /// Taps a root tab by its screen name ("Profile", "History", "Start Workout", "Exercises") in the tab bar.
     func tab(_ name: String) {
-        let ids = ["Profile": "tab-profile", "History": "tab-history", "Start Workout": "tab-start", "Exercises": "tab-exercises"]
-        let button = app.buttons[ids[name] ?? name].firstMatch
-        XCTAssertEqual(button.label, name, "tab label")
+        let ids = ["Profile": "profile", "History": "history", "Start Workout": "start", "Exercises": "exercises"]
+        let id = ids[name] ?? name
+        expandTabBar()
+        let button = tabButton(id)
+        XCTAssertEqual(button.label, Self.tabLabels[id], "tab label")
         button.tap()
     }
 

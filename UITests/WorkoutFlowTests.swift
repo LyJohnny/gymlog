@@ -78,7 +78,7 @@ final class WorkoutFlowTests: GymLogUITestCase {
         let mini = wait(app.buttons["miniBar"], 5)
         XCTAssert(waitGone(app.buttons["finishButton"]))
         shot("a", "08-minimised")
-        XCTAssertLessThan(mini.frame.maxY, el("tabBar").frame.maxY)
+        XCTAssertLessThan(mini.frame.maxY, tabBar.frame.maxY)
         mini.tap()
         wait(app.buttons["finishButton"])
 

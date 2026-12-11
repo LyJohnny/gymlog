@@ -9,9 +9,9 @@ final class FeatTests: GymLogUITestCase {
 
     func testTabsAndMeasurementsInProfile() {
         launch()
-        let tabs = el("tabBar").buttons
+        let tabs = tabBar.buttons
         XCTAssertEqual(tabs.count, 4, "tab count")
-        for name in ["Profile", "History", "Start Workout", "Exercises"] { XCTAssert(tabs[name].exists, name) }
+        for name in ["Profile", "History", "Start", "Exercises"] { XCTAssert(tabs[name].exists, name) }
         XCTAssertFalse(tabs["Measure"].exists)
         shotFeat("tabbar")
         tab("Profile")

@@ -69,43 +69,33 @@ struct RootView: View {
     }
 }
 
-/// The four root screens (each keeps its state and scroll position) above the app's own tab bar, with the "now playing" workout bar on top of it while a workout is minimised.
+/// The four root screens in the system TabView: its iOS 26 Liquid Glass bar floats over the content, minimises to a
+/// small pill while scrolling down and comes back on scrolling up. The "now playing" workout bar is the TabView's bottom
+/// accessory (it folds in beside the minimised bar). Each tab keeps its own scroll position and navigation path.
 private struct RootTabs: View {
     @Binding var tab: AppTab
     let showsMiniBar: Bool
 
-    /// Height of the mini bar + tab bar, measured; the screens get it as bottom safe-area padding.
-    @State private var barHeight: CGFloat = 52
-    /// Sideways offset of the screens while a tab swipe is under the finger or sliding in.
+    /// Sideways offset of the visible screen while a tab swipe is under the finger or sliding in.
     @State private var dragX: CGFloat = 0
     @State private var width: CGFloat = 390
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        // A system TabView with its own bar hidden keeps each screen's state and keeps the other tabs out of the
-        // accessibility tree (a hand-made ZStack of opacity-0 screens left their lists visible to VoiceOver and UI
-        // tests). No bottom accessory is used. The app's bar is drawn on top; screens get its height as padding.
-        ZStack(alignment: .bottom) {
-            TabView(selection: $tab) {
-                ForEach(AppTab.allCases, id: \.self) { t in
-                    screen(t)
-                        .safeAreaPadding(.bottom, barHeight)
-                        .toolbar(.hidden, for: .tabBar)
-                        .tag(t)
+        TabView(selection: $tab) {
+            ForEach(AppTab.allCases, id: \.self) { t in
+                Tab(t.title, systemImage: t.symbol, value: t) {
+                    // Only the visible screen moves; the bar stays put.
+                    screen(t).offset(x: t == tab ? dragX : 0)
                 }
             }
-            .offset(x: dragX)
-            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = max($0, 1) }
-            .gesture(TabSwipeGesture(onChanged: dragChanged, onEnded: dragEnded))
-            VStack(spacing: 0) {
-                if showsMiniBar { WorkoutMiniBar().transition(.move(edge: .bottom).combined(with: .opacity)) }
-                GymTabBar(selection: $tab)
-            }
-            .background(Theme.bg.ignoresSafeArea(edges: .bottom))
-            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { barHeight = $0 }
-            .animation(.spring(response: 0.3, dampingFraction: 0.85), value: showsMiniBar)
         }
-        .ignoresSafeArea(.keyboard, edges: .bottom)
+        .tabBarMinimizeBehavior(.onScrollDown)
+        .workoutAccessory(showsMiniBar)
+        .tint(Theme.accent)
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = max($0, 1) }
+        .gesture(TabSwipeGesture(onChanged: dragChanged, onEnded: dragEnded))
+        .onChange(of: tab) { Haptics.selection() }
     }
 
     // MARK: Swipe between tabs
@@ -127,7 +117,6 @@ private struct RootTabs: View {
             withAnimation(Self.slideBack) { dragX = 0 }
             return
         }
-        Haptics.selection()
         guard !reduceMotion else { dragX = 0; tab = next; return }
         withAnimation(.easeIn(duration: 0.12)) {
             dragX = -CGFloat(step) * width
@@ -148,6 +137,27 @@ private struct RootTabs: View {
         case .history: HistoryView()
         case .start: StartView()
         case .exercises: ExercisesView()
+        }
+    }
+}
+
+private extension View {
+    /// The mini workout bar as the tab bar's bottom accessory while a workout is minimised. iOS 26.0 has no way to
+    /// hide an accessory without rebuilding the TabView (which would lose every tab's state), so there it floats just
+    /// above the bar instead.
+    @ViewBuilder func workoutAccessory(_ shown: Bool) -> some View {
+        if #available(iOS 26.1, *) {
+            tabViewBottomAccessory(isEnabled: shown) { WorkoutMiniBar() }
+        } else {
+            overlay(alignment: .bottom) {
+                if shown {
+                    WorkoutMiniBar()
+                        .padding(.horizontal, 20)
+                        .padding(.bottom, 64)
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                }
+            }
+            .animation(.spring(response: 0.3, dampingFraction: 0.85), value: shown)
         }
     }
 }

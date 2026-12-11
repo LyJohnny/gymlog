@@ -14,7 +14,7 @@ final class Pass4ShotsTests: XCTestCase {
         app = XCUIApplication()
         app.launchArguments = ["-gymlogProvisionalNotifications", "YES", "-gymlogTestStore", "fresh", "-gymlogScreen", screen] + extra
         app.launch()
-        // Old UI: system tab bar; new UI: `tab-start`. Either, or the workout sheet, means the app is up.
+        // Pass 3 UI and pass 6 on: system tab bar; pass 4-5: `tab-start`. Either, or the workout sheet, means the app is up.
         let up = NSPredicate { _, _ in
             self.app.buttons["tab-start"].exists || self.app.tabBars.firstMatch.exists
                 || self.app.buttons["finishButton"].exists || self.app.buttons["summaryDone"].exists
@@ -36,7 +36,7 @@ final class Pass4ShotsTests: XCTestCase {
             // launch shows those screens in a separate window without the tab bar).
             if ["history", "profile", "exercises"].contains(screen), prefix != "before" {
                 open("start")
-                app.buttons["tab-\(screen)"].tap()
+                app.tabBars.buttons[screen.capitalized].firstMatch.tap()
                 sleep(3)
             } else {
                 open(screen)

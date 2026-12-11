@@ -6,7 +6,7 @@ final class TabSwipeTests: GymLogUITestCase {
     private let titles = ["profile": "Profile", "history": "History", "start": "Start Workout", "exercises": "Exercises"]
 
     private func selected() -> String? {
-        ids.first { app.buttons["tab-\($0)"].isSelected }
+        selectedTab()
     }
 
     /// A sideways drag across the middle of the screen (away from the edges). `dx` < 0 = finger moves left.
