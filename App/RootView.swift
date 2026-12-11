@@ -76,6 +76,10 @@ private struct RootTabs: View {
 
     /// Height of the mini bar + tab bar, measured; the screens get it as bottom safe-area padding.
     @State private var barHeight: CGFloat = 52
+    /// Sideways offset of the screens while a tab swipe is under the finger or sliding in.
+    @State private var dragX: CGFloat = 0
+    @State private var width: CGFloat = 390
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         // A system TabView with its own bar hidden keeps each screen's state and keeps the other tabs out of the
@@ -90,6 +94,9 @@ private struct RootTabs: View {
                         .tag(t)
                 }
             }
+            .offset(x: dragX)
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = max($0, 1) }
+            .gesture(TabSwipeGesture(onChanged: dragChanged, onEnded: dragEnded))
             VStack(spacing: 0) {
                 if showsMiniBar { WorkoutMiniBar().transition(.move(edge: .bottom).combined(with: .opacity)) }
                 GymTabBar(selection: $tab)
@@ -99,6 +106,40 @@ private struct RootTabs: View {
             .animation(.spring(response: 0.3, dampingFraction: 0.85), value: showsMiniBar)
         }
         .ignoresSafeArea(.keyboard, edges: .bottom)
+    }
+
+    // MARK: Swipe between tabs
+
+    private static let slideBack = Animation.spring(response: 0.3, dampingFraction: 0.85)
+
+    /// The screen follows the finger; past either end it moves a third as far (rubber band). Reduce Motion: no follow.
+    private func dragChanged(_ t: CGFloat) {
+        guard !reduceMotion else { return }
+        dragX = tab.neighbour(t < 0 ? 1 : -1) == nil ? t / 3 : t
+    }
+
+    /// A quarter of the width, or a flick, moves to the neighbour: the old screen slides out, the new one slides in
+    /// from the same side. Otherwise the screen springs back.
+    private func dragEnded(_ t: CGFloat, _ v: CGFloat) {
+        let step = t < 0 ? 1 : -1
+        let flick = abs(v) > 500 && (v < 0) == (t < 0)
+        guard t != 0, abs(t) > width * 0.25 || flick, let next = tab.neighbour(step) else {
+            withAnimation(Self.slideBack) { dragX = 0 }
+            return
+        }
+        Haptics.selection()
+        guard !reduceMotion else { dragX = 0; tab = next; return }
+        withAnimation(.easeIn(duration: 0.12)) {
+            dragX = -CGFloat(step) * width
+        } completion: {
+            var still = Transaction()
+            still.disablesAnimations = true
+            withTransaction(still) {
+                tab = next
+                dragX = CGFloat(step) * width
+            }
+            withAnimation(Self.slideBack) { dragX = 0 }
+        }
     }
 
     @ViewBuilder private func screen(_ t: AppTab) -> some View {
