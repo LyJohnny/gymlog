@@ -7,13 +7,16 @@ public struct WeekSummary: Identifiable, Equatable, Sendable {
     public var totals = PeriodTotals()
     /// Mon...Sun: trained that day.
     public var trainedDays = [Bool](repeating: false, count: 7)
+    /// Weighted working sets per muscle (as Profile's "This week so far"); empty unless `summaries` got `muscles`.
+    public var muscleScores: [MuscleRegion: Double] = [:]
     public var id: Date { weekStart }
 }
 
 public enum HistoryWeeks {
     /// Every week from the first finished workout's week through the week of `now`, newest first; weeks without
     /// workouts are included (all zeros) so gaps show.
-    public static func summaries(_ workouts: [Workout], now: Date = Date(), calendar: Calendar = Stats.calendar) -> [WeekSummary] {
+    public static func summaries(_ workouts: [Workout], now: Date = Date(), calendar: Calendar = Stats.calendar,
+                                 muscles: ((Exercise) -> ExerciseMuscles?)? = nil) -> [WeekSummary] {
         let finished = workouts.filter { $0.endedAt != nil }
         guard let first = finished.map(\.startedAt).min(),
               var week = calendar.dateInterval(of: .weekOfYear, for: first)?.start,
@@ -29,6 +32,7 @@ public enum HistoryWeeks {
                 s.totals.sets += counted.count
                 s.totals.volume += counted.reduce(0) { $0 + $1.volume }
             }
+            if let muscles { MuscleCoverage.addScores(of: w, into: &s.muscleScores, muscles: muscles) }
             let day = calendar.startOfDay(for: w.startedAt)
             days[start, default: []].insert(day)
             // Monday-first index: weekday 2 (Mon) -> 0 ... 1 (Sun) -> 6.
@@ -47,13 +51,13 @@ public enum HistoryWeeks {
     }
 
     /// Same, on a background context (5,800+ sets must not be walked on the main thread).
-    public static func load(container: ModelContainer, now: Date = Date(),
-                            calendar: Calendar = Stats.calendar) async throws -> [WeekSummary] {
+    public static func load(container: ModelContainer, now: Date = Date(), calendar: Calendar = Stats.calendar,
+                            muscles: (@Sendable (Exercise) -> ExerciseMuscles?)? = nil) async throws -> [WeekSummary] {
         try await Task.detached(priority: .userInitiated) {
             let context = ModelContext(container)
             var fetch = FetchDescriptor<Workout>(predicate: #Predicate { $0.endedAt != nil })
             fetch.relationshipKeyPathsForPrefetching = [\.entries]
-            return summaries(try context.fetch(fetch), now: now, calendar: calendar)
+            return summaries(try context.fetch(fetch), now: now, calendar: calendar, muscles: muscles)
         }.value
     }
 

@@ -161,3 +161,110 @@ private func workout(_ ctx: ModelContext, _ names: [String], _ start: String, se
         #expect(BodyHeight.text(72) == "6′ 0″")
     }
 }
+
+/// Pass 5: the in-workout strip covers the whole day (his workouts are one exercise each, several a day).
+@Suite struct MuscleCoverageDayTests {
+    private func all(_ ctx: ModelContext) throws -> [Workout] { try ctx.fetch(FetchDescriptor<Workout>()) }
+
+    @Test func earlierTodayDoneNowAndToDo() throws {
+        let ctx = try makeContext()
+        workout(ctx, ["Chest Press"], "2026-12-10 09:00:00", sets: 3)                         // finished earlier today
+        let current = workout(ctx, ["Curl", "Leg Curl"], "2026-12-10 10:00:00", sets: 2, done: 0, finished: false)
+        current.sortedEntries[0].sortedSets[0].completedAt = Date()                           // a curl set ticked
+        let s = MuscleCoverage.dayStatus(current: current, others: try all(ctx), muscles: muscles, calendar: cal)
+        #expect(s.earlier == [.chest])
+        #expect(s.doneNow == [.biceps])
+        #expect(s.toDo == [.hamstring])
+        #expect(s.done == [.chest, .biceps])
+    }
+
+    @Test func warmUpsDoNotCountEarlierOrNow() throws {
+        let ctx = try makeContext()
+        workout(ctx, ["Chest Press"], "2026-12-10 09:00:00", sets: 0, warmups: 2)              // only warm-ups ticked
+        let current = workout(ctx, ["Curl"], "2026-12-10 10:00:00", sets: 2, done: 0, warmups: 1, finished: false)
+        let s = MuscleCoverage.dayStatus(current: current, others: try all(ctx), muscles: muscles, calendar: cal)
+        #expect(s.earlier.isEmpty)
+        #expect(s.doneNow.isEmpty)       // its warm-up is ticked, no working set yet
+        #expect(s.toDo == [.biceps])
+    }
+
+    @Test func unfinishedOtherWorkoutsAreLeftOut() throws {
+        let ctx = try makeContext()
+        workout(ctx, ["Chest Press"], "2026-12-10 08:00:00", sets: 3, finished: false)        // paused, ticked sets
+        workout(ctx, ["Leg Curl"], "2026-12-10 09:00:00", sets: 2, done: 0)                   // finished, nothing ticked
+        let current = workout(ctx, ["Curl"], "2026-12-10 10:00:00", sets: 2, done: 0, finished: false)
+        let s = MuscleCoverage.dayStatus(current: current, others: try all(ctx), muscles: muscles, calendar: cal)
+        #expect(s.earlier.isEmpty)
+        #expect(s.toDo == [.biceps])
+    }
+
+    @Test func dayBoundaryIsTheUsersTimeZone() throws {
+        let ctx = try makeContext()
+        workout(ctx, ["Chest Press"], "2026-12-09 23:30:00", sets: 3)   // New York: yesterday (04:30 UTC today)
+        workout(ctx, ["Leg Curl"], "2026-12-10 00:00:00", sets: 3)      // New York midnight: today
+        let current = workout(ctx, ["Curl"], "2026-12-10 10:00:00", sets: 1, done: 0, finished: false)
+        let ny = MuscleCoverage.dayStatus(current: current, others: try all(ctx), muscles: muscles, calendar: cal)
+        #expect(ny.earlier == [.hamstring])
+        var utc = cal
+        utc.timeZone = TimeZone(identifier: "UTC")!
+        let u = MuscleCoverage.dayStatus(current: current, others: try all(ctx), muscles: muscles, calendar: utc)
+        #expect(u.earlier == [.chest, .hamstring])
+    }
+
+    @Test func aMuscleAlreadyDoneEarlierIsNotToDo() throws {
+        let ctx = try makeContext()
+        workout(ctx, ["Chest Press"], "2026-12-10 09:00:00", sets: 3)
+        let current = workout(ctx, ["Chest Press", "Triceps Ext"], "2026-12-10 10:00:00", sets: 2, done: 0, finished: false)
+        var s = MuscleCoverage.dayStatus(current: current, others: try all(ctx), muscles: muscles, calendar: cal)
+        #expect(s.earlier == [.chest])
+        #expect(s.toDo == [.triceps])                 // chest is not asked for again
+        // Ticking chest now moves it to "done now" (shown once, not as both).
+        current.sortedEntries[0].sortedSets[0].completedAt = Date()
+        s = MuscleCoverage.dayStatus(current: current, others: try all(ctx), muscles: muscles, calendar: cal)
+        #expect(s.doneNow == [.chest])
+        #expect(s.earlier.isEmpty)
+        #expect(s.toDo == [.triceps])
+    }
+
+    @Test func theCurrentWorkoutInOthersIsIgnoredAndEmptyWorks() throws {
+        let ctx = try makeContext()
+        let current = workout(ctx, ["Curl"], "2026-12-10 10:00:00", sets: 2, done: 0)
+        current.endedAt = nil
+        let s = MuscleCoverage.dayStatus(current: current, others: [current], muscles: muscles, calendar: cal)
+        #expect(s.earlier.isEmpty && s.doneNow.isEmpty && s.toDo == [.biceps])
+        let empty = MuscleCoverage.dayStatus(current: Workout(name: "Empty"), others: [], muscles: muscles, calendar: cal)
+        #expect(empty.done.isEmpty && empty.toDo.isEmpty)
+    }
+}
+
+/// History: what a day, a week or one workout worked.
+@Suite struct MuscleCoverageHistoryTests {
+    @Test func workedUnionsPrimaryAndSecondaryOfTickedWorkingSets() throws {
+        let ctx = try makeContext()
+        let a = workout(ctx, ["Chest Press"], "2026-12-10 09:00:00", sets: 3)
+        let b = workout(ctx, ["Triceps Ext", "Curl"], "2026-12-10 10:00:00", sets: 2)
+        b.sortedEntries[1].sets.forEach { $0.completedAt = nil }              // curl never ticked
+        let c = workout(ctx, ["Leg Curl"], "2026-12-10 11:00:00", sets: 0, warmups: 2) // warm-ups only
+        let m = MuscleCoverage.worked([a, b, c], muscles: muscles)
+        #expect(m.primary == [.chest, .triceps])
+        #expect(m.secondary == [.deltoids])                                    // triceps is primary, so not secondary
+        #expect(MuscleCoverage.worked([], muscles: muscles) == ExerciseMuscles(primary: [], secondary: []))
+    }
+
+    @Test func weekSummariesCarryTheSameScoresAsProfile() throws {
+        let ctx = try makeContext()
+        workout(ctx, ["Chest Press"], "2026-12-08 10:00:00", sets: 4)
+        workout(ctx, ["Leg Curl"], "2026-12-09 10:00:00", sets: 2, warmups: 1)
+        workout(ctx, ["Curl"], "2026-12-02 10:00:00", sets: 3)                 // the week before
+        workout(ctx, ["Curl"], "2026-12-09 12:00:00", sets: 3, finished: false) // active
+        let all = try ctx.fetch(FetchDescriptor<Workout>())
+        let now = date("2026-12-10 12:00:00")
+        let weeks = HistoryWeeks.summaries(all, now: now, calendar: cal, muscles: muscles)
+        #expect(weeks.count == 2)
+        #expect(weeks[0].muscleScores == MuscleCoverage.weekScores(all, muscles: muscles, now: now, calendar: cal))
+        #expect(weeks[0].muscleScores[.chest] == 4 && weeks[0].muscleScores[.hamstring] == 2)
+        #expect(weeks[1].muscleScores == [.biceps: 3, .forearm: 1.5])
+        // Without a muscle lookup the scores stay empty (old callers).
+        #expect(HistoryWeeks.summaries(all, now: now, calendar: cal)[0].muscleScores.isEmpty)
+    }
+}

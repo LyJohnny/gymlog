@@ -150,14 +150,19 @@ final class Refine3Tests: GymLogUITestCase {
 
     // MARK: Workout muscle strip
 
-    /// Adds Lat Pulldown to the Chest Press workout: 0 of 2 done, then 1 of 2 after ticking a chest set.
+    /// Adds Lat Pulldown to the Chest Press workout: nothing done and chest + lats to do, then chest done (and no
+    /// longer to do) after ticking a chest set. Pass 5: the strip counts the whole day, read from its spoken value.
     func testMuscleStripCountsTickedSets() {
         launch()
         templateCard(template).tap()
         let strip = wait(el("muscleStrip"), 5, "muscle strip")
         if strip.frame.height < 52 { app.buttons["muscleStripToggle"].tap() } // an earlier run left it collapsed
-        let before = (strip.value as? String) ?? ""
-        XCTAssert(before.hasPrefix("0 of "), before)
+        func spoken() -> String { (strip.value as? String) ?? "" }
+        func toDo() -> String { spoken().components(separatedBy: "To do:").dropFirst().first ?? "" }
+        XCTAssert(spoken().hasPrefix("Nothing worked yet today."), spoken())
+        XCTAssert(toDo().contains("chest"), spoken())
+        // The strip's figures are taller since pass 5: "Add Exercises" starts below the fold.
+        scrollTo(app.buttons["addExercises"], in: app.collectionViews.firstMatch)
         wait(app.buttons["addExercises"]).tap()
         let search = wait(app.searchFields.firstMatch)
         search.tap()
@@ -165,19 +170,23 @@ final class Refine3Tests: GymLogUITestCase {
         wait(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Lat Pulldown (Cable)'")).firstMatch).tap()
         wait(app.buttons["pickerAdd"], 3).tap()
         XCTAssert(waitGone(app.buttons["pickerAdd"]))
-        let total = Int(before.split(separator: " ")[2]) ?? 0
-        XCTAssert(waitUntil(3) { ((strip.value as? String) ?? "").hasPrefix("0 of \(total + 1)") }, "after adding: \(strip.value ?? "")")
-        app.swipeDown(velocity: .slow) // back to the top of the list
+        XCTAssert(waitUntil(3) { toDo().contains("lats") && toDo().contains("chest") }, "after adding: \(spoken())")
+        var up = 0 // back to the top of the list (one swipe at a time: a swipe at the top would minimise the sheet)
+        while !(app.buttons["check-0-0"].exists && app.buttons["check-0-0"].isHittable && strip.isHittable) && up < 4 {
+            app.collectionViews.firstMatch.swipeDown(velocity: .slow); up += 1
+        }
         refineShot("strip-expanded-0done")
         app.buttons["check-0-0"].tap()
         if app.buttons["timer-skip"].waitForExistence(timeout: 2) { app.buttons["timer-skip"].tap() }
-        XCTAssert(waitUntil(3) { ((strip.value as? String) ?? "").hasPrefix("1 of \(total + 1)") }, "after ticking: \(strip.value ?? "")")
+        XCTAssert(waitUntil(3) { spoken().hasPrefix("Worked today: chest.") && !toDo().contains("chest") && toDo().contains("lats") },
+                  "after ticking: \(spoken())")
         refineShot("strip-expanded-1done")
         app.buttons["muscleStripToggle"].tap()
         sleep(1)
+        XCTAssertLessThan(strip.frame.height, 52, "collapsed strip is not one line")
         refineShot("strip-collapsed-1done")
         strip.tap()
-        wait(app.navigationBars["1 of \(total + 1) done"], 3, "muscle sheet")
+        wait(app.navigationBars["Muscles Today"], 3, "muscle sheet")
         sleep(1)
         refineShot("strip-sheet")
         app.buttons["Done"].tap()

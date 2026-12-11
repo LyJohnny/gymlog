@@ -1,23 +1,38 @@
 import GymCore
+import SwiftData
 import SwiftUI
 
-/// Compact strip under the workout title: small front/back figures with today's muscles (done = solid accent,
-/// to do = dim blue) and "2 of 3 muscle groups done". The chevron collapses it to one line (remembered); tapping the
-/// strip opens the larger diagram with a checklist. Counts primary muscles only (`MuscleCoverage.workoutStatus`).
+/// Card under the workout title: large front/back figures with the whole day's muscles (ticked in this workout =
+/// accent, trained in an earlier finished workout today = pale blue, still to do in this workout = dim blue), a legend
+/// and "Today: Chest, Lats done" / "To do: Triceps". The chevron collapses it to one line (remembered); tapping it
+/// opens the checklist sheet. Logic: `MuscleCoverage.dayStatus` (primary muscles, warm-ups left out).
 struct WorkoutMuscleStrip: View {
     let workout: Workout
+    /// Finished workouts started on the same local day as this one.
+    @Query private var sameDay: [Workout]
     @AppStorage("workoutMusclesCollapsed") private var collapsed = false
     @State private var showsDetail = false
 
+    static let doneNowColor = Theme.accent
+    static let earlierColor = Theme.heat4
     static let toDoColor = Theme.muscleSecondary
 
-    static func status(_ workout: Workout) -> MuscleCoverage.WorkoutStatus {
-        MuscleCoverage.workoutStatus(workout) { MuscleCoverage.muscles(for: $0, media: MediaLibrary.media) }
+    init(workout: Workout) {
+        self.workout = workout
+        let cal = Stats.calendar
+        let start = cal.startOfDay(for: workout.startedAt)
+        let end = cal.date(byAdding: .day, value: 1, to: start) ?? start.addingTimeInterval(86_400)
+        _sameDay = Query(filter: #Predicate<Workout> { $0.endedAt != nil && $0.startedAt >= start && $0.startedAt < end })
     }
 
-    static func fills(_ s: MuscleCoverage.WorkoutStatus) -> [MuscleRegion: Color] {
+    private var status: MuscleCoverage.DayStatus {
+        MuscleCoverage.dayStatus(current: workout, others: sameDay) { MuscleCoverage.muscles(for: $0, media: MediaLibrary.media) }
+    }
+
+    static func fills(_ s: MuscleCoverage.DayStatus) -> [MuscleRegion: Color] {
         var fills = Dictionary(uniqueKeysWithValues: s.toDo.map { ($0, toDoColor) })
-        for r in s.done { fills[r] = Theme.accent }
+        for r in s.earlier { fills[r] = earlierColor }
+        for r in s.doneNow { fills[r] = doneNowColor }
         return fills
     }
 
@@ -25,71 +40,132 @@ struct WorkoutMuscleStrip: View {
         MuscleRegion.bodyOrder.filter(regions.contains).map(\.displayName).joined(separator: ", ")
     }
 
+    /// "Today: Chest, Lats done" / "Today: nothing done yet".
+    static func doneLine(_ s: MuscleCoverage.DayStatus) -> String {
+        s.done.isEmpty ? "Today: nothing done yet" : "Today: \(names(s.done)) done"
+    }
+
+    /// "To do: Triceps" / "Nothing left to do".
+    static func toDoLine(_ s: MuscleCoverage.DayStatus) -> String {
+        s.toDo.isEmpty ? "Nothing left to do" : "To do: \(names(s.toDo))"
+    }
+
+    /// VoiceOver: "Worked today: chest, lats. To do: triceps."
+    static func spoken(_ s: MuscleCoverage.DayStatus) -> String {
+        let worked = s.done.isEmpty ? "Nothing worked yet today." : "Worked today: \(names(s.done).lowercased())."
+        let earlier = s.earlier.isEmpty ? "" : " Earlier today: \(names(s.earlier).lowercased())."
+        let toDo = s.toDo.isEmpty ? "" : " To do: \(names(s.toDo).lowercased())."
+        return worked + earlier + toDo
+    }
+
     var body: some View {
-        let s = Self.status(workout)
-        if s.total > 0 {
-            HStack(spacing: 12) {
-                Button { showsDetail = true } label: {
-                    HStack(spacing: 12) {
-                        MuscleDiagram(fills: Self.fills(s), spacing: 4)
-                            .frame(width: collapsed ? 40 : 80, height: collapsed ? 36 : 80)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("\(s.done.count) of \(HistoryFmt.plural(s.total, "muscle group")) done")
-                                .appFont(15, .semibold)
-                                .foregroundStyle(Theme.text)
-                            if !collapsed {
-                                Text(s.toDo.isEmpty ? "All done: \(Self.names(s.done))" : "To do: \(Self.names(s.toDo))")
-                                    .appFont(13)
-                                    .foregroundStyle(Theme.textDim)
-                                    .lineLimit(2)
+        let s = status
+        if !s.done.isEmpty || !s.toDo.isEmpty {
+            VStack(alignment: .leading, spacing: 0) {
+                HStack(spacing: 8) {
+                    Button { showsDetail = true } label: {
+                        HStack(spacing: 10) {
+                            if collapsed {
+                                MuscleDiagram(fills: Self.fills(s), spacing: 4).frame(width: 40, height: 36)
                             }
+                            VStack(alignment: .leading, spacing: 2) {
+                                if collapsed {
+                                    Text(s.toDo.isEmpty ? Self.doneLine(s) : "\(Self.doneLine(s)) · \(Self.toDoLine(s))")
+                                        .appFont(15, .semibold)
+                                        .foregroundStyle(Theme.text)
+                                        .lineLimit(1)
+                                } else {
+                                    Text(Self.doneLine(s)).appFont(15, .semibold).foregroundStyle(Theme.text)
+                                    Text(Self.toDoLine(s)).appFont(13).foregroundStyle(Theme.textDim)
+                                }
+                            }
+                            .multilineTextAlignment(.leading)
+                            Spacer(minLength: 0)
                         }
-                        .multilineTextAlignment(.leading)
-                        Spacer(minLength: 0)
-                    }
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.pressable)
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel("Muscles today")
-                .accessibilityValue("\(s.done.count) of \(s.total) done. "
-                                    + (s.done.isEmpty ? "" : "Done: \(Self.names(s.done)). ")
-                                    + (s.toDo.isEmpty ? "" : "To do: \(Self.names(s.toDo))."))
-                .accessibilityHint("Opens the muscle checklist")
-                .accessibilityIdentifier("muscleStrip")
-                Button {
-                    withAnimation(.easeInOut(duration: 0.2)) { collapsed.toggle() }
-                } label: {
-                    Image(systemName: "chevron.down")
-                        .font(.system(size: 14, weight: .bold))
-                        .foregroundStyle(Theme.textDim)
-                        .rotationEffect(.degrees(collapsed ? 0 : 180))
-                        .frame(width: 44, height: 44)
+                        .frame(minHeight: 44)
                         .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.pressable)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel("Muscles today")
+                    .accessibilityValue(Self.spoken(s))
+                    .accessibilityHint("Opens the muscle checklist")
+                    .accessibilityIdentifier("muscleStrip")
+                    Button {
+                        withAnimation(.easeInOut(duration: 0.2)) { collapsed.toggle() }
+                    } label: {
+                        Image(systemName: "chevron.down")
+                            .font(.system(size: 14, weight: .bold))
+                            .foregroundStyle(Theme.textDim)
+                            .rotationEffect(.degrees(collapsed ? 0 : 180))
+                            .frame(width: 44, height: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.pressable)
+                    .accessibilityLabel(collapsed ? "Show muscle figures" : "Hide muscle figures")
+                    .accessibilityIdentifier("muscleStripToggle")
                 }
-                .buttonStyle(.pressable)
-                .accessibilityLabel(collapsed ? "Show muscle figures" : "Hide muscle figures")
-                .accessibilityIdentifier("muscleStripToggle")
+                if !collapsed {
+                    Button { showsDetail = true } label: {
+                        MuscleDiagram(fills: Self.fills(s), spacing: 28)
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 170)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.pressable)
+                    .accessibilityHidden(true) // the row above reads the same thing
+                    .padding(.top, 4)
+                    MuscleLegend(items: Self.legend(s))
+                        .frame(maxWidth: .infinity)
+                        .padding(.top, 10)
+                        .padding(.trailing, 12)
+                        .accessibilityHidden(true)
+                }
             }
             .padding(.leading, 12)
-            .padding(.vertical, collapsed ? 2 : 8)
+            .padding(.vertical, collapsed ? 2 : 10)
             .background(Theme.card, in: RoundedRectangle(cornerRadius: Theme.cornerRadius, style: .continuous))
             .padding(.horizontal, 16)
             .padding(.bottom, 12)
             // Grows with Dynamic Type like the set table, then stops so it never pushes the sets off screen.
             .dynamicTypeSize(...DynamicTypeSize.xxLarge)
-            .sheet(isPresented: $showsDetail) { WorkoutMusclesSheet(workout: workout) }
+            .sheet(isPresented: $showsDetail) { WorkoutMusclesSheet(status: s) }
+        }
+    }
+
+    /// Only the colours that are on the figures.
+    static func legend(_ s: MuscleCoverage.DayStatus) -> [(String, Color)] {
+        var items: [(String, Color)] = []
+        if !s.doneNow.isEmpty { items.append(("Done now", doneNowColor)) }
+        if !s.earlier.isEmpty { items.append(("Earlier today", earlierColor)) }
+        if !s.toDo.isEmpty { items.append(("To do", toDoColor)) }
+        return items
+    }
+}
+
+/// Dot + caption colour key under a diagram.
+struct MuscleLegend: View {
+    let items: [(String, Color)]
+
+    var body: some View {
+        HStack(spacing: 14) {
+            ForEach(items, id: \.0) { item in
+                HStack(spacing: 6) {
+                    Circle().fill(item.1).frame(width: 10, height: 10)
+                    Text(item.0).appFont(13).foregroundStyle(Theme.textDim)
+                }
+            }
         }
     }
 }
 
-/// Larger diagram plus a done / to-do checklist of today's muscle groups.
+/// Larger diagram plus a checklist of today's muscle groups: done now, earlier today, to do.
 private struct WorkoutMusclesSheet: View {
-    let workout: Workout
+    let status: MuscleCoverage.DayStatus
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        let s = WorkoutMuscleStrip.status(workout)
+        let s = status
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
@@ -99,13 +175,10 @@ private struct WorkoutMusclesSheet: View {
                         .padding(.vertical, 12)
                         .background(Theme.card, in: RoundedRectangle(cornerRadius: Theme.cornerRadius, style: .continuous))
                         .accessibilityHidden(true)
-                    HStack(spacing: 16) {
-                        key("Done", Theme.accent)
-                        key("To do", WorkoutMuscleStrip.toDoColor)
-                    }
-                    .accessibilityHidden(true)
+                    MuscleLegend(items: WorkoutMuscleStrip.legend(s)).accessibilityHidden(true)
                     VStack(spacing: 0) {
                         ForEach(MuscleRegion.bodyOrder.filter { s.done.contains($0) || s.toDo.contains($0) }, id: \.self) { r in
+                            let label = s.doneNow.contains(r) ? "Done" : s.earlier.contains(r) ? "Earlier today" : "To do"
                             let done = s.done.contains(r)
                             HStack(spacing: 10) {
                                 Image(systemName: done ? "checkmark.circle.fill" : "circle")
@@ -113,20 +186,20 @@ private struct WorkoutMusclesSheet: View {
                                     .foregroundStyle(done ? Theme.good : Theme.textDim)
                                 Text(r.displayName).appFont(17).foregroundStyle(Theme.text)
                                 Spacer()
-                                Text(done ? "Done" : "To do").appFont(15).foregroundStyle(done ? Theme.good : Theme.textDim)
+                                Text(label).appFont(15).foregroundStyle(done ? Theme.good : Theme.textDim)
                             }
                             .frame(minHeight: 44)
                             .accessibilityElement(children: .combine)
                         }
                     }
                     .cardStyle(padding: 12)
-                    Text("Main muscles of each exercise. A muscle is done once one of its sets is ticked.")
+                    Text("Main muscles of each exercise today. A muscle is done once one of its working sets is ticked, here or in an earlier workout today.")
                         .appFont(13).foregroundStyle(Theme.textDim)
                 }
                 .padding(16)
             }
             .background(Theme.bg)
-            .navigationTitle("\(s.done.count) of \(s.total) done")
+            .navigationTitle("Muscles Today")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
@@ -134,12 +207,5 @@ private struct WorkoutMusclesSheet: View {
         }
         .presentationDetents([.medium, .large])
         .presentationBackground(Theme.bg)
-    }
-
-    private func key(_ title: String, _ color: Color) -> some View {
-        HStack(spacing: 6) {
-            Circle().fill(color).frame(width: 10, height: 10)
-            Text(title).appFont(13).foregroundStyle(Theme.textDim)
-        }
     }
 }
