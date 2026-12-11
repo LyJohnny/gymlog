@@ -11,14 +11,30 @@ final class FirstLaunchImport {
     private(set) var progress: Double = 0
     private(set) var summary: ImportSummary?
     private(set) var error: String?
+    /// The error is about the bundled file itself (retrying can't help): the app can be used without the import.
+    private(set) var canSkip = false
+
+    /// "Continue Without Importing" (missing/unreadable bundled file): the app opens with the exercise list only.
+    func skip(container: ModelContainer) {
+        _ = try? ExerciseLibrary.seed(into: container.mainContext)
+        error = nil
+    }
 
     func runIfNeeded(container: ModelContainer, defaults: UserDefaults = AppStore.importDefaults) async {
         let context = container.mainContext
         guard !isRunning else { return }
-        guard !BundledImport.isDone(defaults),
-              let url = Bundle.main.url(forResource: "strong_workouts", withExtension: "csv"),
-              let text = try? String(contentsOf: url, encoding: .utf8) else {
+        guard !BundledImport.isDone(defaults) else {
             _ = try? ExerciseLibrary.seed(into: context)
+            return
+        }
+        // A missing or unreadable bundled file is said out loud (it used to look like an empty app).
+        let text: String
+        do {
+            text = try BundledImport.bundledText(at: Bundle.main.url(forResource: "strong_workouts", withExtension: "csv"))
+        } catch {
+            _ = try? ExerciseLibrary.seed(into: context)
+            self.error = error.localizedDescription
+            canSkip = true
             return
         }
         isRunning = true
@@ -43,6 +59,7 @@ final class FirstLaunchImport {
 struct ImportFailedView: View {
     let message: String
     let retry: () -> Void
+    var skip: (() -> Void)? = nil
 
     var body: some View {
         VStack(spacing: 14) {
@@ -52,6 +69,11 @@ struct ImportFailedView: View {
             Button("Retry", action: retry)
                 .buttonStyle(.primary(.accent, fullWidth: false))
                 .accessibilityIdentifier("importRetry")
+            if let skip {
+                Button("Continue Without Importing", action: skip)
+                    .buttonStyle(.primary(.tint, fullWidth: false))
+                    .accessibilityIdentifier("importSkip")
+            }
         }
         .padding(32)
         .frame(maxWidth: .infinity, maxHeight: .infinity)

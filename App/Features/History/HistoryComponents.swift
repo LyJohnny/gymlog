@@ -140,7 +140,7 @@ enum HistoryActions {
     static func delete(_ workout: Workout, context: ModelContext) {
         let exercises = workout.entries.compactMap(\.exercise)
         context.delete(workout)
-        try? context.save()
+        context.saveOrReport()
         recomputePRs(for: exercises, context: context)
     }
 
@@ -159,7 +159,7 @@ enum HistoryActions {
                                            seconds: s.seconds, restSeconds: s.restSeconds))
             }
         }
-        try? context.save()
+        context.saveOrReport()
         return template
     }
 

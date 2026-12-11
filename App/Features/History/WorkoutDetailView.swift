@@ -220,7 +220,7 @@ struct WorkoutDetailView: View {
             notes = w.notes
             entries = w.sortedEntries.map { e in
                 EntryDraft(entry: e, sets: e.sortedSets.map {
-                    SetDraft(model: $0, weight: $0.weight.map(Fmt.weight) ?? "", reps: $0.reps.map(String.init) ?? "")
+                    SetDraft(model: $0, weight: $0.weight.map(Fmt.plain) ?? "", reps: $0.reps.map(String.init) ?? "")
                 })
             }
         }
@@ -305,7 +305,7 @@ struct WorkoutDetailView: View {
                     e.entry.sets.removeAll { $0.id == s.model.id }
                     context.delete(s.model)
                 } else {
-                    s.model.weight = Double(s.weight)
+                    s.model.weight = ValueLimits.parseWeight(s.weight)
                     s.model.reps = Int(s.reps)
                 }
             }

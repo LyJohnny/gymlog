@@ -134,7 +134,7 @@ struct TemplateEditorView: View {
         }
         target.name = name.trimmingCharacters(in: .whitespaces)
         TemplateEditing.apply(exercises, to: target, in: context)
-        try? context.save()
+        context.saveOrReport()
     }
 }
 
@@ -153,18 +153,18 @@ enum TemplateActions {
                                             restSeconds: s.restSeconds))
             }
         }
-        try? context.save()
+        context.saveOrReport()
     }
 
     static func rename(_ template: WorkoutTemplate, to name: String, in context: ModelContext) {
         let trimmed = name.trimmingCharacters(in: .whitespaces)
         guard !trimmed.isEmpty else { return }
         template.name = trimmed
-        try? context.save()
+        context.saveOrReport()
     }
 
     static func delete(_ template: WorkoutTemplate, in context: ModelContext) {
         context.delete(template)
-        try? context.save()
+        context.saveOrReport()
     }
 }

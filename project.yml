@@ -51,6 +51,7 @@ targets:
       path: App/Info.plist
       properties:
         CFBundleDisplayName: GymLog
+        ITSAppUsesNonExemptEncryption: false
         UILaunchScreen: {}
         UIApplicationSupportsIndirectInputEvents: true
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
@@ -78,6 +79,7 @@ targets:
       path: Widgets/Info.plist
       properties:
         CFBundleDisplayName: GymLog Widgets
+        ITSAppUsesNonExemptEncryption: false
         NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
     settings:
@@ -99,6 +101,7 @@ targets:
       path: Watch/Info.plist
       properties:
         CFBundleDisplayName: GymLog
+        ITSAppUsesNonExemptEncryption: false
         WKApplication: true
         # Installs with the iPhone app (bundle id must stay <phone id>.watchkitapp).
         WKCompanionAppBundleIdentifier: com.johnnyly.gymlog

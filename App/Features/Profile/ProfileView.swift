@@ -664,7 +664,7 @@ private struct HeightSheet: View {
         } else {
             context.insert(BodyMeasurement(kind: .height, value: value))
         }
-        try? context.save()
+        context.saveOrReport()
         dismiss()
     }
 }

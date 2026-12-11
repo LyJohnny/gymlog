@@ -17,6 +17,7 @@ struct WorkoutSheet: View {
             }
         }
         .overlay { ToastOverlay() }
+        .overlay(alignment: .top) { SaveErrorBanner(topInset: 64) }
         .presentationDragIndicator(.visible)
         .presentationBackground(Theme.bg)
         .preferredColorScheme(.dark)
@@ -78,6 +79,9 @@ struct ActiveWorkoutView: View {
                     scrolled = new
                 }
                 .onChange(of: screen.focus) { _, focus in
+                    // Keypad digits stay in memory while one field is focused; moving on (Next, another field,
+                    // hide, check) saves them once.
+                    session.commitPendingEdits()
                     guard let focus else { return }
                     withAnimation { proxy.scrollTo(focus.setID) }
                 }
@@ -97,6 +101,9 @@ struct ActiveWorkoutView: View {
             screen.timerPanelRequested = false
         }
         .onChange(of: noteFocused) { _, focused in if focused { screen.focus = nil } }
+        .onDisappear { session.commitPendingEdits() }
+        // Ask for rest-alert permission when a workout starts, not in the middle of the first set (S4).
+        .task { await RestNotifications.requestPermissionIfNeeded() }
         .appPrompt(isPresented: $askFinish, .finishWorkout { finish(discard: $0) })
         .appPrompt(isPresented: $askCancel, AppPrompt(
             title: "Cancel Workout?",

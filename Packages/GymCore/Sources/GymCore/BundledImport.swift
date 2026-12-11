@@ -9,6 +9,23 @@ public enum BundledImport {
 
     public static func isDone(_ defaults: UserDefaults) -> Bool { defaults.bool(forKey: doneKey) }
 
+    public enum FileError: LocalizedError, Equatable {
+        case missing, unreadable
+        public var errorDescription: String? {
+            switch self {
+            case .missing: "The workout history file is missing from this build, so nothing was imported."
+            case .unreadable: "The workout history file in this build could not be read, so nothing was imported."
+            }
+        }
+    }
+
+    /// The bundled CSV's text; `missing` for a nil URL (left out of the build), `unreadable` when it can't be read.
+    public static func bundledText(at url: URL?) throws -> String {
+        guard let url else { throw FileError.missing }
+        guard let text = try? String(contentsOf: url, encoding: .utf8) else { throw FileError.unreadable }
+        return text
+    }
+
     /// Returns nil when the import already finished on an earlier launch.
     public static func runIfNeeded(_ text: String, context: ModelContext, defaults: UserDefaults,
                                    timeZone: TimeZone = .current) throws -> ImportSummary? {

@@ -1,5 +1,6 @@
 import GymCore
 import SwiftUI
+import UserNotifications
 
 /// Strong's keypad: 4 rows of 44 pt keys 16 pt apart, a 90 pt wide right column of filled keys.
 private let panelHeight: CGFloat = 248
@@ -128,8 +129,8 @@ struct WorkoutKeypad: View {
         change(&editor)
         screen.editor = editor
         switch editor.kind {
-        case .weight: session.setWeight(editor.weight, for: set)
-        case .reps: session.setReps(editor.reps, for: set)
+        case .weight: session.setWeight(editor.weight, for: set, commit: false)
+        case .reps: session.setReps(editor.reps, for: set, commit: false)
         }
     }
 
@@ -192,7 +193,10 @@ private struct MinusPlusKey: View {
 /// resting (opened from the header button) it offers quick durations instead.
 struct TimerPanel: View {
     @Environment(WorkoutSession.self) private var session
+    @Environment(\.scenePhase) private var scenePhase
     let screen: WorkoutScreenState
+    /// Notification permission; "Rest alerts are off" shows after a "Don't Allow" (it was never mentioned again).
+    @State private var alerts = RestAlertStatus(.notDetermined)
 
     var body: some View {
         HStack(alignment: .top, spacing: 8) {
@@ -200,6 +204,7 @@ struct TimerPanel: View {
                 if let timer = session.restTimer { pauseCircle(timer) } else { presets }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .overlay(alignment: .bottomLeading) { if alerts.showsOffChip { alertsOffChip } }
             VStack(spacing: rowSpacing) {
                 Button {
                     screen.timerPanelRequested = false
@@ -237,7 +242,28 @@ struct TimerPanel: View {
         .background(Theme.card)
         .overlay(alignment: .top) { Rectangle().fill(Theme.cardBorder).frame(height: 1) }
         .buttonStyle(.pressable)
+        .task(id: scenePhase) {
+            alerts = RestAlertStatus(await UNUserNotificationCenter.current().notificationSettings().authorizationStatus)
+        }
     }
+
+    private var alertsOffChip: some View {
+        Button {
+            if let url = URL(string: UIApplication.openNotificationSettingsURLString) { UIApplication.shared.open(url) }
+        } label: {
+            Label("Rest alerts are off", systemImage: "bell.slash")
+                .appFont(13, .semibold)
+                .foregroundStyle(Theme.text)
+                .padding(.horizontal, 12)
+                .frame(minHeight: 30)
+                .background(Theme.dangerBg, in: Capsule())
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+        }
+        .accessibilityHint("Opens Settings to turn on notifications")
+        .accessibilityIdentifier("restAlertsOff")
+    }
+
 
     private func pauseCircle(_ timer: RestTimerState) -> some View {
         Button {

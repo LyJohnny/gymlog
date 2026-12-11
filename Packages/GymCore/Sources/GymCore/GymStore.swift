@@ -12,15 +12,37 @@ public enum GymStore {
     /// App-group UserDefaults (falls back to standard when the group is unavailable).
     public static var sharedDefaults: UserDefaults { UserDefaults(suiteName: appGroupID) ?? .standard }
 
-    /// The shared container: in the App Group folder when entitled, else the default location. `inMemory` for tests/previews.
+    public enum OpenError: LocalizedError, Equatable {
+        /// The build has no App Group entitlement: the store would land where widgets and lock-screen buttons can't
+        /// see it, and anything logged there would be stranded once the group is fixed.
+        case appGroupMissing
+
+        public var errorDescription: String? {
+            switch self {
+            case .appGroupMissing: "The App Group (\(GymStore.appGroupID)) is missing from this build. Reinstall GymLog from Xcode."
+            }
+        }
+    }
+
+    /// The App Group folder, nil when this build is not entitled to it.
+    public static var groupFolder: URL? {
+        FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroupID)
+    }
+
+    /// `GymLog.store` in the App Group folder. Throws `appGroupMissing` instead of falling back to a private folder.
+    public static func storeURL(groupFolder: URL? = GymStore.groupFolder) throws -> URL {
+        guard let groupFolder else { throw OpenError.appGroupMissing }
+        return groupFolder.appending(path: "GymLog.store")
+    }
+
+    /// The shared container in the App Group folder (throws `OpenError.appGroupMissing` without it). `inMemory` for
+    /// tests/previews.
     public static func makeContainer(inMemory: Bool = false) throws -> ModelContainer {
         let config: ModelConfiguration
         if inMemory {
             config = ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)
-        } else if let group = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroupID) {
-            config = ModelConfiguration(schema: schema, url: group.appending(path: "GymLog.store"))
         } else {
-            config = ModelConfiguration(schema: schema)
+            config = ModelConfiguration(schema: schema, url: try storeURL())
         }
         return try ModelContainer(for: schema, configurations: config)
     }

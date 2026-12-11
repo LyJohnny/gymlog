@@ -85,7 +85,7 @@ struct ExerciseSection: View {
                     Button("Save") {
                         let text = settingsDraft.trimmingCharacters(in: .whitespacesAndNewlines)
                         entry.exercise?.pinnedNote = text.isEmpty ? nil : text
-                        try? context.save()
+                        context.saveOrReport()
                     }
                     Button("Cancel", role: .cancel) {}
                 } message: {

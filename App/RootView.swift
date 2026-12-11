@@ -17,9 +17,9 @@ struct RootView: View {
             if importer.isRunning {
                 ImportProgressView(progress: importer.progress)
             } else if let error = importer.error {
-                ImportFailedView(message: error) {
+                ImportFailedView(message: error, retry: {
                     Task { await importer.runIfNeeded(container: context.container) }
-                }
+                }, skip: importer.canSkip ? { importer.skip(container: context.container) } : nil)
             } else {
                 TabView(selection: $tab) {
                     Tab("Profile", systemImage: "person.fill", value: .profile) { ProfileView() }
@@ -37,6 +37,7 @@ struct RootView: View {
             }
         }
         .background(Theme.bg)
+        .overlay(alignment: .top) { SaveErrorBanner() }
         .task {
             #if DEBUG
             MediaDebug.apply(context: context)
@@ -58,6 +59,8 @@ struct RootView: View {
         }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { session.reloadRestTimerFromStore() }
+            // Keypad digits are kept in memory until focus moves (`setWeight(commit: false)`): leaving the app saves them.
+            if phase != .active { session.commitPendingEdits() }
         }
     }
 

@@ -41,7 +41,13 @@ final class WorkoutSession {
     /// Foreground "Rest complete" toast.
     private(set) var toast: Toast?
     /// End time picked in "Adjust Start/End Time" for the active workout; used by `finish` instead of now.
-    var plannedEnd: Date?
+    /// Kept in app-group defaults (`PlannedEndStore`) so a relaunch before Finish keeps it; nil clears it.
+    var plannedEnd: Date? {
+        didSet {
+            if let plannedEnd, let id = activeWorkout?.id { PlannedEndStore().save(plannedEnd, for: id) }
+            else if plannedEnd == nil { PlannedEndStore().clear() }
+        }
+    }
 
     let context: ModelContext
     let settings: AppSettings
@@ -59,9 +65,10 @@ final class WorkoutSession {
         self.settings = settings
         self.timer = timer ?? PersistingRestTimerController()
         // Never two active workouts: a leftover second one (crash mid-switch) is paused, the newest stays active.
-        if WorkoutPause.enforceSingleActive(in: context) > 0 { try? context.save() }
+        if WorkoutPause.enforceSingleActive(in: context) > 0 { context.saveOrReport() }
         activeWorkout = QuickSet.activeWorkout(in: context)
         isExpanded = activeWorkout != nil
+        plannedEnd = activeWorkout.flatMap { PlannedEndStore().load(for: $0.id) }
         let saved = activeWorkout == nil ? nil : self.timer.loadPersisted()
         if let saved, saved.isFinished(), !saved.isPaused {
             // The rest ran out while the app was not running: it was taken in full.
@@ -273,13 +280,22 @@ final class WorkoutSession {
         save()
     }
 
-    func setWeight(_ weight: Double?, for set: SetEntry) {
+    /// `commit: false` (keypad digits): the value is set in memory only, so typing "102.5" is not five saves, Live
+    /// Activity refreshes and watch pushes. `commitPendingEdits()` saves it when focus moves, the keypad closes or the
+    /// app leaves the foreground; checking the set or any other session change saves it too.
+    func setWeight(_ weight: Double?, for set: SetEntry, commit: Bool = true) {
         set.weight = weight
-        save()
+        if commit { save() }
     }
 
-    func setReps(_ reps: Int?, for set: SetEntry) {
+    func setReps(_ reps: Int?, for set: SetEntry, commit: Bool = true) {
         set.reps = reps
+        if commit { save() }
+    }
+
+    /// Saves values typed with `commit: false`, if there are any.
+    func commitPendingEdits() {
+        guard context.hasChanges else { return }
         save()
     }
 
@@ -405,7 +421,7 @@ final class WorkoutSession {
         let outcome = WorkoutFinish.close(workout, at: end, template: template(for: workout),
                                           alwaysUpdateTemplate: settings.alwaysUpdateTemplate)
         save()
-        try? Stats.recomputePRs(for: workout.entries.compactMap(\.exercise), in: context)
+        do { try Stats.recomputePRs(for: workout.entries.compactMap(\.exercise), in: context) } catch { NSLog("[finish] PR pass failed: \(error)") }
         let wouldUpdate = outcome.wouldUpdateTemplate, autoUpdate = outcome.templateUpdated
         let number = (try? context.fetchCount(FetchDescriptor<Workout>(predicate: #Predicate { $0.endedAt != nil }))) ?? 0
         let summary = FinishSummary(workout: workout, duration: workout.duration(), volume: Stats.volume(workout),
@@ -598,8 +614,10 @@ final class WorkoutSession {
         return try? context.fetch(d).first
     }
 
+    /// Every session change saves at once; a failure shows the "Couldn't save" banner (`saveOrReport`) instead of
+    /// vanishing in a release build.
     private func save() {
-        do { try context.save() } catch { assertionFailure("Save failed: \(error)") }
+        context.saveOrReport()
         notifyChanged()
     }
 }

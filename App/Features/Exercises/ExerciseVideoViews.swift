@@ -136,7 +136,7 @@ struct ExerciseVideoButtons: View {
 
     private func setLink(_ link: String?) {
         exercise.videoURL = link
-        try? context.save()
+        context.saveOrReport()
     }
 }
 

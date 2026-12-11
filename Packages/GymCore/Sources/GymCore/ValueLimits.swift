@@ -20,10 +20,16 @@ public enum ValueLimits {
 
     /// Short message for the history editor's weight/reps fields, or nil when both are fine (empty is fine).
     public static func editError(weight: String, reps: String) -> String? {
-        if !weight.isEmpty, valid(Double(weight), Self.weight) == nil { return "Weight must be 0 to 2,000 lb (got \"\(weight)\")." }
+        if !weight.isEmpty, valid(parseWeight(weight), Self.weight) == nil { return "Weight must be 0 to 2,000 lb (got \"\(weight)\")." }
         if !reps.isEmpty, Int(reps).flatMap({ valid(Double($0), Self.reps) }) == nil {
             return "Reps must be a whole number from 0 to 1,000 (got \"\(reps)\")."
         }
         return nil
+    }
+
+    /// A typed weight: "1,000" (grouped, as `Fmt.weight` shows it) and "1000" both read as 1000. Nil when empty or not
+    /// a number.
+    public static func parseWeight(_ text: String) -> Double? {
+        Double(text.replacingOccurrences(of: ",", with: "").trimmingCharacters(in: .whitespaces))
     }
 }

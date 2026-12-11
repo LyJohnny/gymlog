@@ -254,7 +254,7 @@ struct ExerciseAboutView: View {
         .alert("Photo not saved", isPresented: Binding(get: { photoError != nil }, set: { if !$0 { photoError = nil } })) {
             Button("OK", role: .cancel) {}
         } message: { Text(photoError ?? "") }
-        .onDisappear { try? context.save() }
+        .onDisappear { context.saveOrReport() }
     }
 
     // MARK: Pictures
@@ -327,7 +327,7 @@ struct ExerciseAboutView: View {
                 set: { exercise.pinnedNote = $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : $0 }))
                 .font(.callout)
                 .submitLabel(.done)
-                .onSubmit { try? context.save() }
+                .onSubmit { context.saveOrReport() }
                 .padding(.horizontal, 12)
                 .frame(minHeight: 44)
                 .background(Theme.field, in: RoundedRectangle(cornerRadius: Theme.controlRadius, style: .continuous))
@@ -382,7 +382,7 @@ struct ExerciseAboutView: View {
         guard let name = exercise.photoFileName else { return }
         ExercisePhotoFiles.remove(name, in: MediaLibrary.photosDirectory)
         exercise.photoFileName = nil
-        try? context.save()
+        context.saveOrReport()
     }
 }
 

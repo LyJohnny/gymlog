@@ -125,7 +125,7 @@ struct MeasureDetailView: View {
                                                                         set: { if !$0 { pendingDelete = nil } }),
                             titleVisibility: .visible, presenting: pendingDelete) { m in
             Button("Delete", role: .destructive) {
-                context.delete(m); try? context.save()
+                context.delete(m); context.saveOrReport()
                 pendingDelete = nil
             }
         }
@@ -215,7 +215,7 @@ private struct MeasureEntrySheet: View {
             }
             .confirmationDialog("Delete this entry?", isPresented: $confirmDelete, titleVisibility: .visible) {
                 Button("Delete", role: .destructive) {
-                    if let entry { context.delete(entry); try? context.save() }
+                    if let entry { context.delete(entry); context.saveOrReport() }
                     dismiss()
                 }
             }
@@ -233,7 +233,7 @@ private struct MeasureEntrySheet: View {
         } else {
             context.insert(BodyMeasurement(kind: kind, value: value, date: date))
         }
-        try? context.save()
+        context.saveOrReport()
         dismiss()
     }
 }

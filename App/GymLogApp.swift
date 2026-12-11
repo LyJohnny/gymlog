@@ -4,25 +4,42 @@ import SwiftUI
 
 @main
 struct GymLogApp: App {
-    let container: ModelContainer
-    @State private var session: WorkoutSession
-
-    init() {
-        let container: ModelContainer
-        do { container = try AppStore.makeContainer() } catch { fatalError("Could not open the GymLog store: \(error)") }
-        self.container = container
-        SharedStoreAccess.appContainer = container // lock-screen intents write through the app's main context
-        _session = State(initialValue: WorkoutSession(context: container.mainContext))
-    }
+    /// The open store and its session, or why it could not be opened (shown instead of crashing at every launch).
+    @State private var boot = Boot.open()
 
     var body: some Scene {
         WindowGroup {
-            RootView()
-                .environment(session)
-                .task { PhoneWatchBridge.shared.start(session: session) }
-                .preferredColorScheme(.dark)
-                .tint(Theme.accent)
+            Group {
+                switch boot {
+                case let .ready(container, session):
+                    RootView()
+                        .environment(session)
+                        .task { PhoneWatchBridge.shared.start(session: session) }
+                        .modelContainer(container)
+                case let .failed(message):
+                    StoreErrorView(message: message) { boot = Boot.open() }
+                }
+            }
+            .preferredColorScheme(.dark)
+            .tint(Theme.accent)
         }
-        .modelContainer(container)
+    }
+}
+
+enum Boot {
+    case ready(ModelContainer, WorkoutSession)
+    case failed(String)
+
+    /// Backs up the store when this is a new build, then opens it. Never deletes, resets or moves the store file.
+    @MainActor static func open() -> Boot {
+        AppStore.backupBeforeOpen()
+        do {
+            let container = try AppStore.makeContainer()
+            SharedStoreAccess.appContainer = container // lock-screen intents write through the app's main context
+            return .ready(container, WorkoutSession(context: container.mainContext))
+        } catch {
+            NSLog("[store] open failed: \(error)")
+            return .failed(error.localizedDescription + "\n\n" + String(describing: error))
+        }
     }
 }

@@ -14,6 +14,31 @@ enum AppStore {
         return try GymStore.makeContainer()
     }
 
+    /// Before the store is opened by a new build (the one moment a model upgrade can go wrong): a copy of the store
+    /// files in `Backups/<build>/` next to it, newest 3 kept (`StoreBackup`). A failed copy never blocks the launch.
+    static func backupBeforeOpen() {
+        #if DEBUG
+        if TestStore.isActive { return }
+        #endif
+        guard let store = try? GymStore.storeURL(),
+              let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String else { return }
+        do {
+            if let copy = try StoreBackup.backupIfNeeded(store: store, build: build) { NSLog("[store] backup: \(copy.path)") }
+        } catch {
+            NSLog("[store] backup failed: \(error)")
+        }
+    }
+
+    /// The live store files (store, -wal, -shm) that exist, for sharing a copy from the error screen.
+    static var storeFiles: [URL] {
+        #if DEBUG
+        if TestStore.isActive { return TestStore.files }
+        #endif
+        guard let store = try? GymStore.storeURL() else { return [] }
+        return ["", "-wal", "-shm"].map { URL(fileURLWithPath: store.path + $0) }
+            .filter { FileManager.default.fileExists(atPath: $0.path) }
+    }
+
     /// Where the bundled-import "done" flag lives for the open store.
     static var importDefaults: UserDefaults {
         #if DEBUG
@@ -47,7 +72,9 @@ enum TestStore {
 
     static func makeContainer() throws -> ModelContainer {
         prepareOnce()
-        let config = ModelConfiguration(schema: GymStore.schema, url: storeURL)
+        // `-gymlogReadOnlyStore YES` (UI test): every save fails, to check failed saves are shown.
+        let readOnly = UserDefaults.standard.bool(forKey: "gymlogReadOnlyStore")
+        let config = ModelConfiguration(schema: GymStore.schema, url: storeURL, allowsSave: !readOnly)
         return try ModelContainer(for: GymStore.schema, configurations: config)
     }
 
@@ -67,6 +94,17 @@ enum TestStore {
         } else {
             defaults.removeObject(forKey: BundledImport.doneKey)
         }
+        // `-gymlogCorruptStore YES` (UI test): garbage over the TEST store only, to check the app shows the store
+        // error screen instead of crashing. The next `fresh` launch restores the snapshot.
+        if UserDefaults.standard.bool(forKey: "gymlogCorruptStore") {
+            for suffix in ["-wal", "-shm"] { try? fm.removeItem(at: URL(fileURLWithPath: storeURL.path + suffix)) }
+            try? Data(repeating: 0x5A, count: 64 * 1024).write(to: storeURL)
+        }
+    }
+
+    static var files: [URL] {
+        ["", "-wal", "-shm"].map { URL(fileURLWithPath: storeURL.path + $0) }
+            .filter { FileManager.default.fileExists(atPath: $0.path) }
     }
 
     /// After the bundled import and library seed: saves the snapshot once (`VACUUM INTO` gives a consistent
