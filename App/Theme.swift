@@ -129,9 +129,9 @@ struct ChipLabel: View {
 }
 
 /// Full-width filled button. Defaults to accent (primary); `.good` for Finish, `.danger` for destructive,
-/// `.tint` for quiet actions (Add Exercises).
+/// `.tint` for quiet actions (Add Exercises), `.neutral` for the safe choice in a prompt ("Resume").
 struct PrimaryButtonStyle: ButtonStyle {
-    enum Kind { case accent, good, danger, tint }
+    enum Kind { case accent, good, danger, tint, neutral }
     var kind: Kind = .accent
     var fullWidth = true
 
@@ -141,6 +141,7 @@ struct PrimaryButtonStyle: ButtonStyle {
         case .good: (Theme.onGood, Theme.good)
         case .danger: (Theme.danger, Theme.dangerBg)
         case .tint: (Theme.accent, Theme.accentTint)
+        case .neutral: (Theme.text, Theme.field)
         }
         // 40 pt visible; the extra 2 pt above and below keeps a 44 pt tap area.
         configuration.label

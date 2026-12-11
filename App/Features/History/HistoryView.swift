@@ -91,18 +91,30 @@ struct HistoryView: View {
 
     var body: some View {
         NavigationStack(path: $path) {
-            Group {
-                switch mode {
-                case .list: listView
-                case .calendar:
-                    HistoryCalendarView(workouts: workouts, header: AnyView(modePicker)) { day in
-                        path.append(HistoryDayRoute(date: day))
-                    }
-                case .weeks: weeksView
+            // One fixed header above whichever view is showing: the picker never moves, whatever the mode or scroll
+            // position. (It used to sit in each view's own top inset under a collapsing large title and a search
+            // drawer that hid on scroll, so it jumped between three heights.)
+            VStack(spacing: 0) {
+                modePicker
+                if mode == .list {
+                    searchField
+                    filterRow.padding(.bottom, 6)
                 }
+                Group {
+                    switch mode {
+                    case .list: listView
+                    case .calendar:
+                        HistoryCalendarView(workouts: workouts) { day in
+                            path.append(HistoryDayRoute(date: day))
+                        }
+                    case .weeks: weeksView
+                    }
+                }
+                .frame(maxHeight: .infinity)
             }
             .background(Theme.bg)
             .navigationTitle("History")
+            .navigationBarTitleDisplayMode(.inline)
             .navigationDestination(for: WorkoutRoute.self) { route in
                 WorkoutDetailView(workout: route.workout, startEditing: route.editing)
             }
@@ -123,6 +135,30 @@ struct HistoryView: View {
         .padding(.horizontal, 20)
         .padding(.vertical, 6)
         .accessibilityIdentifier("historyMode")
+    }
+
+    /// Always visible in List mode (it was a search drawer that only showed after pulling the list down).
+    private var searchField: some View {
+        HStack(spacing: 6) {
+            Image(systemName: "magnifyingglass").foregroundStyle(Theme.textDim)
+            TextField("Workout or exercise", text: $search)
+                .appFont(16)
+                .submitLabel(.search)
+                .autocorrectionDisabled()
+                .accessibilityIdentifier("historySearch")
+            if !search.isEmpty {
+                Button { search = "" } label: {
+                    Image(systemName: "xmark.circle.fill").foregroundStyle(Theme.textDim).frame(width: 30, height: 30)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Clear search")
+            }
+        }
+        .padding(.horizontal, 10)
+        .frame(minHeight: 38)
+        .background(Theme.field, in: RoundedRectangle(cornerRadius: Theme.controlRadius, style: .continuous))
+        .padding(.horizontal, 20)
+        .padding(.bottom, 8)
     }
 
     private var filterRow: some View {
@@ -179,14 +215,7 @@ struct HistoryView: View {
             .padding(.horizontal, 20)
             .padding(.bottom, 24)
         }
-        .safeAreaInset(edge: .top, spacing: 0) {
-            VStack(spacing: 0) {
-                modePicker
-                filterRow
-            }
-            .background(Theme.bg, ignoresSafeAreaEdges: [])
-        }
-        .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .automatic), prompt: "Workout or exercise")
+        .scrollDismissesKeyboard(.immediately)
         .task(id: search) {
             let q = search
             if q.trimmingCharacters(in: .whitespaces).isEmpty { matches = nil; return }
@@ -293,7 +322,6 @@ struct HistoryView: View {
             .padding(.horizontal, 20)
             .padding(.bottom, 24)
         }
-        .safeAreaInset(edge: .top, spacing: 0) { modePicker.background(Theme.bg, ignoresSafeAreaEdges: []) }
         .task(id: workouts.count) {
             if let loaded = try? await HistoryWeeks.load(container: context.container) { weeks = loaded }
         }

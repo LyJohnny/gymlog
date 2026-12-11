@@ -123,12 +123,14 @@ class GymLogUITestCase: XCTestCase {
 
     /// Cancels the active workout through the UI if one is open.
     func cancelActiveWorkoutViaUI() {
-        if app.buttons["miniBar"].exists { app.buttons["miniBar"].tap() }
+        // Only when the sheet is minimised: the bar stays in the tree behind an open sheet, and a tap at its spot then
+        // lands on whatever row of the sheet is there (since refine pass 3 that can be "Cancel Workout").
+        if app.buttons["miniBar"].isHittable { app.buttons["miniBar"].tap() }
         let cancel = app.buttons["cancelWorkout"]
         guard app.buttons["finishButton"].waitForExistence(timeout: 3) else { return }
         scrollTo(cancel, in: app.collectionViews.firstMatch)
         cancel.tap()
-        wait(app.buttons["Discard Workout"]).tap()
+        wait(app.buttons["confirmCancelWorkout"]).tap()
         XCTAssert(waitGone(app.buttons["finishButton"]))
     }
 }

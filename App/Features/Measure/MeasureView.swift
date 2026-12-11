@@ -10,7 +10,7 @@ struct MeasureView: View {
 
     var body: some View {
         List {
-            ForEach(MeasurementKind.allCases, id: \.self) { kind in
+            ForEach(MeasurementKind.allCases.filter { $0 != .height }, id: \.self) { kind in // height: Profile's body card
                 NavigationLink(value: kind) { row(kind) }
                     .listRowBackground(Theme.bg)
                     .listRowSeparatorTint(Theme.cardBorder)

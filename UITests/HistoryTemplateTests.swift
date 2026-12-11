@@ -39,13 +39,13 @@ final class HistoryTemplateTests: GymLogUITestCase {
 
 
         // Search.
-        let search = app.searchFields.firstMatch
-        if !search.exists { app.swipeDown() }
-        wait(search).tap()
+        // Always visible above the list (no pull-down drawer since refine pass 3).
+        let search = wait(app.textFields["historySearch"])
+        search.tap()
         search.typeText("Preacher")
         XCTAssert(waitUntil(4) { self.firstCard.exists && self.firstCard.label.contains("Preacher") }, "search: \(firstCard.label)")
         shot("d", "02-search")
-        if app.buttons["Cancel"].exists { app.buttons["Cancel"].tap() } else { app.buttons["Close"].firstMatch.tap() }
+        app.buttons["Clear search"].tap()
         XCTAssert(waitUntil(4) { self.firstCard.label.contains("Leg Curls") }, "after search: \(firstCard.label)")
 
         // Edit set 1 reps of the new workout to 12 and save.

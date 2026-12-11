@@ -57,6 +57,9 @@ public enum MeasurementKind: String, Codable, CaseIterable, Sendable {
     case bodyWeight, bodyFat, neck, shoulders, chest, upperAbs, waist, lowerAbs, hips
     case leftBicep, rightBicep, leftForearm, rightForearm
     case leftThigh, rightThigh, leftCalf, rightCalf
+    /// Inches, shown in feet and inches on Profile (not listed under Body Measurements). Added 2026-12: kinds are
+    /// stored as raw strings, so a new case needs no store migration.
+    case height
 
     public var displayName: String {
         switch self {

@@ -43,6 +43,8 @@ public struct ProfileDashboard: Sendable {
     public var bodyParts: [StatsRange: [BodyPartCount]] = [:]
     public var topBySets: [StatsRange: [TopExercise]] = [:]
     public var recentPRs: [RecentPR] = []
+    /// Weighted working sets per diagram region this week (`MuscleCoverage.weekScores`).
+    public var muscleScores: [MuscleRegion: Double] = [:]
     public init() {}
 }
 
@@ -106,7 +108,8 @@ public enum ProfileStats {
             }
     }
 
-    public static func dashboard(_ workouts: [Workout], now: Date = Date(), calendar: Calendar = Stats.calendar) -> ProfileDashboard {
+    public static func dashboard(_ workouts: [Workout], now: Date = Date(), calendar: Calendar = Stats.calendar,
+                                 media: ExerciseMedia? = nil) -> ProfileDashboard {
         let finished = workouts.filter { $0.endedAt != nil }
         var d = ProfileDashboard()
         d.weeks = Stats.perWeek(finished, weeks: 12, now: now, calendar: calendar)
@@ -126,17 +129,19 @@ public enum ProfileStats {
             d.topBySets[range] = topExercisesBySets(finished, since: start, now: now)
         }
         d.recentPRs = recentPRs(finished)
+        d.muscleScores = MuscleCoverage.weekScores(finished, muscles: { MuscleCoverage.muscles(for: $0, media: media) },
+                                                   now: now, calendar: calendar)
         return d
     }
 
     /// Builds the dashboard on a background context so the main thread never walks 1,000+ workouts.
-    public static func loadDashboard(container: ModelContainer, now: Date = Date(),
-                                     calendar: Calendar = Stats.calendar) async throws -> ProfileDashboard {
+    public static func loadDashboard(container: ModelContainer, now: Date = Date(), calendar: Calendar = Stats.calendar,
+                                     media: ExerciseMedia? = nil) async throws -> ProfileDashboard {
         try await Task.detached(priority: .userInitiated) {
             let context = ModelContext(container)
             var fetch = FetchDescriptor<Workout>(predicate: #Predicate { $0.endedAt != nil })
             fetch.relationshipKeyPathsForPrefetching = [\.entries]
-            return dashboard(try context.fetch(fetch), now: now, calendar: calendar)
+            return dashboard(try context.fetch(fetch), now: now, calendar: calendar, media: media)
         }.value
     }
 }

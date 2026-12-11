@@ -23,7 +23,7 @@ final class ProfileDashboardModel {
         guard newKey != key, !loading else { return }
         loading = true
         defer { loading = false }
-        if let d = try? await ProfileStats.loadDashboard(container: container) {
+        if let d = try? await ProfileStats.loadDashboard(container: container, media: MediaLibrary.media) {
             dashboard = d
             key = newKey
         }
@@ -61,6 +61,7 @@ struct ProfileView: View {
             ScrollViewReader { proxy in
                 ScrollView {
                     VStack(alignment: .leading, spacing: 24) {
+                        BodyCard()
                         if let d = model.dashboard {
                             if d.totals.workouts == 0 {
                                 emptyState
@@ -71,7 +72,7 @@ struct ProfileView: View {
                                 recentPRs(d).id("prs")
                                 bodyParts(d).id("bodyParts")
                                 topExercises(d).id("top")
-                                MusclesSection(rows: d.muscles).id("muscles")
+                                MusclesSection(rows: d.muscles, scores: d.muscleScores).id("muscles")
                             }
                             measurementsRow.id("measurements")
                         } else {
@@ -459,6 +460,7 @@ private struct StatTile: View {
 /// "Muscles this week": counted sets per body part this week vs the 4-week average.
 private struct MusclesSection: View {
     let rows: [BodyPartSets]
+    let scores: [MuscleRegion: Double]
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -466,6 +468,7 @@ private struct MusclesSection: View {
                 Text("Muscles this week").font(.headline)
                 Text("Working sets per body part, warm-ups not counted.").font(.caption).foregroundStyle(Theme.textDim)
             }
+            WeekMuscleDiagram(scores: scores)
             if rows.isEmpty {
                 Text("No sets in the last 5 weeks.").foregroundStyle(Theme.textDim)
             } else {
@@ -521,5 +524,147 @@ private struct MusclesSection: View {
                 Text(text).font(.caption).foregroundStyle(Theme.textDim)
             }
         }
+    }
+}
+
+/// "This week so far": front/back figures coloured by weighted working sets per muscle (primary 1, secondary 0.5),
+/// three tiers, plus a legend and the main groups not hit yet. Logic in `MuscleCoverage`.
+private struct WeekMuscleDiagram: View {
+    let scores: [MuscleRegion: Double]
+
+    static let tierColors = [MuscleDiagram.base, Color(hex: 0x1F4A73), MuscleDiagram.secondaryColor, Theme.accent]
+    private static let tierLabels = ["None", "1–4 sets", "5–9", "10+"]
+
+    var body: some View {
+        let fills = scores.compactMapValues { score -> Color? in
+            let tier = MuscleCoverage.tier(score)
+            return tier > 0 ? Self.tierColors[tier] : nil
+        }
+        let missing = MuscleCoverage.notHit(scores)
+        VStack(alignment: .leading, spacing: 10) {
+            Text("This week so far").font(.subheadline.weight(.semibold))
+            MuscleDiagram(fills: fills, spacing: 24)
+                .frame(maxWidth: .infinity)
+                .frame(height: 200)
+                .accessibilityElement()
+                .accessibilityAddTraits(.isImage)
+                .accessibilityLabel("Muscles trained this week")
+                .accessibilityValue(description)
+                .accessibilityIdentifier("weekMuscleDiagram")
+            HStack(spacing: 12) {
+                ForEach(0..<4, id: \.self) { tier in
+                    HStack(spacing: 5) {
+                        RoundedRectangle(cornerRadius: 3).fill(Self.tierColors[tier]).frame(width: 12, height: 12)
+                        Text(Self.tierLabels[tier]).font(.caption).foregroundStyle(Theme.textDim)
+                    }
+                }
+            }
+            .accessibilityHidden(true)
+            Text(missing.isEmpty ? "Every main muscle group trained this week."
+                                 : "Not hit yet: " + missing.map(\.displayName).joined(separator: ", "))
+                .font(.caption)
+                .foregroundStyle(missing.isEmpty ? Theme.good : Theme.textDim)
+                .accessibilityIdentifier("weekNotHit")
+        }
+        .padding(.bottom, 4)
+    }
+
+    private var description: String {
+        let trained = MuscleRegion.bodyOrder.filter { (scores[$0] ?? 0) > 0 }
+        guard !trained.isEmpty else { return "Nothing yet" }
+        return trained.map { "\($0.displayName) \(Fmt.weight(scores[$0]!)) sets" }.joined(separator: ", ")
+    }
+}
+
+/// Height and weight at the top of Profile. Weight = latest body-weight entry (tap: the body-weight screen);
+/// height = a `.height` measurement in inches, edited in feet and inches.
+private struct BodyCard: View {
+    @Environment(\.modelContext) private var context
+    @Query(filter: #Predicate<BodyMeasurement> { $0.kindRaw == "bodyWeight" || $0.kindRaw == "height" },
+           sort: \BodyMeasurement.date, order: .reverse)
+    private var entries: [BodyMeasurement]
+    @State private var editingHeight = false
+
+    var body: some View {
+        let weight = entries.first { $0.kind == .bodyWeight }
+        let height = entries.first { $0.kind == .height }
+        HStack(spacing: 10) {
+            Button { editingHeight = true } label: {
+                cell("Height", value: height.map { BodyHeight.text($0.value) }, empty: "Add height", icon: "ruler")
+            }
+            .buttonStyle(.pressable)
+            .accessibilityIdentifier("bodyHeight")
+            NavigationLink(value: MeasurementKind.bodyWeight) {
+                cell("Weight", value: weight.map { MeasureFormat.value($0.value, .bodyWeight) }, empty: "Add weight", icon: "scalemass")
+            }
+            .buttonStyle(.pressable)
+            .accessibilityIdentifier("bodyWeight")
+        }
+        .sheet(isPresented: $editingHeight) { HeightSheet(current: height) }
+        #if DEBUG
+        .task { MeasureDebug.seedIfRequested(context: context) }
+        #endif
+    }
+
+    private func cell(_ label: String, value: String?, empty: String, icon: String) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Label(label, systemImage: icon).font(.caption).foregroundStyle(Theme.textDim)
+            Text(value ?? empty)
+                .font(value == nil ? .body.weight(.semibold) : .title3.bold())
+                .monospacedDigit()
+                .foregroundStyle(value == nil ? Theme.accent : Theme.text)
+        }
+        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+        .contentShape(Rectangle())
+        .cardStyle()
+    }
+}
+
+/// Feet + inches wheels. Saving updates the one height entry (or adds it).
+private struct HeightSheet: View {
+    let current: BodyMeasurement?
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.modelContext) private var context
+    @State private var feet = 5
+    @State private var inches = 9
+
+    var body: some View {
+        NavigationStack {
+            HStack(spacing: 0) {
+                Picker("Feet", selection: $feet) {
+                    ForEach(3...8, id: \.self) { Text("\($0) ft").tag($0) }
+                }
+                Picker("Inches", selection: $inches) {
+                    ForEach(0...11, id: \.self) { Text("\($0) in").tag($0) }
+                }
+            }
+            .pickerStyle(.wheel)
+            .padding(.horizontal, 16)
+            .frame(maxHeight: .infinity)
+            .background(Theme.bg)
+            .navigationTitle("Height")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) { Button("Save") { save() }.accessibilityIdentifier("saveHeight") }
+            }
+        }
+        .presentationDetents([.medium])
+        .presentationBackground(Theme.bg)
+        .onAppear {
+            if let current { (feet, inches) = BodyHeight.parts(current.value) }
+        }
+    }
+
+    private func save() {
+        let value = BodyHeight.inches(feet: feet, inches: inches)
+        if let current {
+            current.value = value
+            current.date = Date()
+        } else {
+            context.insert(BodyMeasurement(kind: .height, value: value))
+        }
+        try? context.save()
+        dismiss()
     }
 }

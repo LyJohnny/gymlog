@@ -5,8 +5,6 @@ import SwiftUI
 /// green check; today is outlined. Opens at the current month; tapping a workout day opens that day.
 struct HistoryCalendarView: View {
     let workouts: [Workout]
-    /// Shown above the weekday letters (History's List / Calendar / Weeks picker).
-    var header: AnyView = AnyView(EmptyView())
     var onSelect: (Date) -> Void
 
     private let cal = Stats.calendar
@@ -26,11 +24,7 @@ struct HistoryCalendarView: View {
         }
         .defaultScrollAnchor(.bottom)
         .safeAreaInset(edge: .top, spacing: 0) {
-            VStack(spacing: 0) {
-                header
-                weekdayHeader
-            }
-            .background(Theme.bg, ignoresSafeAreaEdges: [])
+            weekdayHeader.background(Theme.bg, ignoresSafeAreaEdges: [])
         }
         .background(Theme.bg)
     }

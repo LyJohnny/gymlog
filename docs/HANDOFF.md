@@ -16,6 +16,13 @@
 - Polish pass 2 (2026-12-10): add-exercise picker grouped by body part like the Exercises tab; Exercises rows show equipment under a body-part header, body-part dropdown removed (jump chips are the one way), chips restyled grey so they don't look like filters; Start has one "Templates 21" heading with one "..." menu (one-tap, By Body Part / One List, Sort By), no "Quick Start" label, tighter cards; History cards show the start time under the day header and wrap long names; app text scales with Dynamic Type (`.appFont`, checked at accessibility XL: one-column template grid, stacked history stats, Profile Top exercises 1RM under the name; set table and workout bar stop growing at xLarge/xxLarge); Live Activity countdown on a dark pill (contrast); list thumbnails use the muscle diagram for "Similar" pictures. Shots `docs/reference/shots/polish2-before-*` / `polish2-after-*`.
 - UI tests run on their own store: `-gymlogTestStore fresh|keep` (DEBUG) opens `UITestStore/` in the App Group; the first launch of each test restores a snapshot taken right after the first import, so finished test workouts no longer pile up. The normal simulator store still holds the workouts earlier test runs left (e.g. "Leg Extension 61 sets" today); delete the app from the simulator once to clear them.
 
+- Refine pass 3 (2026-12-11): History has one fixed header (inline title, List / Calendar / Weeks picker, always-visible
+  search field and filter chips in List mode) so nothing jumps on scroll or mode switch; the workout cancel / finish /
+  discard-paused confirmations are one in-app card (`App/AppPrompt.swift`, backdrop = safe choice); Profile has a
+  Height / Weight card on top (height = new `MeasurementKind.height` row in inches, no schema change) and a "This week
+  so far" front/back diagram in Muscles this week; the active workout has a collapsible muscle strip (done / to do)
+  with a checklist sheet. Logic + tests: `GymCore/MuscleCoverage.swift`. Shots `docs/reference/shots/refine3-*`.
+
 ## Not verified (needs a real iPhone / watch)
 
 - Notification banner and sound at end of rest, Live Activity on the real lock screen, widgets on the home screen.

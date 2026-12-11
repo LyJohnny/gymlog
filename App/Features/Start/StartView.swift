@@ -239,21 +239,14 @@ struct StartView: View {
         } message: { _ in
             Text("\(session.activeWorkout?.name ?? "Another workout") is in progress. Finishing it discards its unfinished sets.")
         }
-        .confirmationDialog("Finish workout?", isPresented: Binding(get: { finishingPaused != nil }, set: { if !$0 { finishingPaused = nil } }),
-                            titleVisibility: .visible, presenting: finishingPaused) { workout in
-            Button("Complete Unfinished Sets") { session.finish(workout, discardUnfinished: false) }
-            Button("Discard Unfinished Sets", role: .destructive) { session.finish(workout, discardUnfinished: true) }
-            Button("Cancel", role: .cancel) {}
-        } message: { _ in
-            Text("Unfinished sets will be discarded unless you complete them.")
-        }
-        .confirmationDialog("Discard this workout?", isPresented: Binding(get: { discardingPaused != nil }, set: { if !$0 { discardingPaused = nil } }),
-                            titleVisibility: .visible, presenting: discardingPaused) { workout in
-            Button("Discard Workout", role: .destructive) { session.discardPaused(workout) }
-            Button("Cancel", role: .cancel) {}
-        } message: { workout in
-            Text("\(workout.name) and its \(WorkoutPause.setsText(workout)) will be deleted.")
-        }
+        .appPrompt(isPresented: Binding(get: { finishingPaused != nil }, set: { if !$0 { finishingPaused = nil } }),
+                   finishingPaused.map { workout in .finishWorkout { session.finish(workout, discardUnfinished: $0) } })
+        .appPrompt(isPresented: Binding(get: { discardingPaused != nil }, set: { if !$0 { discardingPaused = nil } }),
+                   discardingPaused.map { workout in AppPrompt(
+                       title: "Discard Workout?",
+                       message: "\(workout.name) and its \(WorkoutPause.setsText(workout)) will be deleted.",
+                       actions: [.init(title: "Discard Workout", role: .destructive) { session.discardPaused(workout) },
+                                 .init(title: "Keep Workout", role: .cancel)]) })
         .alert("Update Template", isPresented: Binding(get: { pendingUpdate != nil }, set: { if !$0 { pendingUpdate = nil } }),
                presenting: pendingUpdate) { update in
             Button("Update Values") { session.updateTemplateFromWorkout(update.finished); proceed(update) }

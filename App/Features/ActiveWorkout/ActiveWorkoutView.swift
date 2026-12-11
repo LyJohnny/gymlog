@@ -65,6 +65,7 @@ struct ActiveWorkoutView: View {
             ScrollViewReader { proxy in
                 List {
                     titleSection
+                    WorkoutMuscleStrip(workout: workout).plainRow()
                     ForEach(Array(workout.sortedEntries.enumerated()), id: \.element.id) { index, entry in
                         ExerciseSection(entry: entry, index: index, screen: screen)
                     }
@@ -96,17 +97,12 @@ struct ActiveWorkoutView: View {
             screen.timerPanelRequested = false
         }
         .onChange(of: noteFocused) { _, focused in if focused { screen.focus = nil } }
-        .confirmationDialog("Finish workout?", isPresented: $askFinish, titleVisibility: .visible) {
-            Button("Complete Unfinished Sets") { finish(discard: false) }
-            Button("Discard Unfinished Sets", role: .destructive) { finish(discard: true) }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("Unfinished sets will be discarded unless you complete them.")
-        }
-        .confirmationDialog("Discard this workout?", isPresented: $askCancel, titleVisibility: .visible) {
-            Button("Discard Workout", role: .destructive) { session.cancel() }
-            Button("Keep Going", role: .cancel) {}
-        }
+        .appPrompt(isPresented: $askFinish, .finishWorkout { finish(discard: $0) })
+        .appPrompt(isPresented: $askCancel, AppPrompt(
+            title: "Cancel Workout?",
+            message: "Are you sure you want to cancel this workout? All progress will be lost.",
+            actions: [.init(title: "Cancel Workout", role: .destructive, identifier: "confirmCancelWorkout") { session.cancel() },
+                      .init(title: "Resume", role: .cancel)]))
         .alert("Workout name", isPresented: $renaming) {
             TextField("Name", text: $nameDraft)
             Button("Save") { session.rename(nameDraft) }

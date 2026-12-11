@@ -87,7 +87,15 @@ Profile / History / Start Workout (+, centre, default) / Exercises / Measure.
   taken. Tap to edit the duration (wheel/picker, 5 s steps, or off). The running timer replaces that line with a tall
   accent progress bar showing the countdown; the bar empties toward the left.
 - "+ Add Set (1:40)" (copies last set's weight/reps/rest). Then "Add Exercises" (accentTint) and "Cancel Workout"
-  (danger, confirm: "Discard this workout?").
+  (danger, confirm in the workout prompt below).
+- Workout prompt (refine 3, `App/AppPrompt.swift`): dimmed backdrop, centred card, bold title, one line, stacked
+  full-width buttons; backdrop tap = the safe choice. Used for "Cancel Workout?" (red "Cancel Workout" / "Resume"),
+  "Finish Workout?" (Complete Unfinished Sets / Discard Unfinished Sets / Cancel) and "Discard Workout?" on a paused
+  card. Other confirmations (delete template, exercise, entry) stay system dialogs.
+- Muscle strip (refine 3) under the workout title: small front/back figures, "1 of 2 muscle groups done" and "To do:
+  ...". Primary muscles of exercises with a ticked set = accent (done), of the rest = dim blue (to do). Chevron
+  collapses it to one line (remembered); tap opens a larger diagram with a done / to-do checklist.
+  Logic: `GymCore/MuscleCoverage.workoutStatus`.
 - Custom keypad (not the system keyboard) when a field is focused: digits, ".", backspace, hide-keyboard,
   -/+ stepper (weight: step by exercise increment, default 5 lb, 2.5 for dumbbells; reps: 1), "Next" (moves lbs ->
   Reps -> next set's lbs; on the last field it says "Done"). RPE key on the reps field opens an RPE picker (6-10 by .5).
@@ -113,7 +121,9 @@ Profile / History / Start Workout (+, centre, default) / Exercises / Measure.
 - Actual rest taken is saved on the set (`restTakenSeconds`) for stats.
 
 ### History
-- Large title "History", "Calendar" button top right.
+- Inline title "History" (refine 3; the large title and the pull-down search drawer made the header jump). One fixed
+  header above the content: List / Calendar / Weeks picker, then in List mode an always-visible search field
+  ("Workout or exercise") and the Exercise / Body Part filter chips. The picker never moves between modes.
 - Grouped by month ("NOVEMBER 2026"). GymLog extra: inside a month, workouts on the same day are grouped under a
   day header ("Tue, Nov 24 - 5 exercises - 52 min - 9,340 lb") because his workouts are single-exercise.
 - Card: name, date (start time instead when under a day header; VoiceOver still reads the date), clock + duration, weight icon + volume, trophy + PR count, then two columns "Exercise" (e.g.
@@ -140,6 +150,11 @@ Profile / History / Start Workout (+, centre, default) / Exercises / Measure.
   duration. They decide the set-row fields: weight+reps (most), (+lbs)+reps, (-lbs)+reps, reps, distance+time, time.
 
 ### Profile
+- Body card at the top (refine 3): Height (feet + inches wheels; stored as a `.height` BodyMeasurement in inches,
+  not listed under Body Measurements) and Weight (latest body-weight entry; tap -> the Body Weight screen).
+- "Muscles this week" starts with "This week so far": front/back figures coloured by working sets this week (primary
+  muscle 1 per set, secondary 0.5; tiers 1-4 / 5-9 / 10+), a legend and "Not hit yet: ...". Same Monday week as the
+  rest of Profile, finished workouts only. Logic: `GymCore/MuscleCoverage.weekScores`.
 - Workouts-per-week bar chart (last 8 weeks, goal line; goal in settings), totals (workouts, gym days, volume), streak
   in weeks, this-month gym days. Settings gear: units (lb only for now but keep the setting), default rest, timer
   sound/haptics, one-tap start, always update template values, weekly goal, Import Strong CSV (file picker),

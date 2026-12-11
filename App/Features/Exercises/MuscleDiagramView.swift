@@ -36,21 +36,26 @@ private enum BodyArt {
 }
 
 struct MuscleDiagram: View {
-    let primary: Set<MuscleRegion>
-    let secondary: Set<MuscleRegion>
+    /// Fill per region; regions not in the map are drawn neutral.
+    let fills: [MuscleRegion: Color]
     var faces: [BodyFace] = BodyFace.allCases
     var spacing: CGFloat = 12
 
     static let primaryColor = Theme.accent
     static let secondaryColor = Color(hex: 0x2A6FAD)
-    private static let base = Color(hex: 0x343D49)
+    static let base = Color(hex: 0x343D49)
     private static let head = Color(hex: 0x2B333D)
 
-    init(primary: Set<MuscleRegion>, secondary: Set<MuscleRegion>, faces: [BodyFace] = BodyFace.allCases, spacing: CGFloat = 12) {
-        self.primary = primary
-        self.secondary = secondary
+    init(fills: [MuscleRegion: Color], faces: [BodyFace] = BodyFace.allCases, spacing: CGFloat = 12) {
+        self.fills = fills
         self.faces = faces
         self.spacing = spacing
+    }
+
+    init(primary: Set<MuscleRegion>, secondary: Set<MuscleRegion>, faces: [BodyFace] = BodyFace.allCases, spacing: CGFloat = 12) {
+        var fills = Dictionary(uniqueKeysWithValues: secondary.map { ($0, Self.secondaryColor) })
+        for r in primary { fills[r] = Self.primaryColor }
+        self.init(fills: fills, faces: faces, spacing: spacing)
     }
 
     /// From muscle names as stored in exercises.json.
@@ -85,10 +90,8 @@ struct MuscleDiagram: View {
         for part in BodyArt.parts(face) where !BodyArt.hidden.contains(part.slug) {
             let region = BodyArt.region(part.slug)
             let color: Color
-            if let region, primary.contains(region) {
-                color = Self.primaryColor
-            } else if let region, secondary.contains(region) {
-                color = Self.secondaryColor
+            if let region, let fill = fills[region] {
+                color = fill
             } else if part.slug == .rhomboids {
                 continue // drawn over the trapezius only while highlighted
             } else {
