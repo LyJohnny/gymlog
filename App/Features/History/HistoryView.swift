@@ -205,7 +205,7 @@ struct HistoryView: View {
                         }
                     } header: {
                         Text(HistoryFmt.monthHeader(month.date))
-                            .appFont(13, .semibold).tracking(0.6)
+                            .appFont(13, .semibold).tracking(0.3)
                             .foregroundStyle(Theme.textDim)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .padding(.vertical, 6)

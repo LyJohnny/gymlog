@@ -156,7 +156,7 @@ struct ProfileView: View {
                 Spacer()
                 Overline("vs last week")
             }
-            // One column at accessibility text sizes: Scoreboard numbers need the width.
+            // One column at accessibility text sizes: big numbers need the width.
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: typeSize.isAccessibilitySize ? 1 : 2),
                       alignment: .leading, spacing: 12) {
                 CompareCell(label: "Gym days", value: Double(now.gymDays), last: Double(last.gymDays))
@@ -417,7 +417,7 @@ private struct CompareCell: View {
         let delta = value - last
         VStack(alignment: .leading, spacing: 2) {
             Overline(label)
-            Text(format(value)).displayFont(28).foregroundStyle(Theme.text).heroNumber()
+            Text(format(value)).numberFont(30).foregroundStyle(Theme.text).heroNumber()
             HStack(spacing: 3) {
                 if delta != 0 {
                     Image(systemName: delta > 0 ? "arrowtriangle.up.fill" : "arrowtriangle.down.fill").font(.system(size: 8))
@@ -446,7 +446,7 @@ private struct StatTile: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             Image(systemName: icon).appFont(13, .semibold).foregroundStyle(Theme.textDim).frame(height: 16)
-            Text(value).displayFont(28).foregroundStyle(Theme.text).heroNumber()
+            Text(value).numberFont(30).foregroundStyle(Theme.text).heroNumber()
             Overline(label).lineLimit(1).minimumScaleFactor(0.8)
         }
         .frame(maxWidth: .infinity, alignment: .leading)

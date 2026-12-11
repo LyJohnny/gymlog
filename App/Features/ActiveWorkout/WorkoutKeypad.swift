@@ -271,11 +271,11 @@ struct TimerPanel: View {
         Button {
             timer.isPaused ? session.resumeRest() : session.pauseRest()
         } label: {
-            // Countdown in Scoreboard numerals, the action as a small label under it.
+            // Countdown in big bold digits, the action as a small label under it.
             TimelineView(.periodic(from: .now, by: 0.5)) { context in
                 VStack(spacing: 4) {
                     Text(Fmt.clock(timer.remaining(at: context.date).rounded(.up)))
-                        .displayFont(40)
+                        .numberFont(44)
                         .foregroundStyle(Theme.text)
                         .heroNumber()
                     Overline(timer.isPaused ? "Resume" : "Pause", color: timer.isPaused ? Theme.accent : Theme.textDim)

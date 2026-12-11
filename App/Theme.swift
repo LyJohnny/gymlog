@@ -98,18 +98,16 @@ struct ScaledFont: ViewModifier {
     private let weight: Font.Weight
     private let design: Font.Design
     private let mono: Bool
-    private let width: Font.Width
 
-    init(size: CGFloat, weight: Font.Weight, design: Font.Design, mono: Bool, width: Font.Width = .standard) {
+    init(size: CGFloat, weight: Font.Weight, design: Font.Design, mono: Bool) {
         _size = ScaledMetric(wrappedValue: size, relativeTo: Self.style(for: size))
         self.weight = weight
         self.design = design
         self.mono = mono
-        self.width = width
     }
 
     func body(content: Content) -> some View {
-        let font = Font.system(size: size, weight: weight, design: design).width(width)
+        let font = Font.system(size: size, weight: weight, design: design)
         content.font(mono ? font.monospacedDigit() : font)
     }
 
@@ -132,9 +130,8 @@ struct ScaledFont: ViewModifier {
 
 extension View {
     /// Fixed-design-size text that scales with Dynamic Type (see `ScaledFont`). Use instead of `.font(.system(size:))`.
-    func appFont(_ size: CGFloat, _ weight: Font.Weight = .regular, design: Font.Design = .default, mono: Bool = false,
-                 width: Font.Width = .standard) -> some View {
-        modifier(ScaledFont(size: size, weight: weight, design: design, mono: mono, width: width))
+    func appFont(_ size: CGFloat, _ weight: Font.Weight = .regular, design: Font.Design = .default, mono: Bool = false) -> some View {
+        modifier(ScaledFont(size: size, weight: weight, design: design, mono: mono))
     }
 
     /// Screen titles and headers: regular-width SF Pro Bold, slightly tightened (root screen titles 30).
@@ -142,10 +139,10 @@ extension View {
         appFont(size, .bold).tracking(-0.4)
     }
 
-    /// Scoreboard numerals only (stat numbers, finish numbers, timer ring): SF Pro Expanded Heavy, monospaced digits,
-    /// tracking -0.3. Not for titles (`titleFont`).
-    func displayFont(_ size: CGFloat) -> some View {
-        appFont(size, .heavy, mono: true, width: .expanded).tracking(-0.3)
+    /// Big numbers (stat tiles, "This week", finish numbers, rest countdown): plain SF Pro Bold, regular width,
+    /// monospaced digits so ticking and side-by-side numbers line up. No wide or heavy faces anywhere in the app.
+    func numberFont(_ size: CGFloat) -> some View {
+        appFont(size, .bold, mono: true)
     }
 
     /// Hero numbers: one line, shrink before truncating, stop growing at accessibility 2.
@@ -266,7 +263,7 @@ struct Overline: View {
     var body: some View {
         Text(text.uppercased())
             .appFont(11, .semibold)
-            .tracking(0.8)
+            .tracking(0.3)
             .foregroundStyle(color)
             .lineLimit(1)
             .minimumScaleFactor(0.7)

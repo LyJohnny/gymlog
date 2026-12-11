@@ -1,7 +1,7 @@
 import GymCore
 import SwiftUI
 
-/// After Finish: the workout number, name and three Scoreboard numbers, a gold records banner (with falling stars)
+/// After Finish: the workout number, name and three big numbers, a gold records banner (with falling stars)
 /// only when there is a PR, a history-style card and the PR list. Asks to update the template
 /// when values changed and the "always update" setting is off.
 struct FinishSummaryView: View {
@@ -65,7 +65,7 @@ struct FinishSummaryView: View {
 
     private var prCount: Int { max(summary.prCount, prSets.count) }
 
-    /// "WORKOUT #1,374", the name, then duration / volume / sets as Scoreboard numbers.
+    /// "WORKOUT #1,374", the name, then duration / volume / sets as big numbers.
     private var hero: some View {
         VStack(alignment: .leading, spacing: 6) {
             Overline("Workout #\(Fmt.weight(Double(summary.workoutNumber)))")
@@ -89,7 +89,7 @@ struct FinishSummaryView: View {
 
     private func stat(_ value: String, _ label: String) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(value).displayFont(30).foregroundStyle(Theme.text).heroNumber()
+            Text(value).numberFont(32).foregroundStyle(Theme.text).heroNumber()
             Overline(label)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
