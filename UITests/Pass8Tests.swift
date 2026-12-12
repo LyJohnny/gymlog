@@ -24,6 +24,10 @@ final class Pass8Tests: GymLogUITestCase {
         templateCard("Chest Press Machine").tap()
         let check = wait(app.buttons["check-0-0"], 10)
         XCTAssertEqual(check.label, "Complete set")
+        // Worst case for the layout below: muscle figures expanded (the state the full suite leaves behind).
+        let toggle = wait(app.buttons["muscleStripToggle"])
+        if toggle.label == "Show muscle figures" { toggle.tap(); sleep(1) }
+        XCTAssertEqual(toggle.label, "Hide muscle figures")
 
         // Type 7 reps on set 1, leave the weight to its placeholder (80).
         app.buttons["reps-0-0"].tap()
@@ -57,8 +61,10 @@ final class Pass8Tests: GymLogUITestCase {
         XCTAssertEqual(check.label, "Uncheck set")
         wait(el("restBar"), 3)
 
-        // Set 2 ticks on its own; set 1 stays ticked.
-        wait(app.buttons["check-0-1"], 5, "set 2 row after the rest bar grew in").tap()
+        // Set 2 ticks on its own; set 1 stays ticked. With the muscle strip expanded (an earlier test may leave it so)
+        // and the timer panel up, set 2's row is below the fold and not in the tree until scrolled to.
+        scrollTo(app.buttons["check-0-1"], maxSwipes: 4)
+        wait(app.buttons["check-0-1"], 5, "set 2 row").tap()
         XCTAssertEqual(app.buttons["check-0-1"].label, "Uncheck set")
         XCTAssertEqual(check.label, "Uncheck set")
         app.buttons["timer-skip"].tap()
