@@ -58,7 +58,7 @@ final class Pass8Tests: GymLogUITestCase {
         wait(el("restBar"), 3)
 
         // Set 2 ticks on its own; set 1 stays ticked.
-        app.buttons["check-0-1"].tap()
+        wait(app.buttons["check-0-1"], 5, "set 2 row after the rest bar grew in").tap()
         XCTAssertEqual(app.buttons["check-0-1"].label, "Uncheck set")
         XCTAssertEqual(check.label, "Uncheck set")
         app.buttons["timer-skip"].tap()
