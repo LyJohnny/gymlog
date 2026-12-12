@@ -5,13 +5,18 @@ import SwiftUI
 /// Content of the workout sheet: the active workout, or the summary right after Finish.
 struct WorkoutSheet: View {
     @Environment(WorkoutSession.self) private var session
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         Group {
             if let summary = session.presentedSummary {
                 FinishSummaryView(summary: summary)
+                    // Finish (pass 8): the workout steps back as the summary rises into place, in the reference's
+                    // spirit (its sheet shrinks into the history card). Reduce Motion: a plain cross-fade.
+                    .transition(reduceMotion ? .opacity : .scale(scale: 0.94, anchor: .top).combined(with: .opacity))
             } else if let workout = session.activeWorkout {
                 ActiveWorkoutView(workout: workout)
+                    .transition(reduceMotion ? .opacity : .scale(scale: 0.96, anchor: .top).combined(with: .opacity))
             } else {
                 Theme.bg
             }
@@ -42,6 +47,7 @@ struct ActiveWorkoutView: View {
     @Environment(WorkoutSession.self) private var session
     let workout: Workout
     @State private var screen = WorkoutScreenState()
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @State private var askFinish = false
     @State private var askCancel = false
@@ -88,6 +94,9 @@ struct ActiveWorkoutView: View {
             }
             bottomPanel
         }
+        // A rest starting or ending however it happens (tick, Skip, +/- to zero, running out, lock screen): the bar
+        // and the timer panel move instead of popping.
+        .animation(Motion.state(reduceMotion), value: session.restTimer == nil)
         .background(Theme.bg)
         #if DEBUG
         .onAppear {
@@ -118,7 +127,7 @@ struct ActiveWorkoutView: View {
         .sheet(isPresented: $adjustingTimes) { AdjustTimesSheet(workout: workout) }
         .sheet(isPresented: $addingExercises) {
             ExercisePickerView(title: "Add Exercises", multiple: true) { picked in
-                for exercise in picked { session.addExercise(exercise) }
+                Motion.perform(reduceMotion) { for exercise in picked { session.addExercise(exercise) } }
             }
         }
     }
@@ -277,7 +286,7 @@ struct ActiveWorkoutView: View {
 
     private func finish(discard: Bool) {
         screen.focus = nil
-        session.finish(discardUnfinished: discard)
+        Motion.perform(reduceMotion) { _ = session.finish(discardUnfinished: discard) }
     }
 }
 

@@ -67,6 +67,7 @@ struct ExerciseSection: View {
     @State private var editingSettings = false
     @State private var settingsDraft = ""
     @Environment(\.modelContext) private var context
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         let sets = entry.sortedSets
@@ -133,7 +134,8 @@ struct ExerciseSection: View {
             }
             Button {
                 screen.focus = nil
-                session.addSet(to: entry)
+                // The new row slides in under the last one instead of appearing at once.
+                Motion.perform(reduceMotion) { _ = session.addSet(to: entry) }
             } label: {
                 (Text("+ Add Set").foregroundStyle(Theme.text)
                  + Text("  ·  \(Fmt.clock(TimeInterval(sets.last?.restSeconds ?? session.settings.defaultRest)))").foregroundStyle(Theme.textDim))

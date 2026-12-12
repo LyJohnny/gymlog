@@ -9,6 +9,8 @@ struct FinishSummaryView: View {
     let summary: WorkoutSession.FinishSummary
     @State private var askUpdate = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// Flips on appear: the numbers and cards come in one after another (`staggered`).
+    @State private var shown = false
 
     private var workout: Workout { summary.workout }
     private var prSets: [(String, SetEntry)] {
@@ -36,13 +38,14 @@ struct FinishSummaryView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     hero
-                    if prCount > 0 { recordBanner }
-                    card
+                    if prCount > 0 { recordBanner.staggered(3, shown: shown, reduceMotion: reduceMotion) }
+                    card.staggered(4, shown: shown, reduceMotion: reduceMotion)
                     if summary.templateUpdated {
                         Label("Template updated with today's values", systemImage: "checkmark.circle")
                             .appFont(14).foregroundStyle(Theme.textDim)
+                            .staggered(5, shown: shown, reduceMotion: reduceMotion)
                     }
-                    if !prSets.isEmpty { prList }
+                    if !prSets.isEmpty { prList.staggered(5, shown: shown, reduceMotion: reduceMotion) }
                 }
                 .padding(16)
             }
@@ -54,7 +57,10 @@ struct FinishSummaryView: View {
         // Stars only for a new record; otherwise the numbers speak.
         .background { if !reduceMotion && prCount > 0 { FallingStars() } }
         .background(Theme.bg)
-        .onAppear { askUpdate = summary.wouldUpdateTemplate && !summary.templateUpdated }
+        .onAppear {
+            askUpdate = summary.wouldUpdateTemplate && !summary.templateUpdated
+            shown = true
+        }
         .alert("Update Template", isPresented: $askUpdate) {
             Button("Update Values") { session.updateTemplateFromWorkout(workout) }
             Button("Keep Original", role: .cancel) {}
@@ -74,9 +80,9 @@ struct FinishSummaryView: View {
                 .foregroundStyle(Theme.text)
                 .lineLimit(2)
             HStack(alignment: .top, spacing: 12) {
-                stat(Fmt.duration(summary.duration), "Duration")
-                stat(Fmt.weight(summary.volume), "Volume lb")
-                stat("\(setCount)", "Sets")
+                stat(Fmt.duration(summary.duration), "Duration").staggered(0, shown: shown, reduceMotion: reduceMotion)
+                stat(Fmt.weight(summary.volume), "Volume lb").staggered(1, shown: shown, reduceMotion: reduceMotion)
+                stat("\(setCount)", "Sets").staggered(2, shown: shown, reduceMotion: reduceMotion)
             }
             .padding(.top, 10)
         }
@@ -144,6 +150,17 @@ struct FinishSummaryView: View {
         if set.isVolumePR { kinds.append("Max volume") }
         if set.isRepPR { kinds.append("Most reps at this weight") }
         return kinds.joined(separator: " · ")
+    }
+}
+
+private extension View {
+    /// Summary entrance (pass 8): rises 14 pt and fades in, 50 ms after the item before it; each step 0.28 s.
+    /// Reduce Motion: shown at once. Hidden items still sit in the layout, so nothing shifts as they arrive.
+    func staggered(_ index: Int, shown: Bool, reduceMotion: Bool) -> some View {
+        let visible = shown || reduceMotion
+        return self.opacity(visible ? 1 : 0)
+            .offset(y: visible ? 0 : 14)
+            .animation(reduceMotion ? nil : .snappy(duration: 0.28).delay(0.12 + 0.05 * Double(index)), value: shown)
     }
 }
 
