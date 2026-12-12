@@ -313,6 +313,8 @@ struct SetRow: View {
     let editRest: () -> Void
     /// "<exercise index>-<set index>" for accessibility identifiers.
     var idSuffix = ""
+    /// Bumped on every tick (not un-tick): runs the row pulse once.
+    @State private var tickPulse = 0
 
     var body: some View {
         VStack(spacing: 0) {
@@ -337,10 +339,23 @@ struct SetRow: View {
             }
             .padding(.horizontal, SetColumns.inset)
             .frame(height: 44)
+            // Tick pulse, as in the reference recording: the row's contents swell ~3.5% and settle (~0.3 s). Only the
+            // contents scale; the green fill stays inside the card.
+            .keyframeAnimator(initialValue: 1.0, trigger: tickPulse) { content, scale in
+                content.scaleEffect(scale)
+            } keyframes: { _ in
+                SpringKeyframe(1.035, duration: 0.11, spring: .snappy)
+                SpringKeyframe(1.0, duration: 0.2, spring: .smooth)
+            }
             .background(tint)
             restLine
         }
-        .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: set.isCompleted)
+        // Fill and check colour fade (kept under Reduce Motion); the rest bar's arrival is animated by the tick's
+        // transaction (`Motion.perform`).
+        .animation(Motion.fade, value: set.isCompleted)
+        .onChange(of: set.isCompleted) { old, new in
+            if new, !old, !reduceMotion { tickPulse += 1 }
+        }
     }
 
     /// Completed rows (and their rest line) are tinted; the running rest bar sits on the plain background like Strong.
@@ -415,12 +430,14 @@ struct SetRow: View {
         Button {
             if screen.focus?.setID == set.id { screen.focus = nil }
             if !set.isCompleted { screen.focus = nil }
-            session.toggleSetDone(set)
+            // One transaction: the rest bar grows in, the keypad gives way to the timer panel, rows below move down.
+            Motion.perform(reduceMotion) { session.toggleSetDone(set) }
         } label: {
             Image(systemName: "checkmark")
                 .font(.system(size: 15, weight: .bold))
                 .foregroundStyle(set.isCompleted ? Theme.onGood : Theme.textDim)
-                .symbolEffect(.bounce, options: .speed(1.5), value: set.isCompleted)
+                // Ticks only (un-ticks just fade back); never under Reduce Motion (tickPulse stays put then).
+                .symbolEffect(.bounce, options: .speed(1.5), value: tickPulse)
                 .frame(width: SetColumns.check, height: 30)
                 .background(set.isCompleted ? Theme.good : Theme.field, in: RoundedRectangle(cornerRadius: Theme.fieldRadius, style: .continuous))
                 .frame(width: SetColumns.check, height: 44)
@@ -435,6 +452,7 @@ struct SetRow: View {
             RestBar(timer: timer)
                 .padding(.horizontal, SetColumns.inset)
                 .padding(.vertical, 4)
+                .transition(reduceMotion ? .opacity : .growY)
                 .onTapGesture { screen.focus = nil; screen.timerPanelHidden = false }
         } else if set.restSeconds > 0 {
             Button(action: editRest) {

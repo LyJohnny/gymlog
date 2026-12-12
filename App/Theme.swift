@@ -220,6 +220,34 @@ extension ButtonStyle where Self == PressableButtonStyle {
     static var pressable: PressableButtonStyle { PressableButtonStyle() }
 }
 
+/// Motion for state changes in the active workout only (pass 8): ticking a set, adding a set or exercise, a rest
+/// starting or ending. Springs, so a new change picks up from wherever the last one is (interruptible); all under
+/// 350 ms. With Reduce Motion nothing moves or scales: structural changes jump, colours still fade (`fade`).
+enum Motion {
+    /// Rows appearing or growing, the rest bar and timer panel coming in or going away.
+    static func state(_ reduceMotion: Bool) -> Animation? { reduceMotion ? nil : .snappy(duration: 0.28) }
+    /// Colour only (row fill, check fill): kept under Reduce Motion.
+    static let fade = Animation.easeOut(duration: 0.15)
+    /// `withAnimation` that respects Reduce Motion (no animation at all when it is on).
+    static func perform<R>(_ reduceMotion: Bool, _ body: () throws -> R) rethrows -> R {
+        guard let animation = state(reduceMotion) else { return try body() }
+        return try withAnimation(animation, body)
+    }
+}
+
+/// The rest line growing into the tall rest bar (the reference morphs its thin line into the bar): scales up from a
+/// thin strip and fades in. Under Reduce Motion use `.opacity` instead.
+struct GrowY: ViewModifier {
+    let amount: CGFloat
+    func body(content: Content) -> some View {
+        content.scaleEffect(x: 1, y: amount, anchor: .center).opacity(Double(amount))
+    }
+}
+
+extension AnyTransition {
+    static var growY: AnyTransition { .modifier(active: GrowY(amount: 0.1), identity: GrowY(amount: 1)) }
+}
+
 /// Prepared haptic generators, all gated by the Haptics setting (`AppSettings.haptics`).
 @MainActor
 enum Haptics {
