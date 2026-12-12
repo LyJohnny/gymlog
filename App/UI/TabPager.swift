@@ -79,8 +79,9 @@ extension EnvironmentValues {
 }
 
 /// The four root screens side by side, one page wide each, like a paging scroll view. Each page is its own
-/// `UIHostingController` that is never removed (each keeps its scroll position and navigation path), built the first
-/// time it or a neighbour is shown. At rest only the selected page is visible; the others are `isHidden` (out of
+/// `UIHostingController` that is never removed (each keeps its scroll position and navigation path), built when it or a
+/// neighbour is shown or shortly after launch, and whose root is never replaced (`isActiveTab` comes from its
+/// `PageState`, flipped once the pages are at rest). At rest only the selected page is visible; the others are `isHidden` (out of
 /// hit testing, drawing and the status-bar scroll-to-top), and every page but the selected one has
 /// `accessibilityElementsHidden`, also while it slides out (VoiceOver and UI tests see one tab; SwiftUI's
 /// `accessibilityHidden` and UIKit flags on pages inside ONE SwiftUI tree did not work: they were still listed, so
@@ -93,9 +94,9 @@ struct TabPager: UIViewControllerRepresentable {
     let model: TabPagerModel
     /// Extra bottom safe area for every page (the tab bar and the workout row above it).
     let bottomInset: CGFloat
-    /// A page's SwiftUI root, given whether it is the selected tab. It must carry the environment it needs: a separate
-    /// hosting controller does not inherit RootView's.
-    let page: (AppTab, Bool) -> AnyView
+    /// A page's SwiftUI root. It must carry the environment it needs: a separate hosting controller does not inherit
+    /// RootView's. `isActiveTab` is added by the pager.
+    let page: (AppTab) -> AnyView
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
@@ -104,24 +105,25 @@ struct TabPager: UIViewControllerRepresentable {
         let c = PagerController()
         c.pan.addTarget(context.coordinator, action: #selector(Coordinator.handle(_:)))
         model.onOffset = { [weak c] x in c?.offset = x }
-        model.onSettled = { [weak c] in c?.moving = false }
+        model.onSettled = { [weak c] in
+            c?.moving = false
+            c?.applyActiveIfResting()
+        }
         return c
     }
 
     func updateUIViewController(_ c: PagerController, context: Context) {
         context.coordinator.parent = self
         c.bottomInset = bottomInset
-        var load: Set<AppTab> = [selection]
-        if let l = selection.neighbour(-1) { load.insert(l) }
-        if let r = selection.neighbour(1) { load.insert(r) }
-        // A page's root is set when it is built and when it becomes or stops being the tab (its `isActiveTab`);
-        // other updates leave the pages alone.
-        for t in AppTab.allCases where load.contains(t) || c.hosts[t] != nil {
-            let active = t == selection
-            if c.hosts[t] == nil || c.activePage[t] != active { c.setPage(t, page(t, active)) }
-            c.activePage[t] = active
-        }
+        c.makePage = page
+        // The selected page and its neighbours are built now; the rest shortly after launch (`prewarm`), never
+        // during a swipe. A page's root is set once: re-setting it on every tab change re-ran each screen's body
+        // (History's month grouping of 1,349 workouts) in the frames right after the finger let go.
+        c.build(selection)
+        if let l = selection.neighbour(-1) { c.build(l) }
+        if let r = selection.neighbour(1) { c.build(r) }
         c.index = selection.index
+        c.applyActiveIfResting()
         c.layoutPages()
     }
 
@@ -188,15 +190,25 @@ struct TabPager: UIViewControllerRepresentable {
 final class PagerController: UIViewController {
     let pan = UIPanGestureRecognizer()
     private let swipeGuard = TabSwipeGuard()
-    private(set) var hosts: [AppTab: UIHostingController<AnyView>] = [:]
-    /// The `isActiveTab` each page's root was last given.
-    var activePage: [AppTab: Bool] = [:]
+    private(set) var hosts: [AppTab: UIHostingController<PageRoot>] = [:]
+    /// Each page's `isActiveTab`, observed inside the page (changing it never replaces the page's root).
+    private var states: [AppTab: PageState] = [:]
+    var makePage: ((AppTab) -> AnyView)?
+    private var prewarmed = false
     var index = AppTab.start.index { didSet { if index != oldValue { layoutPages() } } }
     var bottomInset: CGFloat = 0
     var pageWidth: CGFloat { max(view.bounds.width, 1) }
     var offset: CGFloat = 0 { didSet { layoutPages() } }
     /// A drag or settle is under way: both neighbours are shown.
-    var moving = false { didSet { if moving != oldValue { layoutPages() } } }
+    var moving = false {
+        didSet {
+            guard moving != oldValue else { return }
+            #if DEBUG
+            FrameStats.shared.swipeActive = moving
+            #endif
+            layoutPages()
+        }
+    }
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -206,18 +218,45 @@ final class PagerController: UIViewController {
         view.addGestureRecognizer(pan)
     }
 
-    func setPage(_ t: AppTab, _ root: AnyView) {
-        if let host = hosts[t] {
-            host.rootView = root
-            return
-        }
-        let host = UIHostingController(rootView: root)
+    /// Builds the page for `t` once (later calls do nothing) and lays it out at once, hidden, so its first frame on
+    /// screen is not also its first build.
+    func build(_ t: AppTab) {
+        guard hosts[t] == nil, let makePage else { return }
+        let state = PageState(active: t.index == index)
+        let host = UIHostingController(rootView: PageRoot(state: state, content: makePage(t)))
         host.view.backgroundColor = UIColor(Theme.bg)
         addChild(host)
         view.addSubview(host.view)
         host.didMove(toParent: self)
         hosts[t] = host
+        states[t] = state
         layoutPages()
+        host.view.layoutIfNeeded()
+    }
+
+    /// Flips `isActiveTab` to the selected page, only while the pages are at rest: screens refresh when they become
+    /// the tab (Profile's stats, Exercises' counts), and that work must not land in the frames of a settle.
+    func applyActiveIfResting() {
+        guard !moving else { return }
+        for (t, state) in states where state.active != (t.index == index) { state.active = t.index == index }
+    }
+
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        guard !prewarmed else { return }
+        prewarmed = true
+        prewarmNext(after: 0.8)
+    }
+
+    /// Builds the pages not yet built, one per main-queue turn, while nothing moves (the first swipe to a far tab
+    /// used to build Profile mid-swipe: a 146 ms frame in pass 7).
+    private func prewarmNext(after delay: TimeInterval) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+            guard let self, let next = AppTab.allCases.first(where: { self.hosts[$0] == nil }) else { return }
+            if self.moving { self.prewarmNext(after: 0.5); return }
+            self.build(next)
+            self.prewarmNext(after: 0.15)
+        }
     }
 
     override func viewDidLayoutSubviews() {
@@ -238,5 +277,21 @@ final class PagerController: UIViewController {
             if host.view.frame != frame { host.view.frame = frame }
             if host.additionalSafeAreaInsets.bottom != bottomInset { host.additionalSafeAreaInsets.bottom = bottomInset }
         }
+    }
+}
+
+/// One page's "is the selected tab" flag, observed by its root.
+@Observable final class PageState {
+    var active: Bool
+    init(active: Bool) { self.active = active }
+}
+
+/// A page's root: the screen with `isActiveTab` from its `PageState`. Only `isActiveTab` readers update when it flips.
+struct PageRoot: View {
+    let state: PageState
+    let content: AnyView
+
+    var body: some View {
+        content.environment(\.isActiveTab, state.active)
     }
 }

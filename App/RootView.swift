@@ -84,9 +84,8 @@ private struct RootTabs: View {
     @Environment(WorkoutSession.self) private var session
 
     var body: some View {
-        TabPager(selection: $tab, model: pager, bottomInset: barsHeight) { t, active in
+        TabPager(selection: $tab, model: pager, bottomInset: barsHeight) { t in
             AnyView(screen(t)
-                .environment(\.isActiveTab, active)
                 .environment(session)
                 .modelContext(context)
                 .tint(Theme.accent))
