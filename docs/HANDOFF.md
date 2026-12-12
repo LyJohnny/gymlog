@@ -228,3 +228,85 @@ show the exercise. He keeps today's summary after Finish (no "Next exercise" scr
 - **Could break / watch**: the rest-change animation sits on the whole workout screen (any change in the same update
   animates too); summary numbers are invisible for their first ~0.15-0.4 s (VoiceOver focus on appear may read them
   late); the lock screen no longer says "GymLog" while an exercise is known.
+
+### Pass 9: Instagram-style glass bar, smoother swipe, celebration on every finish (2026-12-11, build 4 feedback)
+Johnny: "the bottom navbar needs to be redesigned too like better icon, swiping between doesnt feel as smooth and i
+kind of want to go to instagram styled navbar again and keep it clean" / "look at instagram app man come on and see".
+- **Fourth bar.** (1) pass 4 flat bar with labels, (2) pass 6 system glass TabView bar (shrank, labels), (3) pass 7
+  flat Claude-app bar with a grey pill (never shrank), (4) now Instagram's floating glass capsule. The system TabView
+  bar was not reused: it only ever shows one tab (no two-page swipe, the reason pass 7 dropped it), its minimised state
+  collapses to one button instead of scaling, and it cannot be made this narrow. So: custom `GymTabBar` with the system
+  `glassEffect` over the pass 7 pager (kept; it delivers the smooth swipe, see below).
+- **Reference, seen** (Threads post by @theiosguy101, 2026-06-07, two iPhone screenshots of Instagram's iOS 26 bar at
+  rest and after scrolling; `pass9-compare-tabbar.png` shows it next to GymLog at the same pt scale): floating dark
+  glass capsule ~389 x 66 pt on a 440 pt screen (~25 pt side insets), bottom edge ~25 pt above the screen bottom;
+  five icon-only tabs on ~74 pt slots, outline white icons ~25 pt; the selected tab (profile) sits on a lighter grey
+  lens ~85 x 55 pt; after scrolling the whole capsule is ~0.83 of its size with every tab still there; content shows
+  through. Also seen: a pre-glass Instagram test build (macmagazine.com.br, Oct 2025) with filled = selected, outline =
+  idle. Press: shrinks as you scroll, comes back on scroll up / at the top; you can swipe between tabs.
+- **Assumed, not seen:** the exact px/pt of the Threads screenshot (taken as 2.94, a 440 pt Pro Max; sizes are +-3%);
+  the shrink/grow thresholds and spring (GymLog: 24 pt down shrinks, 12 pt up or the top restores, 0.32/0.86); whether
+  Instagram's lens glides during a swipe (GymLog's does); how Instagram handles Reduce Transparency/Motion. An Android
+  re-creation (github.com/georgearn/instanavbar_patch) was not used as a reference.
+- **Bar** (8a3ed78): 312 x 62 capsule, `.regular.tint(bg 55%)` glass, 24 pt above the screen bottom, 74 pt slots,
+  23 pt medium icons, outline/filled, white 13% lens 80 x 52 that follows the swipe, shrink to 0.84 towards its bottom
+  edge. Shrink is driven by `PagerController`: `TabSwipeGuard` already sees every touch on the pages, so the pager
+  KVO-observes the vertical scroll view under the latest touch (only while dragging or decelerating; the end bounce is
+  ignored). Workout row: glass capsule as wide as the bar, 8 pt above it, follows it down when it shrinks. Pages' extra
+  bottom safe area is now (bars height from the screen bottom + 8) minus the home-indicator inset, so content scrolls
+  under the glass and every last row still ends above it. Reduce Transparency = opaque card capsule (shot), Reduce
+  Motion = no lens glide or shrink animation.
+- **Icons**: `pass9-icon-options.png`, three sets in the real bar: A person.crop.circle / clock / plus.app /
+  dumbbell (shipped: three round-or-square glyphs of the same weight, dumbbell at 0.9), B person / list.bullet.rectangle
+  / plus.circle / dumbbell (the list glyph is heavy when filled), C person.circle / book.closed / plus.square /
+  dumbbell (the book reads as "library"). calendar has no `.fill` twin, so it was out.
+- **Swipe: symptom** "doesn't feel as smooth". **Root cause, with evidence** (Instruments Time Profiler attached to the
+  simulator app during `testSwipeFrameStatsAroundHistory`, `xctrace export` + a script that groups main-thread samples
+  inside long frames, Points of Interest signposts marking each long swipe frame):
+  (1) every tab change re-set each page's `UIHostingController.rootView` (pass 7 did this to flip `isActiveTab`), which
+  re-ran the page roots' bodies in the frames right after release: `HistoryView.body` 92 samples incl. its month
+  grouping of 1,349 workouts, Start's `TemplateCard`s 25, `prepareNavigationBar`; (2) `isActiveTab` flipped at release,
+  so Profile's stats refresh and Exercises' counts started mid-settle; (3) far pages were built on first visit (pass 7's
+  146 ms frame). After the fix `HistoryView.body` no longer appears during swipes.
+  **Measurement trap:** ~88% of the main-thread samples inside the remaining long frames of the back-to-back test are
+  XCTest's own accessibility snapshots (`XCTElementSnapshotRequest`, 30-70 ms each) taken before the next synthetic
+  drag while the previous settle is still running. So pass 7's "40 of 1,510" style totals mostly measure the test.
+  New: `FrameStats` also counts frames only while the pages move ("swipe" numbers), and
+  `Pass9Tests.testSwipeFrameStatsPaused` pauses 1 s after each of 20 swipes.
+- **Fix** (cff9a7a): page roots set once; `isActiveTab` from an observed `PageState`, flipped only at rest; all pages
+  built one per main-queue turn ~0.8 s after launch (never while moving), laid out hidden at build.
+- **Numbers** (iPhone 17 Pro simulator, 3 runs each, swipe-only frames): paused test before (HEAD + counters only,
+  scratch worktree) 22/788, 23/784, 20/790 long, worst 78/74/79 ms -> after 0/820, 0/821, 0/820, worst 16 ms (also 0/821
+  with the new bar). Back-to-back `testSwipeFrameStatsAroundHistory`: before 74/745, 82/735, 75/743 swipe-long (whole
+  run 94-101 of 1,320-1,330, worst 128-168 ms) -> after 48/773, 47/775, 51/771 (whole run 77-82 of ~1,385, worst
+  131-147 ms; the rest is XCTest snapshots, see above).
+- **What did not work:** moving the pages by shifting a track view's bounds instead of each hosting view's frame
+  (theory: frame moves re-lay out SwiftUI per frame). Measured no change (48-51 vs 47-51; paused 0 either way), so it
+  was backed out. Not tried (no evidence needed it): UIScrollView paging; spring and direction-lock values are unchanged
+  (response 0.34, damping 0.92, |vx| > 1.5 |vy|).
+- **Celebration** (96b6630): every finish shows three stars popping in over "Nice work!" (gold + "New record. Nice
+  work!" with a record) and stars falling from the top behind the summary (20 dim / 4 s, or 40 with a third bright /
+  6 s with a record). Reduce Motion: no falling stars. Summary kept.
+- **Tests changed:** `Pass7Tests.testBarButtonsLabelsAndSelection`: "centres at 1/5..4/5 of the width" (the Claude
+  app's geometry) replaced by "evenly spaced and centred" (the capsule is narrower on purpose); the 44 pt targets,
+  labels, ids, one-selected and "top within 90 pt of the bottom" checks stay. `Pass6ShotsTests`: the "never hides"
+  check is unchanged in code (bar exists, 4 buttons, all hittable after scrolling, last content above the bar), only its
+  comment now says it shrinks. New `Pass9Tests`: floating geometry; shrink on scroll down / back on scroll up on all four
+  tabs and back on a tab change; workout row above the shrunk bar; paused frame stats; finish always celebrates. New
+  `Pass9ShotsTests` (PASS9_PREFIX before/after) and its icon-options test.
+- Shots: `pass9-before-*` / `pass9-after-*`: tab-start/history/profile/exercises, history-scrolled (after: shrunk),
+  history-keyboard, minibar, minibar-scrolled, mid-swipe (from `simctl io` during `testMidSwipeHold`), finish-summary,
+  start-axxxl, history-axxxl (largest accessibility size: the bar keeps its size); after-only finish-celebration,
+  reduce-transparency (simctl `EnhancedBackgroundContrastEnabled`); `pass9-icon-options.png`, `pass9-compare-tabbar.png`.
+- **Verified** (iPhone 17 Pro simulator, iOS 27.2): `swift test` "Test run with 186 tests in 33 suites passed"; full UI
+  suite "Executed 71 tests, with 0 failures", TEST SUCCEEDED; 0 new WidgetRenderer crash reports. Frame lines in that
+  run: paused "swipe 820 long 0 worst 16ms"; back-to-back "swipe 770 long 56 worst 54ms" (47-51 before the new bar:
+  the glass bar and its per-frame lens cost a little in the simulator's software renderer; paused stays 0).
+- **Not verifiable off a phone:** real Liquid Glass look and cost (the simulator renders glass on the CPU), 120 Hz
+  feel of the swipe and the shrink spring, haptics. Frame numbers are simulator-only, compare side by side.
+- **Could break / watch:** the bar shrinks off any vertical scroll view touched on a page (a vertically scrolling
+  sheet is not a page, so not that); content now runs under the bar, so anything that relied on the bar's opaque
+  background (screens drawing to the very bottom) shows through the glass; the pager reads the window's bottom inset
+  (a device without a home indicator gets the full 24 pt gap plus bars as inset); pages are all built at launch now
+  (+ memory, Profile's first stats query runs ~1 s after launch even if he never opens Profile); `isActiveTab` flips
+  ~0.3 s later than before (after the settle), so Profile/Exercises refresh a beat later after a swipe.

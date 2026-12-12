@@ -16,8 +16,8 @@ notifies him, a Live Activity, widgets and a watch app. Then a few things Strong
 
 Dark only. The numbers are the brand: quiet graphite chrome, big confident numerals, one electric blue that only
 means "live" or "the main action", green only for done, gold only for records. The app owns its frame: custom
-header on the four root screens, its own flat icon-only tab bar after the Claude iOS app (pass 7) with the "now
-playing" workout bar as a flat row just above it, its own prompt cards.
+header on the four root screens, its own floating Liquid Glass icon-only tab bar after Instagram's iOS 26 bar (pass 9)
+with the "now playing" workout bar as a glass capsule just above it, its own prompt cards.
 Tokens live in `App/Theme.swift`; widgets (`WidgetColors`) and the watch (`WatchTheme`) still use the pass-3 values
 (same colours; their restyle is a later item that needs the real phone).
 
@@ -25,14 +25,14 @@ Rules: (1) blue = live or primary only (running rest, focused field, Start tab, 
 else tappable is white or grey); (2) standard system font only, regular width, no
 custom, expanded or condensed faces anywhere (pass 6, owner: "I dont want weird fonts"; the expanded `displayFont`
 is gone): hero numbers are SF Pro Bold with monospaced digits (`numberFont`); (3) actions are capsules, containers
-20-radius cards, inputs 10-radius; (4) no glass anywhere in the app chrome (pass 7: the tab bar and workout row are flat); (5) never slower: set table, keypad and rest timer keep their structure.
+20-radius cards, inputs 10-radius; (4) glass only on the floating tab bar and the workout row above it (pass 9), nowhere else; (5) never slower: set table, keypad and rest timer keep their structure.
 
 | Token | Value | Use |
 |---|---|---|
 | bg | #0E1116 | screen background |
-| card | #171C23, radius 20 continuous, no border | template/history/paused cards, each exercise in a workout, workout row above the tab bar (radius 14) |
+| card | #171C23, radius 20 continuous, no border | template/history/paused cards, each exercise in a workout, the tab bar and workout row with Reduce Transparency |
 | cardBorder | #232A33 | hairline: rest lines, column rules, underline-tab baseline |
-| field | #222933, radius 10 (pills, fields) / 12 (square keys) | number pills, inset fields, keypad keys, quiet capsules, header icon circles, the tab bar's selected pill |
+| field | #222933, radius 10 (pills, fields) / 12 (square keys) | number pills, inset fields, keypad keys, quiet capsules, header icon circles, the tab bar's lens with Reduce Transparency |
 | stroke | white 6% | 1 pt edge on floating things (prompt card) |
 | scrim | black 55% | behind prompt cards |
 | text | #F2F5F8 | primary, exercise names (15.6:1 on card) |
@@ -42,7 +42,7 @@ is gone): hero numbers are SF Pro Bold with monospaced digits (`numberFont`); (3
 | accentTint | #123152 | idle Start tab capsule, rest-bar track |
 | good / onGood / goodRow / goodLine | #34D17A / #06210F / #12301F / #1F5A38 | Finish, completed check/row/rest line |
 | danger / dangerBg | #FF5A52 / #3A1A1C | destructive (plain red text on pages, filled only in prompt cards), save-error banner |
-| gold / goldTint | #FFC233 / #352B16 | PRs, trophies, the finish "new record" banner and its falling stars |
+| gold / goldTint | #FFC233 / #352B16 | PRs, trophies, the finish "new record" banner, the finish stars |
 | barIdle | #3A4452 | chart bars under the goal, inactive dots |
 | muscleSecondary | #295A86 | secondary muscles, "to do" in the workout muscle strip |
 | heat1-4 | #1D4268 / #2A6BB0 / #3EA6FF / #8CCBFF | weekly muscle load 1-4 / 5-9 / 10-14 / 15+ sets (not wired yet) |
@@ -68,28 +68,36 @@ Motion (pass 8, `Motion` in Theme.swift): only where a state changes in the acti
 exercise, a rest starting or ending) and on Finish. Springs (`.snappy(0.28)`), every step under 350 ms, interruptible;
 Reduce Motion = nothing moves or scales, colours still fade (0.15 s). Nothing else in the app animates for show.
 
-Tab bar (pass 7, after the Claude iOS app; replaced the pass 6 Liquid Glass bar): no container, no border, no
-divider, sits on `bg`. Four filled icons, no labels, 21 pt medium: Profile (person) / History (calendar) / Start
-(plus.circle, default) / Exercises (dumbbell), centres at 1/5, 2/5, 3/5, 4/5 of the width. Idle = textDim, selected =
-text on a 68 x 45 capsule in `field` (no accent in the bar). The icon row is 45 pt tall (the tap height; slots are a
-fifth of the width), its centre 52.5 pt above the screen bottom, reaching 4 pt into the home-indicator area; the bar
-takes 51 pt above the bottom safe area. Never shrinks or hides. Pages end above it (bottom safe-area padding = the
-measured bar height, plus the workout row when shown); the keyboard covers it. Buttons: labels "Profile", "History",
-"Start workout", "Exercises", selected trait, ids `tab-<id>`, container `tabBar`; Large Content Viewer on long press
-at accessibility sizes. Tap = the page changes at once, the pill slides (spring 0.3/0.86; Reduce Motion: jumps),
+Tab bar (pass 9, after Instagram's iOS 26 bar; replaced pass 7's flat Claude-app bar, which replaced pass 6's system
+glass bar): a floating Liquid Glass capsule (`glassEffect(.regular.tint(bg 55%))`), 312 x 62 pt, centred, its bottom
+edge 24 pt above the screen's bottom edge. Four icon-only tabs on 74 pt slots (8 pt inner padding), 23 pt medium, all
+`text` white: outline when idle, `.fill` when selected: Profile (person.crop.circle) / History (clock) / Start
+(plus.app, default) / Exercises (dumbbell, drawn at 0.9 for optical balance). Behind the selected icon a soft lens,
+white 13%, 80 x 52 capsule; it follows a swipe continuously and slides on a tap (spring 0.3/0.86). No labels, no
+accent in the bar. Shrink: after 24 pt of scrolling down (finger or momentum) the whole capsule scales to 0.84 towards
+its bottom edge (every tab still tappable); 12 pt of scrolling up, reaching the top, or changing tab brings it back
+(spring 0.32/0.86). Content scrolls under the glass; pages' extra bottom safe area = the bars' height from the screen
+bottom + 8 pt minus the home-indicator inset, so every tab's last row ends above the bar. The keyboard covers it.
+Reduce Motion: no lens glide or shrink animation. Reduce Transparency: opaque `card` capsule with a `cardBorder` edge,
+`field` lens. Buttons: labels "Profile", "History", "Start workout", "Exercises", selected trait, ids `tab-<id>`,
+container `tabBar`; Large Content Viewer on long press at accessibility sizes. Tap = the page changes at once,
 selection haptic. Re-tapping the current tab does nothing.
-Workout row (minimised workout): a flat 48 pt `card` row, radius 14, 12 pt side margins, directly above the bar; name
-left, rest countdown in accent (thin progress line) or elapsed time in grey right, chevron up. Tap opens the sheet.
+Workout row (minimised workout): a 48 pt glass capsule as wide as the bar, 8 pt above it (follows the bar's top down
+when it shrinks; opaque `card` with Reduce Transparency); name left, rest countdown in accent (thin progress line) or
+elapsed time in grey right, chevron up. Tap opens the sheet.
 Pages (`TabPager`, `App/UI/TabPager.swift`): the four root screens side by side, one page wide, each in its own
 UIHostingController that is never removed, so each keeps its scroll position and navigation path. A page is built
-the first time it or a neighbour is shown. At rest the other pages are `isHidden` (no drawing, touches, VoiceOver or
+when it or a neighbour is shown, and the rest one per main-queue turn shortly after launch (never while the pages
+move); a page's root is set once (pass 9: re-setting it on each tab change re-ran every screen's body right after
+release). At rest the other pages are `isHidden` (no drawing, touches, VoiceOver or
 status-bar scroll-to-top); every page but the selected one is `accessibilityElementsHidden`, also while it slides out.
-Pages never disappear, so screens that refresh on showing (Profile stats, Exercises counts) watch `isActiveTab`.
+Pages never disappear, so screens that refresh on showing (Profile stats, Exercises counts) watch `isActiveTab`,
+which flips only once the pages are at rest (so the refresh never lands in a settle).
 Swipe sideways (`App/UI/TabSwipe.swift` decides when, `TabPager` moves the pages by frame in UIKit, no SwiftUI update
 per frame): the pages follow the finger 1:1, both neighbours visible; at the first/last tab they rubber-band (iOS curve, at most half a page). Release: position +
 velocity x 0.2 s past half a page commits one tab, otherwise back; the pages spring from where they are with the
-finger's speed (own spring, response 0.34, damping 0.92; a new drag catches it mid-flight). The bar's pill and icon
-colours follow the drag continuously. Reduce Motion: nothing follows the finger, the tab changes at once on release.
+finger's speed (own spring, response 0.34, damping 0.92; a new drag catches it mid-flight). The bar's lens follows the
+drag continuously; the filled icon changes at release. Reduce Motion: nothing follows the finger, the tab changes at once on release.
 Never on a pushed screen (system swipe-back wins), the bar or the workout row, the workout sheet, inside a sideways
 scroller (chip rows), slider, picker or switch; only for a clearly sideways move (|vx| > 1.5 |vy|), so vertical
 scrolling wins; a leftward drag that starts on a list row is left to the row's swipe actions (a fast one is still the
@@ -161,7 +169,9 @@ full-swipe Delete). Measure lives in Profile.
 - Finish: if there are unchecked sets ask "Finish workout? Unfinished sets will be discarded" (Complete unfinished /
   Discard unfinished / Cancel). Then the summary screen (pass 8: the workout steps back, scale 0.96 + fade, as the
   summary rises from 0.94; duration, volume, sets, then the cards rise 14 pt and fade in 50 ms apart, 0.28 s each;
-  success haptic; Reduce Motion: cross-fade, no stagger): stars, "Great job!", "You completed your 1,350th workout",
+  success haptic; Reduce Motion: cross-fade, no stagger). Pass 9: every finish celebrates: three stars pop in over
+"Nice work!" (gold and "New record. Nice work!" with a record) and stars fall from the top behind the summary (20 dim
+ones for 4 s, or 40 with a third bright gold for 6 s with a record; none with Reduce Motion). Reference had: stars, "Great job!", "You completed your 1,350th workout",
   a history-style card (duration, volume, PR count, best set), PR list. If values differ from the template:
   "Update Template?" -> "Update Values" / "Keep Original" (GymLog extra: a setting "Always update template values"
   default ON, so he is not asked 5 times per gym visit).
