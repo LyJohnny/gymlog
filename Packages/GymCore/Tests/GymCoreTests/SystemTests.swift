@@ -149,6 +149,52 @@ private func active(_ ctx: ModelContext, _ ex: Exercise, count: Int, templateID:
         #expect(p.nextSetText == "90 lb x 8 (set 3 of 4)")
         #expect(QuickSet.activeWorkout(in: ctx)?.id == w.id)
     }
+
+    /// Pass 8: the Live Activity names the exercise being done, followed across two exercises as sets are ticked.
+    @Test func currentExerciseFollowsTicksAcrossTwoExercises() throws {
+        let ctx = try makeContext()
+        let press = Exercise(name: "Chest Press (Machine)", category: .machine, bodyPart: .chest)
+        let curl = Exercise(name: "Leg Curl", category: .machine, bodyPart: .legs)
+        ctx.insert(press); ctx.insert(curl)
+        let w = Workout(name: "Evening", startedAt: at("2026-12-09 19:00:00"))
+        ctx.insert(w)
+        for (order, ex) in [press, curl].enumerated() {
+            let e = WorkoutExercise(order: order, exercise: ex)
+            w.entries.append(e)
+            for i in 0..<2 { e.sets.append(SetEntry(order: i, restSeconds: 90)) }
+        }
+        try ctx.save()
+        let a = w.sortedEntries[0].sortedSets, b = w.sortedEntries[1].sortedSets
+        var now = at("2026-12-09 19:01:00")
+        func current(_ timer: RestTimerState?) -> String { QuickSet.progress(of: w, in: ctx, timer: timer, now: now).currentExercise }
+
+        #expect(current(nil) == "Chest Press (Machine)") // nothing ticked: the first exercise
+        guard case .completed(let t1?) = try QuickSet.complete(setID: a[0].id, in: ctx, currentTimer: nil, now: now) else {
+            Issue.record("no timer"); return
+        }
+        #expect(current(t1) == "Chest Press (Machine)")
+        // Last set of the press: while resting it is still the press, although the next set is the curl's.
+        now += 30
+        guard case .completed(let t2?) = try QuickSet.complete(setID: a[1].id, in: ctx, currentTimer: t1, now: now) else {
+            Issue.record("no timer"); return
+        }
+        #expect(QuickSet.progress(of: w, in: ctx, timer: t2, now: now).nextExercise == "Leg Curl")
+        #expect(current(t2) == "Chest Press (Machine)")
+        #expect(current(t2.paused(at: now + 10)) == "Chest Press (Machine)") // paused rest still counts
+        now += 120 // rest over: on to the curl
+        #expect(current(t2) == "Leg Curl")
+        #expect(current(nil) == "Leg Curl")
+        guard case .completed(let t3?) = try QuickSet.complete(setID: b[0].id, in: ctx, currentTimer: t2, now: now) else {
+            Issue.record("no timer"); return
+        }
+        #expect(current(t3) == "Leg Curl")
+        // All done, rest over: the exercise ticked last, not the first one.
+        now += 30
+        _ = try QuickSet.complete(setID: b[1].id, in: ctx, currentTimer: t3, now: now)
+        now += 300
+        #expect(QuickSet.nextUnchecked(in: w) == nil)
+        #expect(current(nil) == "Leg Curl")
+    }
 }
 
 @Suite struct RestNoticeTests {

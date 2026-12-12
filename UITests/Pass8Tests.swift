@@ -65,6 +65,38 @@ final class Pass8Tests: GymLogUITestCase {
         cancelActiveWorkoutViaUI()
     }
 
+    /// The rest-timer Live Activity names the exercise just ticked, on the real lock screen (springboard renders the
+    /// widget extension). `-gymlogDebugRest` starts the most recent template and ticks its first set (real code path).
+    func testLiveActivityShowsExercise() {
+        launch(cleanStart: false, extra: ["-gymlogDebugRest", "120"])
+        sleep(4) // the activity is requested after the first sync
+        XCUIDevice.shared.press(.home)
+        sleep(2)
+        pass8Shot("island-compact")
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        // Lock, then wake to the lock screen.
+        XCUIDevice.shared.perform(NSSelectorFromString("pressLockButton"))
+        sleep(2)
+        XCUIDevice.shared.press(.home)
+        sleep(3)
+        pass8Shot("lockscreen")
+        let name = springboard.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] %@", "(")).firstMatch
+        XCTAssert(name.waitForExistence(timeout: 5), "no exercise name on the lock screen")
+        XCTAssertFalse(springboard.staticTexts["GymLog"].exists, "lock screen still shows the app name instead of the exercise")
+        // Unlock again for the next test.
+        springboard.swipeUp()
+        sleep(1)
+    }
+
+    /// DEBUG gallery, scrolled to the long-name card: the name truncates, Skip and the countdown keep their place.
+    func testLiveActivityLongNameTruncates() {
+        launch(cleanStart: false, extra: ["-gymlogScreen", "systemGallery"])
+        sleep(3)
+        app.swipeUp()
+        sleep(1)
+        pass8Shot("liveactivity-gallery-long-name")
+    }
+
     /// Finish with every set ticked: the summary comes in (animated) with the right numbers and Done closes it.
     func testFinishShowsSummary() {
         launch(extra: ["-gymlogResetTemplate", "Chest Press Machine"])

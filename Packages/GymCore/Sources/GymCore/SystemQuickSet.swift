@@ -16,9 +16,12 @@ public struct WorkoutProgress: Equatable, Sendable {
     public var nextExercise: String
     /// "90 lb x 8 (set 3 of 4)" for the next unchecked set (placeholders when empty), "" when none.
     public var nextSetText: String
+    /// The exercise being done (Live Activity): while resting, the one whose set was just ticked; otherwise the one of
+    /// the next unchecked set; when all are done, the one ticked last. "" when the workout has no exercise.
+    public var currentExercise: String
 
     public init(workoutID: UUID, name: String, startedAt: Date, setsDone: Int, setsTotal: Int, nextSetID: UUID?,
-                nextExercise: String, nextSetText: String) {
+                nextExercise: String, nextSetText: String, currentExercise: String = "") {
         self.workoutID = workoutID
         self.name = name
         self.startedAt = startedAt
@@ -27,6 +30,7 @@ public struct WorkoutProgress: Equatable, Sendable {
         self.nextSetID = nextSetID
         self.nextExercise = nextExercise
         self.nextSetText = nextSetText
+        self.currentExercise = currentExercise
     }
 }
 
@@ -81,13 +85,28 @@ public enum QuickSet {
         return WorkoutLogic.nextSetText(weight: set.weight ?? p.weight, reps: set.reps ?? p.reps, number: i + 1, count: sets.count)
     }
 
-    public static func progress(of workout: Workout, in context: ModelContext) -> WorkoutProgress {
+    /// `timer`: the saved rest timer; while it runs (or is paused) its set's exercise is the current one.
+    public static func progress(of workout: Workout, in context: ModelContext, timer: RestTimerState? = nil,
+                                now: Date = Date()) -> WorkoutProgress {
         let sets = workout.entries.flatMap(\.sets)
         let next = nextUnchecked(in: workout)
         return WorkoutProgress(workoutID: workout.id, name: workout.name, startedAt: workout.clockStart(),
                                setsDone: sets.filter(\.isCompleted).count, setsTotal: sets.count, nextSetID: next?.id,
                                nextExercise: next?.workoutExercise?.exercise?.name ?? "",
-                               nextSetText: next.map { setText(for: $0, in: context) } ?? "")
+                               nextSetText: next.map { setText(for: $0, in: context) } ?? "",
+                               currentExercise: currentExercise(of: workout, next: next, timer: timer, now: now))
+    }
+
+    /// See `WorkoutProgress.currentExercise`. A finished rest no longer counts (the next set is what he is on).
+    static func currentExercise(of workout: Workout, next: SetEntry?, timer: RestTimerState?, now: Date) -> String {
+        let sets = workout.entries.flatMap(\.sets)
+        if let timer, !timer.isFinished(at: now), let owner = timer.setID,
+           let set = sets.first(where: { $0.id == owner }), let name = set.workoutExercise?.exercise?.name {
+            return name
+        }
+        if let name = next?.workoutExercise?.exercise?.name { return name }
+        let lastDone = sets.filter(\.isCompleted).max { ($0.completedAt ?? .distantPast) < ($1.completedAt ?? .distantPast) }
+        return lastDone?.workoutExercise?.exercise?.name ?? workout.sortedEntries.first?.exercise?.name ?? ""
     }
 
     /// Saves the rest taken under `timer` on the set that owns it (what skipping or checking the next set does).

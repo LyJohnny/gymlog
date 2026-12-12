@@ -32,6 +32,13 @@ extension WorkoutActivityState {
     }
 
     var setsLine: String { "\(setsDone) of \(setsTotal) sets" }
+
+    /// The exercise to name (pass 8): while a rest shows, the one just ticked; otherwise the next set's (also when a
+    /// rest ran out in the background and the state went stale), else the last one done. nil = "GymLog".
+    func shownExercise(isStale: Bool) -> String? {
+        if visibleRest(isStale: isStale) == nil, !nextExercise.isEmpty { return nextExercise }
+        return exercise
+    }
     var upNextLine: String {
         if nextSetID == nil { return "All sets done" }
         return nextSetText.isEmpty ? nextExercise : nextSetText
@@ -46,11 +53,20 @@ struct WorkoutLockScreenView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Label("GymLog", systemImage: "figure.strengthtraining.traditional")
-                    .font(.headline)
-                    .foregroundStyle(WidgetColors.text)
-                Spacer()
+                // The exercise being done in place of the app name; a long name truncates and never pushes the
+                // button (the countdown has its own row).
+                Label {
+                    Text(state.shownExercise(isStale: isStale) ?? "GymLog")
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                } icon: {
+                    Image(systemName: "figure.strengthtraining.traditional")
+                }
+                .font(.headline)
+                .foregroundStyle(WidgetColors.text)
+                Spacer(minLength: 8)
                 ActivityButton(state: state, isStale: isStale)
+                    .layoutPriority(1)
             }
             if let rest = state.visibleRest(isStale: isStale) {
                 ActivityRestBar(rest: rest, height: 34)
@@ -191,6 +207,15 @@ struct IslandExpandedBottom: View {
 
     var body: some View {
         VStack(spacing: 8) {
+            if let name = state.shownExercise(isStale: isStale) {
+                // Own line above the bar (the leading region beside Skip is too narrow for most names).
+                Text(name)
+                    .font(.headline)
+                    .foregroundStyle(WidgetColors.text)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
             if let rest = state.visibleRest(isStale: isStale) {
                 ActivityRestBar(rest: rest, height: 30)
                 HStack {

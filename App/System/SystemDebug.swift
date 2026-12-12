@@ -112,8 +112,15 @@ private struct SystemGalleryView: View {
     private var notResting: WorkoutActivityState {
         let p = progress ?? WorkoutProgress(workoutID: UUID(), name: "Chest Press Machine", startedAt: Date().addingTimeInterval(-313),
                                             setsDone: 2, setsTotal: 4, nextSetID: UUID(), nextExercise: "Chest Press (Machine)",
-                                            nextSetText: "90 lb x 8 (set 3 of 4)")
+                                            nextSetText: "90 lb x 8 (set 3 of 4)", currentExercise: "Chest Press (Machine)")
         return WorkoutActivityState(progress: p, timer: nil)
+    }
+
+    /// Truncation check: a long exercise name must not push Skip or the countdown.
+    private var longName: WorkoutActivityState {
+        var s = resting
+        s.exercise = "Single Arm Lat Pulldown With A Very Long Custom Name (Cable)"
+        return s
     }
 
     var body: some View {
@@ -152,6 +159,7 @@ private struct SystemGalleryView: View {
                     IslandExpandedBottom(state: resting)
                 }
                 .padding(18).background(.black, in: RoundedRectangle(cornerRadius: 40))
+                lockCard(WorkoutLockScreenView(state: longName))
 
                 }
                 section("Home screen widgets")
@@ -184,7 +192,7 @@ private struct SystemGalleryView: View {
             let container = try GymStore.makeReadOnlyContainer() // what the widget extension opens
             snapshot = WidgetData.load(container: container, weeklyGoal: AppSettings().weeklyGoal)
             let context = ModelContext(container)
-            progress = QuickSet.activeWorkout(in: context).map { QuickSet.progress(of: $0, in: context) }
+            progress = QuickSet.activeWorkout(in: context).map { QuickSet.progress(of: $0, in: context, timer: RestTimerStore().load()) }
             storeNote = "Read-only store: last workout \(snapshot.lastWorkoutName ?? "-"), active workout \(progress?.name ?? "none (sample)")"
         } catch {
             storeNote = "Read-only store failed: \(error.localizedDescription)"

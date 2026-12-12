@@ -29,6 +29,9 @@ struct WorkoutActivityAttributes: ActivityAttributes {
         var nextSetID: UUID?
         var nextExercise: String
         var nextSetText: String
+        /// The exercise being done (`WorkoutProgress.currentExercise`), shown on the lock screen and the expanded
+        /// island. Optional so a state saved by an older build still decodes (pass 8).
+        var exercise: String?
         /// nil when not resting.
         var rest: Rest?
     }
@@ -45,6 +48,7 @@ extension WorkoutActivityAttributes.ContentState {
         nextSetID = progress.nextSetID
         nextExercise = progress.nextExercise
         nextSetText = progress.nextSetText
+        exercise = progress.currentExercise.isEmpty ? nil : progress.currentExercise
         if let timer, !timer.isFinished(at: now) {
             rest = Rest(endsAt: timer.endsAt, total: timer.total, pausedRemaining: timer.pausedRemaining,
                         nextSetText: timer.nextSetText)
@@ -135,7 +139,7 @@ enum RestNotifications {
 @MainActor
 enum LiveActivitySync {
     static func sync(context: ModelContext, timer: RestTimerState?, now: Date = Date()) async {
-        let progress = QuickSet.activeWorkout(in: context).map { QuickSet.progress(of: $0, in: context) }
+        let progress = QuickSet.activeWorkout(in: context).map { QuickSet.progress(of: $0, in: context, timer: timer, now: now) }
         await sync(progress: progress, timer: timer, now: now)
     }
 

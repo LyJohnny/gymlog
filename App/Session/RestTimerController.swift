@@ -86,11 +86,12 @@ final class PersistingRestTimerController: RestTimerController {
 
     private func syncNow() async {
         guard let context = try? SharedStoreAccess.readContext() else { return }
-        let progress = QuickSet.activeWorkout(in: context).map { QuickSet.progress(of: $0, in: context) }
+        let timer = store.load()
+        let progress = QuickSet.activeWorkout(in: context).map { QuickSet.progress(of: $0, in: context, timer: timer) }
         if lastActiveWorkoutID != nil, progress?.workoutID != lastActiveWorkoutID {
             WidgetCenter.shared.reloadAllTimelines() // a workout was finished or cancelled
         }
         lastActiveWorkoutID = progress?.workoutID
-        await LiveActivitySync.sync(progress: progress, timer: store.load())
+        await LiveActivitySync.sync(progress: progress, timer: timer)
     }
 }
