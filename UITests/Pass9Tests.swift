@@ -94,4 +94,18 @@ final class Pass9Tests: GymLogUITestCase {
         XCTAssert(mini.isHittable)
         for t in Self.tabLabels.keys { XCTAssert(tabButton(t).isHittable, "tab-\(t) under the mini bar") }
     }
+
+    /// Finishing always shows the celebration header (pass 9: stars on every finish, not only on a record).
+    func testFinishAlwaysCelebrates() {
+        launch(extra: ["-gymlogResetTemplate", "Chest Press Machine"])
+        templateCard("Chest Press Machine").tap()
+        wait(app.buttons["check-0-3"], 10)
+        for i in 0..<4 { app.buttons["check-0-\(i)"].tap() }
+        app.buttons["finishButton"].tap()
+        let header = wait(el("summaryCelebration"), 5, "celebration")
+        XCTAssert(header.label.contains("Nice work"), "celebration text: \(header.label)")
+        wait(el("summaryHero"), 5)
+        app.buttons["summaryDone"].tap()
+        XCTAssert(waitGone(el("summaryHero")))
+    }
 }

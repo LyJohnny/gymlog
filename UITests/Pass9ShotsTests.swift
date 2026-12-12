@@ -69,7 +69,11 @@ final class Pass9ShotsTests: XCTestCase {
         shot("minibar")
         scrollDown()
         shot("minibar-scrolled")
-        open("summary", wait: 1)
+        // Pass 9: the celebration on every finish (stars falling, three stars over "Nice work!").
+        open("summary", wait: 0)
+        usleep(600_000)
+        shot("finish-celebration")
+        sleep(2)
         shot("finish-summary")
         open("start", extra: ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"])
         shot("start-axxxl")

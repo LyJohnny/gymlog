@@ -1,8 +1,9 @@
 import GymCore
 import SwiftUI
 
-/// After Finish: the workout number, name and three big numbers, a gold records banner (with falling stars)
-/// only when there is a PR, a history-style card and the PR list. Asks to update the template
+/// After Finish: a short celebration on every finish (three stars that pop in over "Nice work!", stars falling behind
+/// the summary; lighter without a record, fuller with one), the workout number, name and three big numbers, a gold
+/// records banner when there is a PR, a history-style card and the PR list. Asks to update the template
 /// when values changed and the "always update" setting is off.
 struct FinishSummaryView: View {
     @Environment(WorkoutSession.self) private var session
@@ -37,6 +38,7 @@ struct FinishSummaryView: View {
             .padding(.top, 10)
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
+                    CelebrationHeader(record: prCount > 0, shown: shown, reduceMotion: reduceMotion)
                     hero
                     if prCount > 0 { recordBanner.staggered(3, shown: shown, reduceMotion: reduceMotion) }
                     card.staggered(4, shown: shown, reduceMotion: reduceMotion)
@@ -54,8 +56,8 @@ struct FinishSummaryView: View {
                 .accessibilityIdentifier("summaryDone")
                 .padding(16)
         }
-        // Stars only for a new record; otherwise the numbers speak.
-        .background { if !reduceMotion && prCount > 0 { FallingStars() } }
+        // Stars on every finish (pass 9, like the reference app): more, brighter and longer with a new record.
+        .background { if !reduceMotion { FallingStars(record: prCount > 0) } }
         .background(Theme.bg)
         .onAppear {
             askUpdate = summary.wouldUpdateTemplate && !summary.templateUpdated
@@ -164,16 +166,62 @@ private extension View {
     }
 }
 
-/// Strong's celebration: grey stars drifting down behind the summary for a few seconds. Not shown with Reduce Motion.
+/// Three stars that pop in one after another (the middle one larger) over a generic congratulation, at the top of the
+/// summary on every finish. Gold with a new record, the text colour without. Reduce Motion: shown at once.
+private struct CelebrationHeader: View {
+    let record: Bool
+    let shown: Bool
+    let reduceMotion: Bool
+
+    var body: some View {
+        VStack(spacing: 8) {
+            HStack(alignment: .bottom, spacing: 10) {
+                star(0, size: 24)
+                star(1, size: 34)
+                star(2, size: 24)
+            }
+            Text(record ? "New record. Nice work!" : "Nice work!")
+                .appFont(22, .bold)
+                .foregroundStyle(Theme.text)
+                .staggered(0, shown: shown, reduceMotion: reduceMotion)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.top, 4)
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("summaryCelebration")
+    }
+
+    private func star(_ i: Int, size: CGFloat) -> some View {
+        let visible = shown || reduceMotion
+        return Image(systemName: "star.fill")
+            .font(.system(size: size, weight: .semibold))
+            .foregroundStyle(record ? Theme.gold : Theme.text)
+            .scaleEffect(visible ? 1 : 0.2)
+            .opacity(visible ? 1 : 0)
+            .animation(reduceMotion ? nil : .spring(response: 0.36, dampingFraction: 0.55).delay(0.08 + 0.09 * Double(i)),
+                       value: shown)
+            .accessibilityHidden(true)
+    }
+}
+
+/// Stars falling from the top behind the summary for a few seconds, on every finish. With a record: 40 stars, a
+/// third of them bright gold, 6 s; without: 20 dimmer stars, 4 s. Not shown with Reduce Motion.
 private struct FallingStars: View {
     private struct Star { let x, size, speed, phase, spin: Double; let bright: Bool }
-    private let stars: [Star] = (0..<26).map { i in
-        var g = SeededRandom(seed: UInt64(i + 1))
-        return Star(x: g.next(), size: 10 + g.next() * 14, speed: 0.10 + g.next() * 0.12, phase: g.next(),
-                    spin: (g.next() - 0.5) * 120, bright: g.next() > 0.8)
-    }
+    private let stars: [Star]
+    private let duration: Double
+    private let record: Bool
     @State private var start = Date()
-    private let duration: Double = 6
+
+    init(record: Bool) {
+        self.record = record
+        duration = record ? 6 : 4
+        stars = (0..<(record ? 40 : 20)).map { i in
+            var g = SeededRandom(seed: UInt64(i + 1))
+            return Star(x: g.next(), size: 10 + g.next() * 14, speed: 0.14 + g.next() * 0.14, phase: g.next(),
+                        spin: (g.next() - 0.5) * 120, bright: g.next() > (record ? 0.66 : 0.85))
+        }
+    }
 
     var body: some View {
         TimelineView(.animation(paused: Date().timeIntervalSince(start) > duration)) { context in
@@ -182,9 +230,11 @@ private struct FallingStars: View {
             Canvas { ctx, size in
                 guard fade > 0, let symbol = ctx.resolveSymbol(id: 0) else { return }
                 for s in stars {
-                    let y = ((s.phase + t * s.speed).truncatingRemainder(dividingBy: 1.1) - 0.05) * size.height
+                    // A burst in the top third, then falling (no wrap-around).
+                    let y = (s.phase * 0.35 - 0.12 + t * s.speed) * size.height
+                    guard y < size.height + 20 else { continue }
                     var c = ctx
-                    c.opacity = (s.bright ? 0.75 : 0.35) * fade
+                    c.opacity = (s.bright ? 0.8 : (record ? 0.35 : 0.25)) * fade
                     c.translateBy(x: s.x * size.width, y: y)
                     c.rotate(by: .degrees(s.spin * t))
                     c.scaleBy(x: s.size / 20, y: s.size / 20)
