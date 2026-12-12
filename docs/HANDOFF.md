@@ -179,3 +179,52 @@ Claude iOS app. Allow swiping tho between tabs and make it smooth".
   history-keyboard, mid-swipe), `pass7-compare-tabbar.png` (reference over GymLog at the same pt scale).
 - Remaining differences: idle icons are textDim (blue-grey, a bit brighter than the reference's neutral 116 grey);
   pill is the bluish `field`; dumbbell glyph is wider than the reference's square glyphs; screens are 402 vs 430 pt.
+
+### Pass 8: tick and finish feel, exercise on the Live Activity (2026-12-11, build 4 feedback)
+Johnny: ticking a set and finishing should feel like the Strong app ("the app feels still"); the Live Activity should
+show the exercise. He keeps today's summary after Finish (no "Next exercise" screen).
+- **Reference, observed** (his recording `~/Downloads/Strong Workout recordings/ScreenRecording_12-01-2026
+  19-15-05_1.MP4`, 1290x2796 at 60 fps; frames extracted with ffmpeg, read only):
+  - Tick (set 4, ~2.4 s in): the row's green fill appears in ONE frame (no sweep/wash); the check fills from dark green
+    to bright green over ~5 frames (~80 ms); the whole row's contents swell to ~1.04 (measured from the "4" and the
+    check moving outward) and settle back by ~0.3 s; the reps field's focus ring fades out over ~150 ms; ~80 ms after
+    the tick the thin "1:40" rest line grows into the tall blue bar (~100 ms) and pushes the rows below down; the
+    keypad is replaced by the timer panel.
+  - Finish (~7.3 s in, 30 fps frames): the workout sheet shrinks and cross-fades INTO the history card (~170 ms) while
+    hundreds of grey stars burst at the top with three gold stars and "Great Job!"; the card then pops from ~60% to full
+    size (~130 ms); stars keep falling for seconds; "Update Template" prompt after ~1 s.
+  - **Assumed, not observable in a video:** Strong's haptics (GymLog keeps its own: rigid on tick, soft on un-tick,
+    success on finish); un-tick motion (no un-tick in the recordings; GymLog just fades back); whether Strong honours
+    Reduce Motion.
+- **Tick** (fbae2ed): `SetRow` keyframe pulse on the row contents (1.035, 0.11 s up / 0.2 s down, fill stays inside
+  the card), 0.15 s colour fade, check glyph bounce on tick only, rest bar `growY` transition, tick in one
+  `Motion.perform` transaction (keypad -> timer panel slides). Reduce Motion: colour fade only. Comparison strip:
+  `pass8-compare-tick.png` (columns Strong / before / after, rows ~0, 50, 100, 150, 300 ms after the tick).
+- **Finish + state motion** (c2e2aa3): workout scales to 0.96 and fades as the summary rises from 0.94; summary
+  numbers and cards rise 14 pt / fade in 50 ms apart (0.28 s each, first after 0.12 s); success haptic as before;
+  stars stay PR-only (pass 4 decision; Strong shows them always). Add set / add exercise / any rest start or end
+  (Skip, +/- to zero, running out, lock screen) now animate (`.animation(_, value: restTimer == nil)` on the workout
+  screen). `pass8-compare-finish.png` (top Strong, bottom GymLog, same moments).
+- **Live Activity** (3af25c0): `WorkoutProgress.currentExercise` (GymCore) + optional `ContentState.exercise`; lock
+  screen header shows the exercise instead of "GymLog" (tail truncation, button keeps priority); expanded island has it
+  on its own line above the bar; compact/minimal unchanged. Resting = the ticked set's exercise (also after the last set
+  of an exercise, where `nextSetText` already names the next one); else next unticked; all done = last ticked. A rest
+  that ran out in the background (stale) shows the next set's exercise.
+- **Tests**: GymCore `currentExerciseFollowsTicksAcrossTwoExercises` (two exercises, rest running/paused/over, all
+  done; mutations "ignore the timer" and "fall back to the first exercise" both caught). `Pass8Tests`: tick / un-tick /
+  tick-untick back to back keep values and rest right; finish shows the summary; the real simulator lock screen
+  shows the exercise name (springboard text, not "GymLog"); long name truncates in the gallery. No existing test changed.
+- Shots: `pass8-before-*` / `pass8-after-*`: tick-mid (from screen recordings), tick-ticked, tick-unticked,
+  finish-summary, liveactivity-gallery; after-only finish-mid, lockscreen (real lock screen, with the first-run "Allow
+  Live Activities?" prompt), island-compact, liveactivity-gallery-long-name.
+- **Verified** (iPhone 17 Pro simulator, iOS 27.2): `swift test` "Test run with 186 tests in 33 suites passed";
+  full UI suite "Executed 64 tests, with 0 failures", TEST SUCCEEDED; 0 new WidgetRenderer crash reports. Two earlier
+  full runs failed only `Pass8Tests.testTickUntickRecordsSetWithAnimation` at "tap set 2": the suite leaves the muscle
+  strip expanded, so with the timer panel up set 2 is below the fold and out of the accessibility tree (test-only fix:
+  abe4c2a sets the strip expanded and scrolls; 821e9ac's wait alone did not fix it). So `pass8-after-tick-ticked` shows
+  the strip expanded and the before shot collapsed.
+- **Not verified on a phone**: haptic feel, whether the pulse reads at 120 Hz, the expanded island (simulator cannot
+  open it from tests; seen only in the DEBUG gallery).
+- **Could break / watch**: the rest-change animation sits on the whole workout screen (any change in the same update
+  animates too); summary numbers are invisible for their first ~0.15-0.4 s (VoiceOver focus on appear may read them
+  late); the lock screen no longer says "GymLog" while an exercise is known.

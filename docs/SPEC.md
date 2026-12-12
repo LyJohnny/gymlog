@@ -64,6 +64,9 @@ navigation bar; title id `screenTitle-<title>`), `HeaderIconButton` (40 pt field
 Next light / minus-plus selection, finish success, destructive prompt light tap (pass 6, was the warning buzz), tab change selection; rest end success
 notification in `WorkoutSession`, watch rest end `.notification`).
 Spacing: 4-pt grid, screen margin 16, card padding 16.
+Motion (pass 8, `Motion` in Theme.swift): only where a state changes in the active workout (tick, add set, add
+exercise, a rest starting or ending) and on Finish. Springs (`.snappy(0.28)`), every step under 350 ms, interruptible;
+Reduce Motion = nothing moves or scales, colours still fade (0.15 s). Nothing else in the app animates for show.
 
 Tab bar (pass 7, after the Claude iOS app; replaced the pass 6 Liquid Glass bar): no container, no border, no
 divider, sits on `bg`. Four filled icons, no labels, 21 pt medium: Profile (person) / History (calendar) / Start
@@ -128,8 +131,12 @@ full-swipe Delete). Measure lives in Profile.
     copy into the fields.
   - lbs and Reps are pills; placeholder (dim) = template/previous value; checking a set with empty fields uses the
     placeholders.
-  - Check: marks the set done (row turns goodRow, check turns solid good), light haptic, starts that set's rest timer.
+  - Check: marks the set done (row turns goodRow, check turns solid good), rigid haptic, starts that set's rest timer.
     Unchecking cancels the timer if it belongs to that set.
+    Tick motion (pass 8, measured on Johnny's Strong recording at 60 fps): fill and check colour fade 0.15 s, the row's
+    contents swell to 1.035 and settle (~0.3 s, keyframes), the check glyph bounces, the rest line grows into the tall
+    rest bar, the keypad gives way to the timer panel sliding up. Un-tick: colours fade back, the bar shrinks away, no
+    pulse. Reduce Motion: colour fade only.
 - Under each set: a thin line with the rest duration centred ("1:40"), accent when pending, good when the rest was
   taken. Tap to edit the duration (wheel/picker, 5 s steps, or off). The running timer replaces that line with a tall
   accent progress bar showing the countdown; the bar empties toward the left.
@@ -152,7 +159,9 @@ full-swipe Delete). Measure lives in Profile.
 - Timer panel (shown in place of the keypad when resting and no field is focused, or via the timer button):
   big circular Pause/Resume, -/+ (15 s), Reset, Skip.
 - Finish: if there are unchecked sets ask "Finish workout? Unfinished sets will be discarded" (Complete unfinished /
-  Discard unfinished / Cancel). Then the summary screen: stars, "Great job!", "You completed your 1,350th workout",
+  Discard unfinished / Cancel). Then the summary screen (pass 8: the workout steps back, scale 0.96 + fade, as the
+  summary rises from 0.94; duration, volume, sets, then the cards rise 14 pt and fade in 50 ms apart, 0.28 s each;
+  success haptic; Reduce Motion: cross-fade, no stagger): stars, "Great job!", "You completed your 1,350th workout",
   a history-style card (duration, volume, PR count, best set), PR list. If values differ from the template:
   "Update Template?" -> "Update Values" / "Keep Original" (GymLog extra: a setting "Always update template values"
   default ON, so he is not asked 5 times per gym visit).
@@ -166,7 +175,10 @@ full-swipe Delete). Measure lives in Profile.
   body "Next: Chest Press (Machine) - 90 lb x 8 (set 3 of 4)". Rescheduled on +/-/pause, removed on skip.
 - Live Activity (lock screen + Dynamic Island): app name, countdown bar (`ProgressView(timerInterval:)`; the countdown
   sits on a dark pill so it stays readable over the light fill),
-  "Next set: 90 lb x 8 (Set 3 of 4)", Skip button (App Intent). When not resting during a workout, the activity shows
+  "Next set: 90 lb x 8 (Set 3 of 4)", Skip button (App Intent). Pass 8: the exercise being done replaces the app name
+  in the lock-screen header (one line, tail truncation, never pushes the button or the countdown) and sits on its own
+  line above the bar in the expanded island; compact/minimal unchanged. While resting = the exercise whose set was
+  just ticked, otherwise the next unticked set's, all done = the one ticked last (`WorkoutProgress.currentExercise`). When not resting during a workout, the activity shows
   the workout name and elapsed time. Ends when the workout finishes.
 - Actual rest taken is saved on the set (`restTakenSeconds`) for stats.
 
