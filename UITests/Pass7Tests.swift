@@ -1,6 +1,7 @@
 import XCTest
 
-/// Pass 7: the flat bar after the Claude iOS app, the workout row above it, and paging swipes between the tabs.
+/// Pass 7: the bar buttons, the workout row above the bar, and paging swipes between the tabs (the bar itself is
+/// pass 9's floating capsule now; see `Pass9Tests`).
 final class Pass7Tests: GymLogUITestCase {
     private let ids = ["profile", "history", "start", "exercises"]
 
@@ -24,11 +25,13 @@ final class Pass7Tests: GymLogUITestCase {
             XCTAssertGreaterThanOrEqual(b.frame.width, 44, "\(id) tap target width")
         }
         XCTAssertEqual(selectedTab(), "start")
-        // Evenly spaced, centres at 1/5 .. 4/5 of the width.
+        // Evenly spaced and centred on the screen. (Pass 7 had the Claude app's centres at 1/5 .. 4/5 of the width;
+        // pass 9's floating capsule is narrower, so only the spacing and centring are kept.)
         let w = app.frame.width
-        for (i, id) in ids.enumerated() {
-            XCTAssertEqual(tabButton(id).frame.midX, w * CGFloat(i + 1) / 5, accuracy: 2, "\(id) centre")
-        }
+        let mids = ids.map { tabButton($0).frame.midX }
+        let step = mids[1] - mids[0]
+        for i in 1..<mids.count { XCTAssertEqual(mids[i] - mids[i - 1], step, accuracy: 2, "\(ids[i]) spacing") }
+        XCTAssertEqual((mids[0] + mids[3]) / 2, w / 2, accuracy: 2, "bar not centred")
         // Compact and low: the bar's top is within 90 pt of the screen bottom.
         XCTAssertGreaterThan(tabBar.frame.minY, app.frame.height - 90, "bar too tall")
         for id in ids {

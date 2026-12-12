@@ -16,6 +16,14 @@ extension EnvironmentValues {
         didSet { if offset != oldValue { onOffset?(offset) } }
     }
 
+    /// The floating bar is shrunk (pass 9): set by `PagerController` from the touched page's vertical scrolling.
+    var barShrunk = false
+
+    /// Shrinks or restores the bar; no change notification when it already is.
+    func setBarShrunk(_ shrunk: Bool) {
+        if barShrunk != shrunk { barShrunk = shrunk }
+    }
+
     @ObservationIgnored var onOffset: ((CGFloat) -> Void)?
     @ObservationIgnored var onSettled: (() -> Void)?
     @ObservationIgnored private var velocity: CGFloat = 0
@@ -92,7 +100,8 @@ extension EnvironmentValues {
 struct TabPager: UIViewControllerRepresentable {
     @Binding var selection: AppTab
     let model: TabPagerModel
-    /// Extra bottom safe area for every page (the tab bar and the workout row above it).
+    /// Height of the floating bars from the screen's bottom edge; pages get what of it lies above the bottom safe area
+    /// as extra bottom safe area (content scrolls under the bars, the last row ends above them).
     let bottomInset: CGFloat
     /// A page's SwiftUI root. It must carry the environment it needs: a separate hosting controller does not inherit
     /// RootView's. `isActiveTab` is added by the pager.
@@ -105,6 +114,7 @@ struct TabPager: UIViewControllerRepresentable {
         let c = PagerController()
         c.pan.addTarget(context.coordinator, action: #selector(Coordinator.handle(_:)))
         model.onOffset = { [weak c] x in c?.offset = x }
+        c.model = model
         model.onSettled = { [weak c] in
             c?.moving = false
             c?.applyActiveIfResting()
@@ -195,6 +205,13 @@ final class PagerController: UIViewController {
     private var states: [AppTab: PageState] = [:]
     var makePage: ((AppTab) -> AnyView)?
     private var prewarmed = false
+    weak var model: TabPagerModel?
+    /// The vertical scroll view the finger last touched; its scrolling shrinks / restores the bar.
+    private weak var watched: UIScrollView?
+    private var watch: NSKeyValueObservation?
+    private var lastY: CGFloat = 0
+    /// Scroll distance in the current direction (positive = content moving up, "scrolling down").
+    private var travel: CGFloat = 0
     var index = AppTab.start.index { didSet { if index != oldValue { layoutPages() } } }
     var bottomInset: CGFloat = 0
     var pageWidth: CGFloat { max(view.bounds.width, 1) }
@@ -215,6 +232,7 @@ final class PagerController: UIViewController {
         view.backgroundColor = UIColor(Theme.bg)
         pan.maximumNumberOfTouches = 1
         pan.delegate = swipeGuard
+        swipeGuard.onTouch = { [weak self] v in self?.watchScroll(under: v) }
         view.addGestureRecognizer(pan)
     }
 
@@ -239,6 +257,44 @@ final class PagerController: UIViewController {
     func applyActiveIfResting() {
         guard !moving else { return }
         for (t, state) in states where state.active != (t.index == index) { state.active = t.index == index }
+    }
+
+    /// Follows the vertical scroll view under a new touch (the guard sees every touch on the pages). Horizontal chip
+    /// rows and non-scrolling views are skipped.
+    private func watchScroll(under view: UIView?) {
+        var v = view
+        while let cur = v, !(cur is UIScrollView && Self.scrollsVertically(cur as! UIScrollView)) { v = cur.superview }
+        guard let scroll = v as? UIScrollView, scroll !== watched else { return }
+        watched = scroll
+        lastY = scroll.contentOffset.y
+        travel = 0
+        watch = scroll.observe(\.contentOffset, options: [.new]) { [weak self] s, _ in
+            MainActor.assumeIsolated { self?.scrolled(s) }
+        }
+    }
+
+    private static func scrollsVertically(_ s: UIScrollView) -> Bool {
+        s.isScrollEnabled && (s.alwaysBounceVertical || s.contentSize.height > s.bounds.height + 1)
+            && !(s.contentSize.width > s.bounds.width + 1 && s.contentSize.height <= s.bounds.height + 1)
+    }
+
+    /// Instagram-style: 24 pt of scrolling down (finger or momentum) shrinks the bar, 12 pt up or the top restores
+    /// it. Programmatic offset changes (content growing, restored positions) and the bounce past the end are ignored.
+    private func scrolled(_ s: UIScrollView) {
+        let y = s.contentOffset.y, top = -s.adjustedContentInset.top
+        let bottom = max(top, s.contentSize.height - s.bounds.height + s.adjustedContentInset.bottom)
+        defer { lastY = y }
+        if y <= top + 1 {
+            travel = 0
+            model?.setBarShrunk(false)
+            return
+        }
+        guard s.isDragging || s.isDecelerating, y <= bottom, lastY <= bottom else { return }
+        let dy = y - lastY
+        guard dy != 0 else { return }
+        if (dy > 0) != (travel > 0) { travel = 0 }
+        travel += dy
+        if travel > 24 { model?.setBarShrunk(true) } else if travel < -12 { model?.setBarShrunk(false) }
     }
 
     override func viewDidAppear(_ animated: Bool) {
@@ -267,6 +323,7 @@ final class PagerController: UIViewController {
     func layoutPages() {
         guard isViewLoaded else { return }
         let w = pageWidth, h = view.bounds.height
+        let extra = max(0, bottomInset - (view.window?.safeAreaInsets.bottom ?? 0))
         for (t, host) in hosts {
             let i = t.index
             let frame = CGRect(x: CGFloat(i - index) * w + offset, y: 0, width: w, height: h)
@@ -275,7 +332,7 @@ final class PagerController: UIViewController {
             if host.view.isHidden == shown { host.view.isHidden = !shown }
             if host.view.accessibilityElementsHidden != (i != index) { host.view.accessibilityElementsHidden = i != index }
             if host.view.frame != frame { host.view.frame = frame }
-            if host.additionalSafeAreaInsets.bottom != bottomInset { host.additionalSafeAreaInsets.bottom = bottomInset }
+            if host.additionalSafeAreaInsets.bottom != extra { host.additionalSafeAreaInsets.bottom = extra }
         }
     }
 }

@@ -70,7 +70,7 @@ final class Pass6ShotsTests: XCTestCase {
         XCTAssert(e.exists, "missing \(e)")
     }
 
-    /// The flat bar is still there (same place, four buttons) after scrolling, and scrolled to the end the lowest
+    /// The bar is still there (near the bottom, four buttons) after scrolling, and scrolled to the end the lowest
     /// content of the tab ends above it (nothing left hidden under the bar). History is narrowed with its search
     /// first (1,349 workouts are too many to swipe through).
     private func checkBarStaysAndLastRowReachable(_ id: String) {
@@ -115,8 +115,8 @@ final class Pass6ShotsTests: XCTestCase {
             scrollDown(2)
             shot("tab-\(id)-scrolled")
             if prefix != "before" {
-                // Pass 7 replaced the minimising glass bar on purpose (owner asked for the Claude app's flat bar that
-                // never hides): the bar stays put while scrolling, and the end of every tab is reachable above it.
+                // Pass 7 replaced the minimising glass bar on purpose; pass 9's capsule shrinks on scroll but never
+                // hides: four tappable buttons after scrolling, and the end of every tab is reachable above it.
                 checkBarStaysAndLastRowReachable(id)
             }
         }

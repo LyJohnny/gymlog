@@ -70,15 +70,16 @@ struct RootView: View {
 }
 
 /// The four root screens as side-by-side pages (`TabPager`: each keeps its scroll position and navigation path,
-/// swipe sideways to move between them) above the app's own flat bar (`GymTabBar`, after the Claude iOS app), with
-/// the "now playing" workout bar as a compact row just above it while a workout is minimised. Both sit on the app
-/// background; the pages end above them (extra bottom safe area = their measured height).
+/// swipe sideways to move between them) under the app's floating glass bar (`GymTabBar`, after Instagram's iOS 26
+/// bar), with the "now playing" workout row as a glass capsule just above it while a workout is minimised. Content
+/// scrolls under both; the pages' extra bottom safe area ends above them, so every tab's last row can be reached.
 private struct RootTabs: View {
     @Binding var tab: AppTab
     let showsMiniBar: Bool
 
     @State private var pager = TabPagerModel()
-    @State private var barsHeight: CGFloat = GymTabBar.height
+    /// Height of the bars from the screen's bottom edge to just above the topmost one.
+    @State private var barsHeight: CGFloat = GymTabBar.barHeight + GymTabBar.bottomGap + 8
     @State private var pageWidth: CGFloat = 402
     @Environment(\.modelContext) private var context
     @Environment(WorkoutSession.self) private var session
@@ -93,11 +94,9 @@ private struct RootTabs: View {
         .ignoresSafeArea()
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { pageWidth = max($0, 1) }
         .overlay(alignment: .bottom) {
-            VStack(spacing: 0) {
+            VStack(spacing: 8) {
                 if showsMiniBar {
-                    WorkoutMiniBar()
-                        .padding(.horizontal, 12)
-                        .padding(.top, 8)
+                    MiniBarSlot(model: pager)
                         .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
                 GymTabBar(selection: tab, model: pager, pageWidth: pageWidth) { t in
@@ -105,14 +104,16 @@ private struct RootTabs: View {
                     tab = t
                 }
             }
-            .background(Theme.bg.ignoresSafeArea(edges: .bottom))
-            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { barsHeight = $0 }
+            .padding(.bottom, GymTabBar.bottomGap)
+            // Measured from the screen's bottom edge, plus 8 pt of air above the topmost capsule.
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { barsHeight = $0 + 8 }
             .animation(.spring(response: 0.3, dampingFraction: 0.85), value: showsMiniBar)
-            // The keyboard covers the bars instead of lifting them.
-            .ignoresSafeArea(.keyboard, edges: .bottom)
+            // Placed from the screen's bottom edge; the keyboard covers the bars instead of lifting them.
+            .ignoresSafeArea(.all, edges: .bottom)
         }
         .onChange(of: tab) {
             Haptics.selection()
+            pager.setBarShrunk(false)
             // A field focused on the page that left (History or Exercises search) must not keep the keyboard up.
             UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
         }
@@ -125,5 +126,18 @@ private struct RootTabs: View {
         case .start: StartView()
         case .exercises: ExercisesView()
         }
+    }
+}
+
+/// The workout row above the bar, as wide as the bar. When the bar shrinks it follows the bar's top down.
+private struct MiniBarSlot: View {
+    let model: TabPagerModel
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        WorkoutMiniBar()
+            .frame(width: GymTabBar.width)
+            .offset(y: model.barShrunk ? GymTabBar.shrinkDrop : 0)
+            .animation(reduceMotion ? nil : .spring(response: 0.32, dampingFraction: 0.86), value: model.barShrunk)
     }
 }

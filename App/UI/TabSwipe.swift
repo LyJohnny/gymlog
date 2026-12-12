@@ -13,9 +13,12 @@ import UIKit
 /// and neither does the workout sheet (presented above it).
 final class TabSwipeGuard: NSObject, UIGestureRecognizerDelegate {
     private weak var touched: UIView?
+    /// Every new touch on the pages (the pager follows the scroll view under it to shrink the bar).
+    var onTouch: ((UIView?) -> Void)?
 
     func gestureRecognizer(_ g: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
         touched = touch.view
+        onTouch?(touch.view)
         var view = touch.view
         while let v = view {
             if let scroll = v as? UIScrollView, scroll.contentSize.width > scroll.bounds.width + 1 { return false }

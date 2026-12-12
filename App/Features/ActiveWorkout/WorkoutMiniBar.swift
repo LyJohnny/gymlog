@@ -1,11 +1,12 @@
 import GymCore
 import SwiftUI
 
-/// "Now playing" row for a minimised workout, just above the tab bar: a flat 48 pt card-coloured rounded row (no
-/// glass), name on the left, the rest countdown in accent (with a thin progress line under it) or the elapsed time in
+/// "Now playing" row for a minimised workout, just above the tab bar: a 48 pt Liquid Glass capsule as wide as the bar
+/// (opaque card colour with Reduce Transparency), name on the left, the rest countdown in accent (with a thin progress line under it) or the elapsed time in
 /// grey on the right. Tap to expand.
 struct WorkoutMiniBar: View {
     @Environment(WorkoutSession.self) private var session
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
     var body: some View {
         Button {
@@ -46,8 +47,9 @@ struct WorkoutMiniBar: View {
                         .padding(.bottom, 4)
                     }
                 }
-                .background(Theme.card, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                .contentShape(Rectangle())
+                .background { if reduceTransparency { Capsule().fill(Theme.card) } }
+                .glassEffect(reduceTransparency ? .identity : .regular.tint(Theme.bg.opacity(0.55)), in: .capsule)
+                .contentShape(Capsule())
             }
         }
         .buttonStyle(.pressable)
