@@ -370,7 +370,34 @@ the plus on the Start tab "makes me think its something for like adding a new th
   finish-1s; `pass10-compare-tick.png`, `pass10-compare-finish.png`, `pass10-start-icon-options.png`.
 - **Only a phone can judge:** haptic strength/timing, whether the 50 ms rest delay and the pulse read the same at
   120 Hz (all timings above are simulator timings), star burst cost on the GPU, whether the 0.35 s save delay is ever
-  noticed (a kill within 0.35 s of a tick would lose that tick).
+  noticed (a kill within 0.35 s of a tick loses that tick and, since the verifier fixes, its rest too).
 - **Could break / watch:** History shows the list as it was when the workout sheet came up (refreshes when it goes
   away); the tick's save and the Live Activity's update after a rest change are 0.35 s later than before; the rest
   timer starts 50 ms after the tick but is dated from the tick; a tick and un-tick within 50 ms leaves no rest (guarded).
+- **Verifier pass on the deferred save (2026-12-13), all fixed:**
+  1. (P2) The rest timer was stored (App Group, notification) ~50 ms after the tap but the tick ~400 ms after: a kill
+     at ~0.58 s relaunched with the set unticked AND a running rest bar + "rest complete" notification. Now a rest
+     change made while a tick's save is pending stays in memory (the UI shows it) and is stored with that save
+     (`DeferredSave.timerChanged`, `WorkoutSession.reportTimer`); on launch and on return to the foreground a stored
+     rest whose set is unticked or gone is dropped and its notification cancelled (`RestRestore.keep`).
+  2. (P2) `saveSoon` was a debounce, re-armed by `startRest` 50 ms after every tick, and the focus-change save was
+     skipped while one was pending: ticking sets <0.35 s apart postponed the save without end. Now one fixed deadline
+     (`DeferredSave.requestSave`: the first change arms a save 0.35 s out, later calls never move it); any other save
+     runs at once and clears it; `commitPendingEdits` no longer skips. One exception, kept on purpose: the check
+     button's own focus clear (50 ms into the tick, `focusClearedByTick`) does not save, because the only change to
+     save is the tick itself, already due. Saving there put ~100 ms of main-thread work (save + timer store +
+     notification + Live Activity) into the tick's first frames (measured: animation frozen frames 1-7).
+  3. (P2, phone) The Live Activity update after a rest change waited 0.35 s and the leaving-the-foreground request
+     was dropped while it was pending. The controller's own delay is gone (a tick's rest only reaches it with the
+     tick's save, after the animation); leaving the foreground runs `commitPendingEdits`, which now saves whenever a
+     deferred save is pending (`DeferredSave.mustSaveOnLeavingForeground`), releasing the held timer and the Live
+     Activity sync at once; Finish and Cancel save, same effect.
+  4. (P3) A double tap on Finish landed its second tap on the summary's Share button and opened the share sheet. The
+     summary's top row (Close, Share) swallows taps for its first 0.5 s; Done is live at once.
+  5. (P3) The delayed rest start read `set.isCompleted` before checking `set.isDeleted`; reordered.
+  Tests: `DeferredSaveTests` (4, GymCore; each shown failing on the old semantics first) and `Pass10SaveTests`
+  (kill 0.58 s / 0.20 s after a tick, relaunch, tick and rest bar agree; double tap on Finish opens no share sheet).
+  On the old code: kill at 0.58 s relaunched "ticked=false restBar=true", and the double tap opened the share sheet.
+  Tick timing re-recorded 4 times each, old vs new (frames at 60 fps after the green frame, pulse / rest bar start /
+  rest bar full): old 2-5 / 3-7 / 14-17, new 2-5 / 4-7 / 13-16: same within the simulator's noise;
+  `pass10-compare-tick.png` unchanged.

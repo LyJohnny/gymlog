@@ -148,8 +148,10 @@ full-swipe Delete). Measure lives in Profile.
     intensity, before any model change), then in the same frame the row turns goodRow and the check solid good (no
     fade, no pressed dimming), the focused field's ring fades (0.15 s), and the row's contents grow to 1.044 in 50 ms,
     hold 90 ms and are back by 260 ms. 80 ms after the tap the keypad gives way to the timer panel and the rest line
-    grows into the tall bar (`.snappy(0.18)`), pushing the rows below down. The tick is saved 0.35 s later (any other
-    save or leaving the app saves it sooner). Un-tick: soft haptic, colours change at once, the bar shrinks away, no
+    grows into the tall bar (`.snappy(0.18)`), pushing the rows below down. The tick is saved 0.35 s later, a fixed
+    deadline that later ticks never push back (any other save or leaving the app saves it sooner); the rest it starts
+    is stored (App Group, notification, Live Activity) only with that save, and a stored rest whose set is not ticked
+    is dropped on launch. Un-tick: soft haptic, colours change at once, the bar shrinks away, no
     pulse. Reduce Motion: colour change only. The last set of an exercise behaves the same (seen in the recording).
 - Under each set: a thin line with the rest duration centred ("1:40"), accent when pending, good when the rest was
   taken. Tap to edit the duration (wheel/picker, 5 s steps, or off). The running timer replaces that line with a tall
