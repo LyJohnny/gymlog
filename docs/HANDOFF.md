@@ -1,4 +1,4 @@
-# GymLog handoff (2026-12-11)
+# GymLog handoff (2026-12-13)
 
 ## Done (all checked in the iPhone 17 Pro simulator, nothing on a real device yet)
 
@@ -310,3 +310,67 @@ kind of want to go to instagram styled navbar again and keep it clean" / "look a
   (a device without a home indicator gets the full 24 pt gap plus bars as inset); pages are all built at launch now
   (+ memory, Profile's first stats query runs ~1 s after launch even if he never opens Profile); `isActiveTab` flips
   ~0.3 s later than before (after the settle), so Profile/Exercises refresh a beat later after a swipe.
+
+### Pass 10: tick and finish matched to the reference, Start tab icon (2026-12-13, build 5 feedback)
+Johnny: make the feedback when you finish a set or a workout "similar or the same as strong workout ... refine it";
+the plus on the Start tab "makes me think its something for like adding a new thing".
+- **How it was measured:** his three recordings (`~/Downloads/Strong Workout recordings/`, read only) and GymLog
+  recorded with `xcrun simctl io <id> recordVideo` while `Pass10Tests.testRecordTick` / `testRecordFinish` play, both
+  resampled to a uniform 60 fps (`ffmpeg -vf fps=60`; extracting with `-fps_mode passthrough` + `showinfo` pts
+  scrambled the frame order of the simulator's VFR files, don't), t0 = the first frame that changes. Strips:
+  `pass10-compare-tick.png` (reference / build 5 / pass 10 at 0, 50, 100, 150, 300 ms) and `pass10-compare-finish.png`
+  (reference over GymLog at 0, 100, 170, 300, 500, 1000, 2000, 3500 ms).
+- **Two measurement traps (hard-won):** (1) an XCUITest element query right after a tap (`check.tap();
+  check.label`) runs an accessibility snapshot on the app's main thread (~150 ms) and froze the first recordings, so
+  the recording tests tap by coordinate and query nothing for 2 s; (2) Pass 8's `tick-mid` strips had the same
+  problem. Main-thread work was found with `xctrace` Time Profiler attached to the simulator app (start it ~5 s after
+  launch; attaching during launch hung the app).
+- **Tick, reference (60 fps):** row green in ONE frame (#253935 on #252a30), check bright green by ~33 ms, contents
+  grow to ~1.044 by ~50 ms, hold to ~150 ms, back by ~250 ms; focus ring fades 0-150 ms; keypad stays until ~83 ms, then
+  the timer panel replaces it at once and the rest line grows into the bar (~83-150 ms). The tick in the recording IS
+  the last set of the exercise (set 4 of 4): nothing extra happens for a last set. No un-tick in any recording.
+- **Tick, build 5:** fill faded in over 0.15 s to a dim #12301F, check bright only by ~100 ms (the system button's
+  pressed dimming faded it in), rest bar already there at 0-50 ms (one transaction), pulse 1.035.
+- **Tick, now (measured, simulator):** row (#1A4A30) and check green in the tap's frame; pulse starts ~50 ms, peaks
+  ~117 ms, back ~220 ms; rest bar starts ~100 ms, full ~165 ms; ring fades ~100-200 ms. Root causes fixed on the way:
+  the check button's pressed highlight (now `InstantButtonStyle`); every tick re-ran History's `@Query` (~1,350
+  workouts, ~30 ms) and Start's cards under the sheet, then the save (~10-15 ms) and the Live Activity sync (~25 ms),
+  all in the tick's first frames. Now: History freezes its list while the workout sheet is up; the tick's save waits
+  0.35 s (`saveSoon`; any other save, Finish or leaving the app saves sooner); the Live Activity sync after a rest
+  change waits 0.35 s; the rest bar + timer panel come in a second step (`Motion.restDelay` 50 ms; 80 ms landed at
+  ~115-145 ms in the simulator). Remaining gap: SwiftUI animations still start ~50 ms after the green frame in the
+  simulator (Start's today query still re-renders its cards, ~25 ms); ring fade starts ~100 ms late.
+- **Haptics (not visible in video):** was `rigid 0.8` inside `toggleSetDone`, after the placeholder lookup and rest
+  bookkeeping but before save; now `rigid 1.0` first thing in the check button, then `prepare()` for the next one;
+  un-tick `soft 0.5`; finish success notification unchanged. Watch / lock-screen ticks keep their old path.
+- **Rest timer ending, reference:** bar sits at 0:00 ~0.5 s, screen dims in ~50 ms, card ("Rest Complete!") fades
+  in ~120 ms, stays ~1.47 s, everything goes in ~100 ms. GymLog already had the same card: now 1.5 s (was 2.5) and
+  0.12 s fades.
+- **Finish, reference:** workout sheet shrinks/fades into the history card ~170 ms, the card squashes then pops to
+  full size by ~370 ms, a dense burst of grey/white stars from the header covers the top half within ~100 ms and stays
+  mostly there for ~2 s, nearly gone by ~3.5 s; gold three-star header from ~100 ms. **Now:** collapse 0.17 s,
+  card pop 0.6 -> 1 from 0.15 s, gold header stars from ~0.2 s, 220-star burst (300 + gold with a record) spread by
+  ~0.3 s, mostly in the top half, gone by ~4 s; in front of everything, never takes a tap (`testDoneDuringCelebration`).
+  Differences left: the reference's grey backdrop flash behind the shrinking sheet (not copied); its burst is visible
+  ~50 ms sooner; its "Update Template" prompt (GymLog's alert is unchanged).
+- **Icon:** `pass10-start-icon-options.png` (pass 9 plus.app, A play, A2 play.circle, B figure.strengthtraining
+  .traditional, C dumbbell + list.bullet, D bolt, D2 flame; Start selected and idle). Shipped A2 `play.circle`: the bare
+  triangle read light next to the two round glyphs; B and list.bullet have no `.fill` twin (selected = idle glyph);
+  flame already means the week streak in the widgets; bolt says "quick", not "start". Resume already used play.fill.
+  "Start an Empty Workout" now uses play.circle too. Watch and widgets had no plus for start.
+- **Tests:** `swift test` "Test run with 186 tests in 33 suites passed"; full UI suite "Executed 76 tests, with 0 failures", TEST SUCCEEDED (iPhone 17 Pro simulator, iOS 27.2; a first full run had 2 failures: Pass8Tests.testFinishShowsSummary, same race as below, fixed the same way, and CoverageTests.testCoverShots, the simulator keyboard's search key off screen, passed on rerun); WidgetRenderer 0 new crash reports across both runs.
+  Tests changed: `Pass9Tests.testFinishAlwaysCelebrates` and `Pass8Tests.testFinishShowsSummary` scroll to each set
+  before tapping it (with the muscle figures
+  expanded, as Pass8Tests leaves them, set 2 is under the timer panel; it passed before only because the lookup raced
+  the panel's slide-in; build 5 passes, this build failed without the scroll). Seen while checking: `WorkoutFlowTests
+  .testA_MainLoop` fails on build 5 too when run alone right after Pass8Tests (figures expanded, set 2 under the keypad),
+  not touched. New `Pass10Tests` (record tick / finish, Done during the celebration, shots, icon options).
+- Shots: `pass10-before-*` / `pass10-after-*`: tick-ticked, finish-mid (after: from the recording at +500 ms; before:
+  pass 9's celebration shot), finish-settled, tab-start/history/profile/exercises (each tab's bar); after-only
+  finish-1s; `pass10-compare-tick.png`, `pass10-compare-finish.png`, `pass10-start-icon-options.png`.
+- **Only a phone can judge:** haptic strength/timing, whether the 50 ms rest delay and the pulse read the same at
+  120 Hz (all timings above are simulator timings), star burst cost on the GPU, whether the 0.35 s save delay is ever
+  noticed (a kill within 0.35 s of a tick would lose that tick).
+- **Could break / watch:** History shows the list as it was when the workout sheet came up (refreshes when it goes
+  away); the tick's save and the Live Activity's update after a rest change are 0.35 s later than before; the rest
+  timer starts 50 ms after the tick but is dated from the tick; a tick and un-tick within 50 ms leaves no rest (guarded).

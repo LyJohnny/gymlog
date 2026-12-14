@@ -40,7 +40,8 @@ is gone): hero numbers are SF Pro Bold with monospaced digits (`numberFont`); (3
 | accent | #3EA6FF | running rest (bar, header pill, mini-bar countdown), Start tab, one main button per screen |
 | onAccent | #06121F | text on solid accent (7.3:1) |
 | accentTint | #123152 | idle Start tab capsule, rest-bar track |
-| good / onGood / goodRow / goodLine | #34D17A / #06210F / #12301F / #1F5A38 | Finish, completed check/row/rest line |
+| good / onGood / goodRow / goodLine | #34D17A / #06210F / #1A4A30 / #2E7A4E | Finish, completed check/row/rest line (pass 10: row was #12301F, too easy to miss) |
+| doneFaint / doneDrop / doneFailure / doneAccent | #A9BDB2 / #CDB0FF / #FF9A90 / #7CC4FF | on a completed row only: Previous column, D / F letters, RPE tag (each >= 4.5:1 on goodRow; textDim, drop, failure and accent drop under it) |
 | danger / dangerBg | #FF5A52 / #3A1A1C | destructive (plain red text on pages, filled only in prompt cards), save-error banner |
 | gold / goldTint | #FFC233 / #352B16 | PRs, trophies, the finish "new record" banner, the finish stars |
 | barIdle | #3A4452 | chart bars under the goal, inactive dots |
@@ -72,7 +73,9 @@ Tab bar (pass 9, after Instagram's iOS 26 bar; replaced pass 7's flat Claude-app
 glass bar): a floating Liquid Glass capsule (`glassEffect(.regular.tint(bg 55%))`), 312 x 62 pt, centred, its bottom
 edge 24 pt above the screen's bottom edge. Four icon-only tabs on 74 pt slots (8 pt inner padding), 23 pt medium, all
 `text` white: outline when idle, `.fill` when selected: Profile (person.crop.circle) / History (clock) / Start
-(plus.app, default) / Exercises (dumbbell, drawn at 0.9 for optical balance). Behind the selected icon a soft lens,
+(play.circle, default; pass 10, was plus.app, which read as "add something new") / Exercises (dumbbell, drawn at
+0.9 for optical balance). "Start an Empty Workout" uses the same play.circle; Resume keeps play.fill; a plus only
+ever means add (add set, new template, new exercise, add entry). Behind the selected icon a soft lens,
 white 13%, 80 x 52 capsule; it follows a swipe continuously and slides on a tap (spring 0.3/0.86). No labels, no
 accent in the bar. Shrink: after 24 pt of scrolling down (finger or momentum) the whole capsule scales to 0.84 towards
 its bottom edge (every tab still tappable); 12 pt of scrolling up, reaching the top, or changing tab brings it back
@@ -141,10 +144,13 @@ full-swipe Delete). Measure lives in Profile.
     placeholders.
   - Check: marks the set done (row turns goodRow, check turns solid good), rigid haptic, starts that set's rest timer.
     Unchecking cancels the timer if it belongs to that set.
-    Tick motion (pass 8, measured on Johnny's Strong recording at 60 fps): fill and check colour fade 0.15 s, the row's
-    contents swell to 1.035 and settle (~0.3 s, keyframes), the check glyph bounces, the rest line grows into the tall
-    rest bar, the keypad gives way to the timer panel sliding up. Un-tick: colours fade back, the bar shrinks away, no
-    pulse. Reduce Motion: colour fade only.
+    Tick motion (pass 10, measured frame by frame on Johnny's recordings at 60 fps): haptic first (rigid, full
+    intensity, before any model change), then in the same frame the row turns goodRow and the check solid good (no
+    fade, no pressed dimming), the focused field's ring fades (0.15 s), and the row's contents grow to 1.044 in 50 ms,
+    hold 90 ms and are back by 260 ms. 80 ms after the tap the keypad gives way to the timer panel and the rest line
+    grows into the tall bar (`.snappy(0.18)`), pushing the rows below down. The tick is saved 0.35 s later (any other
+    save or leaving the app saves it sooner). Un-tick: soft haptic, colours change at once, the bar shrinks away, no
+    pulse. Reduce Motion: colour change only. The last set of an exercise behaves the same (seen in the recording).
 - Under each set: a thin line with the rest duration centred ("1:40"), accent when pending, good when the rest was
   taken. Tap to edit the duration (wheel/picker, 5 s steps, or off). The running timer replaces that line with a tall
   accent progress bar showing the countdown; the bar empties toward the left.
@@ -166,12 +172,17 @@ full-swipe Delete). Measure lives in Profile.
   Reps -> next set's lbs; on the last field it says "Done"). RPE key on the reps field opens an RPE picker (6-10 by .5).
 - Timer panel (shown in place of the keypad when resting and no field is focused, or via the timer button):
   big circular Pause/Resume, -/+ (15 s), Reset, Skip.
+- Rest ends in the app: the screen dims and the "Rest Complete!" card fades in (~0.1 s), stays 1.5 s (reference:
+  ~1.47 s), fades out; success haptic. Tap the card to close it sooner; taps elsewhere go through.
 - Finish: if there are unchecked sets ask "Finish workout? Unfinished sets will be discarded" (Complete unfinished /
-  Discard unfinished / Cancel). Then the summary screen (pass 8: the workout steps back, scale 0.96 + fade, as the
-  summary rises from 0.94; duration, volume, sets, then the cards rise 14 pt and fade in 50 ms apart, 0.28 s each;
-  success haptic; Reduce Motion: cross-fade, no stagger). Pass 9: every finish celebrates: three stars pop in over
-"Nice work!" (gold and "New record. Nice work!" with a record) and stars fall from the top behind the summary (20 dim
-ones for 4 s, or 40 with a third bright gold for 6 s with a record; none with Reduce Motion). Reference had: stars, "Great job!", "You completed your 1,350th workout",
+  Discard unfinished / Cancel). Then the summary, with the reference's sequence (pass 10, measured at 60 fps): the
+  workout shrinks (to 0.55, towards where the history card sits) and fades in 0.17 s while the summary appears; the
+  history card pops from 0.6 to full size (spring, from 0.15 s); three gold stars (28/40/28 pt) pop in one after
+  another over "Nice work!" ("New record. Nice work!" with a record); the numbers rise 14 pt and fade in 50 ms apart;
+  a burst of 220 white-to-grey stars (300 with a record, ~40% of them gold) spreads from the header across the
+  screen's width in ~0.3 s, then the stars spin and sink slowly, mostly staying in the top half, in front of
+  everything, and thin out over 2.2-4 s (3-4.8 s with a record). Header stars always gold. They never take a tap: Done and the close button work at once. Success haptic. Reduce Motion:
+  a 0.2 s cross-fade, no shrink, pop or stars. Reference had: stars, "Great job!", "You completed your 1,350th workout",
   a history-style card (duration, volume, PR count, best set), PR list. If values differ from the template:
   "Update Template?" -> "Update Values" / "Keep Original" (GymLog extra: a setting "Always update template values"
   default ON, so he is not asked 5 times per gym visit).

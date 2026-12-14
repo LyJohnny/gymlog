@@ -108,7 +108,12 @@ final class Pass8Tests: GymLogUITestCase {
         launch(extra: ["-gymlogResetTemplate", "Chest Press Machine"])
         templateCard("Chest Press Machine").tap()
         wait(app.buttons["check-0-3"], 10)
-        for i in 0..<4 { app.buttons["check-0-\(i)"].tap() }
+        // Pass 10: scroll to each set first (see Pass9Tests.testFinishAlwaysCelebrates: with the muscle figures
+        // expanded the next set is under the timer panel; this only passed by racing the panel's slide-in).
+        for i in 0..<4 {
+            scrollTo(app.buttons["check-0-\(i)"], maxSwipes: 4)
+            app.buttons["check-0-\(i)"].tap()
+        }
         app.buttons["finishButton"].tap()
         let hero = wait(el("summaryHero"), 5)
         XCTAssert(hero.label.contains("4"), "summary set count: \(hero.label)")
