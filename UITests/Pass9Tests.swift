@@ -100,7 +100,13 @@ final class Pass9Tests: GymLogUITestCase {
         launch(extra: ["-gymlogResetTemplate", "Chest Press Machine"])
         templateCard("Chest Press Machine").tap()
         wait(app.buttons["check-0-3"], 10)
-        for i in 0..<4 { app.buttons["check-0-\(i)"].tap() }
+        // Pass 10: the rest bar and timer panel now arrive ~80 ms after the tick (as in the reference), so with the
+        // muscle figures expanded (an earlier test may leave them so) the next set is below the fold by the time it is
+        // looked up; this used to pass only because the lookup raced the panel's slide-in. Scroll to it first.
+        for i in 0..<4 {
+            scrollTo(app.buttons["check-0-\(i)"], maxSwipes: 4)
+            app.buttons["check-0-\(i)"].tap()
+        }
         app.buttons["finishButton"].tap()
         let header = wait(el("summaryCelebration"), 5, "celebration")
         XCTAssert(header.label.contains("Nice work"), "celebration text: \(header.label)")

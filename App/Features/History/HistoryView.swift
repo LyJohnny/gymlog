@@ -32,8 +32,17 @@ struct HistoryView: View {
     enum Mode: String, CaseIterable { case list = "List", calendar = "Calendar", weeks = "Weeks" }
 
     @Environment(\.modelContext) private var context
+    @Environment(WorkoutSession.self) private var session
     @Query(filter: #Predicate<Workout> { $0.endedAt != nil }, sort: \Workout.startedAt, order: .reverse)
-    private var workouts: [Workout]
+    private var liveWorkouts: [Workout]
+    /// The list as it was when the workout sheet came up (pass 10). Under the sheet History is not visible, yet every
+    /// set tick changes the store and re-ran this query (fetch of ~1,350 workouts, ~30 ms on the main thread in the
+    /// simulator, right in the tick's first frames). Finished workouts cannot change while the sheet is up; the live
+    /// query is read again as soon as it goes away.
+    @State private var frozenWorkouts: [Workout]?
+    private var workouts: [Workout] { frozenWorkouts ?? liveWorkouts }
+    /// The workout sheet is up (active workout expanded, or the finish summary): same test as RootView's sheet.
+    private var covered: Bool { (session.activeWorkout != nil && session.isExpanded) || session.presentedSummary != nil }
     @AppStorage("historyMode") private var mode: Mode = .list
     @State private var path = NavigationPath()
     @State private var search = ""
@@ -123,6 +132,8 @@ struct HistoryView: View {
             }
         }
         .onAppear(perform: applyDebugScreen)
+        .onAppear { if covered { frozenWorkouts = liveWorkouts } }
+        .onChange(of: covered) { _, now in frozenWorkouts = now ? liveWorkouts : nil }
         #if DEBUG
         .overlay(alignment: .topTrailing) { if FrameStats.enabled { FrameStatsOverlay().padding(.top, 2) } }
         #endif

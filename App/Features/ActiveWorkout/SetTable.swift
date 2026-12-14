@@ -317,6 +317,8 @@ struct SetRow: View {
     var idSuffix = ""
     /// Bumped on every tick (not un-tick): runs the row pulse once.
     @State private var tickPulse = 0
+    /// The check button already started the pulse in the tap's own update (so `onChange` does not start it again).
+    @State private var pulsedByTap = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -328,7 +330,7 @@ struct SetRow: View {
                     Text(previous.map { Fmt.set(weight: $0.weight, reps: $0.reps).timesSign } ?? "-")
                         .appFont(16)
                         // Strong brightens "Previous" on the row being edited.
-                        .foregroundStyle(screen.focus?.setID == set.id ? Theme.text : Theme.textFaint)
+                        .foregroundStyle(screen.focus?.setID == set.id ? Theme.text : set.isCompleted ? Theme.doneFaint : Theme.textFaint)
                         .lineLimit(1).minimumScaleFactor(0.7)
                         .frame(maxWidth: .infinity, minHeight: 40)
                         .contentShape(Rectangle())
@@ -341,21 +343,27 @@ struct SetRow: View {
             }
             .padding(.horizontal, SetColumns.inset)
             .frame(height: 44)
-            // Tick pulse, as in the reference recording: the row's contents swell ~3.5% and settle (~0.3 s). Only the
-            // contents scale; the green fill stays inside the card.
+            // The pills and number badge lose their boxes in the tap's own frame, like the reference: no fade, whatever
+            // transaction the tick runs in. The check fills at once too (the reference is fully green within ~33 ms; any
+            // animation here started 50-90 ms late in the simulator, see HANDOFF pass 10).
+            .animation(nil, value: set.isCompleted)
+            // Tick pulse, measured on the reference at 60 fps (pass 10): the row's contents grow to ~1.044 in ~50 ms,
+            // hold for ~90 ms and are back by ~260 ms. Only the contents scale; the green fill stays inside the card.
             .keyframeAnimator(initialValue: 1.0, trigger: tickPulse) { content, scale in
                 content.scaleEffect(scale)
             } keyframes: { _ in
-                SpringKeyframe(1.035, duration: 0.11, spring: .snappy)
-                SpringKeyframe(1.0, duration: 0.2, spring: .smooth)
+                CubicKeyframe(1.044, duration: 0.05)
+                LinearKeyframe(1.044, duration: 0.09)
+                CubicKeyframe(1.0, duration: 0.12)
             }
             .background(tint)
+            // The green fill: same frame as the tap.
+            .animation(nil, value: set.isCompleted)
             restLine
         }
-        // Fill and check colour fade (kept under Reduce Motion); the rest bar's arrival is animated by the tick's
-        // transaction (`Motion.perform`).
-        .animation(Motion.fade, value: set.isCompleted)
+        // Ticks from elsewhere (watch, lock screen) pulse too.
         .onChange(of: set.isCompleted) { old, new in
+            if pulsedByTap { pulsedByTap = false; return }
             if new, !old, !reduceMotion { tickPulse += 1 }
         }
     }
@@ -393,8 +401,8 @@ struct SetRow: View {
         switch set.type {
         case .normal: Theme.text
         case .warmup: Theme.warmup
-        case .drop: Theme.drop
-        case .failure: Theme.failure
+        case .drop: set.isCompleted ? Theme.doneDrop : Theme.drop
+        case .failure: set.isCompleted ? Theme.doneFailure : Theme.failure
         }
     }
 
@@ -415,11 +423,15 @@ struct SetRow: View {
                     .foregroundStyle(Theme.text)
                     .frame(width: SetColumns.pill, height: 30)
                 if let rpe {
-                    Text("@\(Fmt.plain(rpe))").appFont(9, .bold).foregroundStyle(Theme.accent).padding(2)
+                    Text("@\(Fmt.plain(rpe))").appFont(9, .bold).foregroundStyle(set.isCompleted ? Theme.doneAccent : Theme.accent).padding(2)
                 }
             }
             .background(set.isCompleted && !focused ? .clear : Theme.field, in: RoundedRectangle(cornerRadius: Theme.fieldRadius, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: Theme.fieldRadius, style: .continuous).stroke(focused ? Theme.accent : .clear, lineWidth: 2))
+            // The reference's focus ring fades out over ~150 ms when the set is ticked.
+            // (the field stays focused until the rest takes over a moment later, but its ring goes with the tick).
+            .overlay(RoundedRectangle(cornerRadius: Theme.fieldRadius, style: .continuous)
+                .stroke(focused && !set.isCompleted ? Theme.accent : .clear, lineWidth: 2)
+                .animation(reduceMotion ? nil : Motion.fade, value: focused && !set.isCompleted))
             .frame(height: 44)
             .contentShape(Rectangle())
         }
@@ -430,21 +442,40 @@ struct SetRow: View {
 
     private var checkButton: some View {
         Button {
-            if screen.focus?.setID == set.id { screen.focus = nil }
-            if !set.isCompleted { screen.focus = nil }
-            // One transaction: the rest bar grows in, the keypad gives way to the timer panel, rows below move down.
-            Motion.perform(reduceMotion) { session.toggleSetDone(set) }
+            // Haptic first, before any model change, save or animation (pass 10; it used to play inside
+            // `toggleSetDone`, after the placeholder lookup and rest bookkeeping).
+            if set.isCompleted {
+                Haptics.uncheck()
+                if screen.focus?.setID == set.id { screen.focus = nil }
+                Motion.perform(reduceMotion) { session.toggleSetDone(set, haptics: false, saveAfterAnimation: true) }
+                return
+            }
+            Haptics.check()
+            if !reduceMotion { tickPulse += 1; pulsedByTap = true }
+            // Two steps, as measured on the reference at 60 fps: the row turns done in this frame (fill, check,
+            // pulse) with nothing else moving; `Motion.restDelay` later the keypad gives way to the timer panel and the rest
+            // line grows into the tall bar (~100 ms), pushing the rows below down. Doing it all in one update also
+            // put the timer panel's first layout into the tick's first frames.
+            let tickedAt = Date()
+            session.toggleSetDone(set, now: tickedAt, haptics: false, saveAfterAnimation: true, startsRest: false)
+            DispatchQueue.main.asyncAfter(deadline: .now() + Motion.restDelay) {
+                guard set.isCompleted else { return }
+                withAnimation(Motion.restIn(reduceMotion)) {
+                    screen.focus = nil
+                    session.startRest(after: set, now: tickedAt)
+                }
+            }
         } label: {
             Image(systemName: "checkmark")
                 .font(.system(size: 15, weight: .bold))
                 .foregroundStyle(set.isCompleted ? Theme.onGood : Theme.textDim)
-                // Ticks only (un-ticks just fade back); never under Reduce Motion (tickPulse stays put then).
-                .symbolEffect(.bounce, options: .speed(1.5), value: tickPulse)
                 .frame(width: SetColumns.check, height: 30)
                 .background(set.isCompleted ? Theme.good : Theme.field, in: RoundedRectangle(cornerRadius: Theme.fieldRadius, style: .continuous))
                 .frame(width: SetColumns.check, height: 44)
                 .contentShape(Rectangle())
         }
+        // No pressed dimming: the system highlight faded the new green in over ~100 ms after the tap.
+        .buttonStyle(InstantButtonStyle())
         .accessibilityLabel(set.isCompleted ? "Uncheck set" : "Complete set")
         .accessibilityIdentifier("check-\(idSuffix)")
     }
@@ -471,6 +502,7 @@ struct SetRow: View {
                 .frame(height: 20)
                 .contentShape(Rectangle())
                 .background(tint)
+                .animation(nil, value: set.isCompleted)
             }
             .accessibilityLabel("Rest \(Fmt.clock(TimeInterval(set.restSeconds))), edit")
             .accessibilityIdentifier("rest-\(idSuffix)")
@@ -483,6 +515,11 @@ struct SetRow: View {
     }
 
     private var line: some View { Capsule().frame(height: 1) }
+}
+
+/// A button with no pressed look at all (the check: its own change of colour is the feedback).
+private struct InstantButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View { configuration.label }
 }
 
 /// The running rest: tall accent bar emptying toward the left with the live countdown, driven by the end date.

@@ -86,8 +86,8 @@ struct ActiveWorkoutView: View {
                 }
                 .onChange(of: screen.focus) { _, focus in
                     // Keypad digits stay in memory while one field is focused; moving on (Next, another field,
-                    // hide, check) saves them once.
-                    session.commitPendingEdits()
+                    // hide, check) saves them once (a check: with the tick's own save, just after its animation).
+                    session.commitPendingEdits(waitForPending: true)
                     guard let focus else { return }
                     withAnimation { proxy.scrollTo(focus.setID) }
                 }
@@ -96,7 +96,7 @@ struct ActiveWorkoutView: View {
         }
         // A rest starting or ending however it happens (tick, Skip, +/- to zero, running out, lock screen): the bar
         // and the timer panel move instead of popping.
-        .animation(Motion.state(reduceMotion), value: session.restTimer == nil)
+        .animation(Motion.restIn(reduceMotion), value: session.restTimer == nil)
         .background(Theme.bg)
         #if DEBUG
         .onAppear {
@@ -343,7 +343,7 @@ private struct AdjustTimesSheet: View {
     }
 }
 
-/// "Rest Complete!" card: a centred dark card over a dimmed screen, like Strong. Gone after 2.5 s or a tap on the card;
+/// "Rest Complete!" card: a centred dark card over a dimmed screen, like Strong. Gone after 1.5 s or a tap on the card;
 /// taps elsewhere go straight through to the rows underneath.
 struct ToastOverlay: View {
     @Environment(WorkoutSession.self) private var session
@@ -379,13 +379,14 @@ struct ToastOverlay: View {
                 .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(Theme.cardBorder, lineWidth: 1))
                 .padding(.horizontal, 40)
                 .onTapGesture { session.dismissToast() }
-                .transition(reduceMotion ? .opacity : .scale(scale: 0.9).combined(with: .opacity))
+                // Reference (60 fps): dim in ~50 ms, card in ~120 ms with a slight grow, out in ~100 ms.
+                .transition(reduceMotion ? .opacity : .scale(scale: 0.96).combined(with: .opacity))
                 .id(toast.id)
                 .accessibilityElement(children: .combine)
                 .accessibilityAddTraits(.isStaticText)
                 .accessibilityIdentifier("toast")
             }
         }
-        .animation(.easeOut(duration: 0.2), value: session.toast)
+        .animation(.easeOut(duration: 0.12), value: session.toast)
     }
 }

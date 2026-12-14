@@ -294,9 +294,11 @@ final class WorkoutSession {
         if commit { save() }
     }
 
-    /// Saves values typed with `commit: false`, if there are any.
-    func commitPendingEdits() {
+    /// Saves values typed with `commit: false`, if there are any. `waitForPending` (focus moving on): when a tick's
+    /// save is already due within 0.35 s (`saveSoon`), leave it to that one, so the tick animation is not interrupted.
+    func commitPendingEdits(waitForPending: Bool = false) {
         guard context.hasChanges else { return }
+        if waitForPending, pendingSave != nil { return }
         save()
     }
 
@@ -359,9 +361,14 @@ final class WorkoutSession {
     }
 
     /// Checks a set (empty fields take the placeholders, starts its rest timer) or unchecks it (cancels its timer).
-    func toggleSetDone(_ set: SetEntry, now: Date = Date()) {
+    /// `haptics: false` when the caller already played the tick (the check button plays it before anything else).
+    /// `saveAfterAnimation` (the check button): the change is saved ~0.35 s later instead of in the tap, see
+    /// `saveSoon`. `startsRest: false` (the check button): a tick leaves the rest timer alone; the button calls
+    /// `startRest(after:now:)` a moment later (`Motion.restDelay`), as the reference does.
+    func toggleSetDone(_ set: SetEntry, now: Date = Date(), haptics: Bool = true, saveAfterAnimation: Bool = false,
+                       startsRest: Bool = true) {
         if set.isCompleted {
-            Haptics.uncheck()
+            if haptics { Haptics.uncheck() }
             set.completedAt = nil
             if restTimer?.setID == set.id { setTimer(nil) }
         } else {
@@ -370,14 +377,22 @@ final class WorkoutSession {
             if set.reps == nil { set.reps = p.reps }
             set.completedAt = now
             recordRestTaken(now: now)
-            Haptics.check()
-            if set.restSeconds > 0 {
-                setTimer(timerState(seconds: TimeInterval(set.restSeconds), owner: set, now: now))
-            } else {
-                setTimer(nil)
-            }
+            if haptics { Haptics.check() }
+            if startsRest { startRest(after: set, now: now, save: false) }
         }
-        save()
+        if saveAfterAnimation { saveSoon() } else { save() }
+    }
+
+    /// The rest that follows a checked set: its own rest time from `now` (the tick), or no timer when its rest is off.
+    /// Nothing happens if the set was unchecked or removed in the meantime.
+    func startRest(after set: SetEntry, now: Date, save shouldSave: Bool = true) {
+        guard !set.isDeleted, set.isCompleted, set.workoutExercise?.workout === activeWorkout else { return }
+        if set.restSeconds > 0 {
+            setTimer(timerState(seconds: TimeInterval(set.restSeconds), owner: set, now: now))
+        } else {
+            setTimer(nil)
+        }
+        if shouldSave { saveSoon() }
     }
 
     // MARK: Finishing
@@ -554,8 +569,9 @@ final class WorkoutSession {
         self.toast = toast
         toastTask?.cancel()
         toastTask = Task { [weak self] in
-            // Short, like Strong's card: it dims the sheet, so it must never sit over the set rows for long.
-            try? await Task.sleep(for: .seconds(2.5))
+            // Short, like the reference's card (measured pass 10: ~1.47 s on screen at 60 fps): it dims the sheet, so it
+            // must never sit over the set rows for long.
+            try? await Task.sleep(for: .seconds(1.5))
             guard !Task.isCancelled, self?.toast == toast else { return }
             self?.toast = nil
         }
@@ -616,9 +632,28 @@ final class WorkoutSession {
         return try? context.fetch(d).first
     }
 
-    /// Every session change saves at once; a failure shows the "Couldn't save" banner (`saveOrReport`) instead of
-    /// vanishing in a release build.
+    private var pendingSave: Task<Void, Never>?
+
+    /// Saves once the tick animation is over (pass 10; the check button only). Saving in the tap put the save itself
+    /// (~10-15 ms in the simulator) and the refresh it sets off in the pages under the sheet (History re-fetching
+    /// ~1,350 workouts, Start's cards) into the tick's first frames. Any other save in the meantime saves this change
+    /// too (and cancels this one), and leaving the app saves pending changes (`commitPendingEdits` on scene phase), so
+    /// a tick is on disk within 0.35 s.
+    private func saveSoon() {
+        pendingSave?.cancel()
+        pendingSave = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(350))
+            guard !Task.isCancelled, let self else { return }
+            self.pendingSave = nil
+            if self.context.hasChanges { self.save() }
+        }
+    }
+
+    /// Every session change saves at once (a tick: within 0.35 s, `saveSoon`); a failure shows the "Couldn't save"
+    /// banner (`saveOrReport`) instead of vanishing in a release build.
     private func save() {
+        pendingSave?.cancel()
+        pendingSave = nil
         context.saveOrReport()
         notifyChanged()
     }

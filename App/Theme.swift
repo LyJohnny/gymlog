@@ -23,10 +23,16 @@ enum Theme {
     /// Text/icons on solid accent (white is only 2.6:1 on #3EA6FF; this is 7.3:1).
     static let onAccent = Color(hex: 0x06121F)
     static let good = Color(hex: 0x34D17A)
-    /// Completed set row fill.
-    static let goodRow = Color(hex: 0x12301F)
+    /// Completed set row fill. Pass 10: brighter (was #12301F, easy to miss next to the reference's done rows); 1.7:1
+    /// against the card. Text on it uses the `done*` variants below where the normal colour drops under 4.5:1.
+    static let goodRow = Color(hex: 0x1A4A30)
     /// Rest line under a completed set.
-    static let goodLine = Color(hex: 0x1F5A38)
+    static let goodLine = Color(hex: 0x2E7A4E)
+    /// On a completed row (goodRow): the "Previous" column (5.1:1), drop / failure letters (5.4 / 5.0:1), RPE tag (5.4:1).
+    static let doneFaint = Color(hex: 0xA9BDB2)
+    static let doneDrop = Color(hex: 0xCDB0FF)
+    static let doneFailure = Color(hex: 0xFF9A90)
+    static let doneAccent = Color(hex: 0x7CC4FF)
     /// Text/icons on solid good (8.6:1).
     static let onGood = Color(hex: 0x06210F)
     static let danger = Color(hex: 0xFF5A52)
@@ -226,8 +232,15 @@ extension ButtonStyle where Self == PressableButtonStyle {
 enum Motion {
     /// Rows appearing or growing, the rest bar and timer panel coming in or going away.
     static func state(_ reduceMotion: Bool) -> Animation? { reduceMotion ? nil : .snappy(duration: 0.28) }
-    /// Colour only (row fill, check fill): kept under Reduce Motion.
+    /// Colour only: kept under Reduce Motion.
     static let fade = Animation.easeOut(duration: 0.15)
+    /// Ticking a set (pass 10, measured on the reference at 60 fps): the row and the check turn green in the tap's
+    /// frame (no animation; the reference's check is full green within ~33 ms); `restDelay` later the keypad gives
+    /// way to the timer panel and the rest line grows into the tall bar over ~100 ms (`restIn`). Reduce Motion: no
+    /// movement (colours still change, the panel and bar just appear). `restDelay` is 50 ms, not the reference's 80:
+    /// recorded in the simulator the bar then starts ~100 ms after the green frame (80 gave ~115-145 ms).
+    static let restDelay: TimeInterval = 0.05
+    static func restIn(_ reduceMotion: Bool) -> Animation? { reduceMotion ? nil : .snappy(duration: 0.18) }
     /// `withAnimation` that respects Reduce Motion (no animation at all when it is on).
     static func perform<R>(_ reduceMotion: Bool, _ body: () throws -> R) rethrows -> R {
         guard let animation = state(reduceMotion) else { return try body() }
@@ -262,10 +275,11 @@ enum Haptics {
 
     /// Start a workout (template card, Resume).
     static func start() { guard enabled else { return }; medium.impactOccurred() }
-    /// Check a set.
-    static func check() { guard enabled else { return }; rigid.impactOccurred(intensity: 0.8) }
-    /// Uncheck a set.
-    static func uncheck() { guard enabled else { return }; soft.impactOccurred(intensity: 0.5) }
+    /// Check a set: firm and crisp. Called first thing in the check button's action (before any model change, save or
+    /// animation), then re-armed so the next tick has no warm-up delay.
+    static func check() { guard enabled else { return }; rigid.impactOccurred(intensity: 1); rigid.prepare() }
+    /// Uncheck a set: lighter.
+    static func uncheck() { guard enabled else { return }; soft.impactOccurred(intensity: 0.5); soft.prepare() }
     /// Keypad digit.
     static func key() { guard enabled else { return }; soft.impactOccurred(intensity: 0.4) }
     /// Keypad Next.
