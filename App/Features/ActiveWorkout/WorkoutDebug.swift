@@ -5,6 +5,7 @@ import SwiftUI
 
 /// DEBUG launch argument `-gymlogScreen <name>` to reach workout states without tapping:
 /// start, active, editing, activeResting, minimized, summary, paused (Start screen with one paused workout), activeDone (two sets done, no rest running),
+/// activeLastSet (every set but the last done, no rest running: tick the last one, then Finish),
 /// restToast (set 2 rests 4 s, so the "Rest complete" toast shows about 4 s after launch). Each discards any active and
 /// paused workout, and (except start) starts the "Chest Press Machine" template.
 enum WorkoutDebug {
@@ -32,7 +33,7 @@ enum WorkoutDebug {
     static func apply(session: WorkoutSession, context: ModelContext, tab: Binding<AppTab>) {
         // Settings is a sheet on Profile: a restored, expanded workout sheet would block it, so minimise the workout.
         if screen == "settings" || screen == "settingsData" { session.isExpanded = false }
-        guard let screen, ["start", "active", "editing", "activeResting", "minimized", "summary", "restToast", "paused", "activeDone"].contains(screen) else { return }
+        guard let screen, ["start", "active", "editing", "activeResting", "minimized", "summary", "restToast", "paused", "activeDone", "activeLastSet"].contains(screen) else { return }
         tab.wrappedValue = .start
         session.cancel()
         for paused in WorkoutPause.pausedWorkouts(in: context) { session.discardPaused(paused) }
@@ -45,6 +46,9 @@ enum WorkoutDebug {
         switch screen {
         case "activeDone":
             for set in sets.prefix(2) { session.toggleSetDone(set, now: Date().addingTimeInterval(-60)) }
+            session.skipRest()
+        case "activeLastSet":
+            for set in sets.dropLast() { session.toggleSetDone(set, now: Date().addingTimeInterval(-60)) }
             session.skipRest()
         case "paused":
             for set in sets.prefix(2) { session.toggleSetDone(set, now: Date().addingTimeInterval(-60)) }

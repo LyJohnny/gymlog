@@ -241,6 +241,8 @@ enum Motion {
     /// recorded in the simulator the bar then starts ~100 ms after the green frame (80 gave ~115-145 ms).
     static let restDelay: TimeInterval = 0.05
     static func restIn(_ reduceMotion: Bool) -> Animation? { reduceMotion ? nil : .snappy(duration: 0.18) }
+    /// Finish: the workout collapses into the summary's card in ~170 ms (reference). Reduce Motion: a short fade.
+    static func finish(_ reduceMotion: Bool) -> Animation { reduceMotion ? .easeOut(duration: 0.2) : .easeIn(duration: 0.17) }
     /// `withAnimation` that respects Reduce Motion (no animation at all when it is on).
     static func perform<R>(_ reduceMotion: Bool, _ body: () throws -> R) rethrows -> R {
         guard let animation = state(reduceMotion) else { return try body() }

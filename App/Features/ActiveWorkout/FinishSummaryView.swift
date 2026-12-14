@@ -1,9 +1,12 @@
 import GymCore
 import SwiftUI
 
-/// After Finish: a short celebration on every finish (three stars that pop in over "Nice work!", stars falling behind
-/// the summary; lighter without a record, fuller with one), the workout number, name and three big numbers, a gold
-/// records banner when there is a PR, a history-style card and the PR list. Asks to update the template
+/// After Finish: a celebration on every finish, after the reference's sequence (pass 10, measured at 60 fps): the
+/// workout collapses into the history card (`WorkoutSheet`), the card pops from ~60% to full size, three stars pop in
+/// over "Nice work!" and a burst of stars spreads from the header and falls across the whole screen for a few seconds,
+/// in front of everything (never blocking a tap: Done works at once). White stars without a record, more of them
+/// and a share of gold with one. Below the header: the workout number, name and three big numbers, a gold records
+/// banner when there is a PR, the history card and the PR list. Asks to update the template
 /// when values changed and the "always update" setting is off.
 struct FinishSummaryView: View {
     @Environment(WorkoutSession.self) private var session
@@ -41,7 +44,7 @@ struct FinishSummaryView: View {
                     CelebrationHeader(record: prCount > 0, shown: shown, reduceMotion: reduceMotion)
                     hero
                     if prCount > 0 { recordBanner.staggered(3, shown: shown, reduceMotion: reduceMotion) }
-                    card.staggered(4, shown: shown, reduceMotion: reduceMotion)
+                    card.popIn(shown: shown, reduceMotion: reduceMotion)
                     if summary.templateUpdated {
                         Label("Template updated with today's values", systemImage: "checkmark.circle")
                             .appFont(14).foregroundStyle(Theme.textDim)
@@ -56,9 +59,9 @@ struct FinishSummaryView: View {
                 .accessibilityIdentifier("summaryDone")
                 .padding(16)
         }
-        // Stars on every finish (pass 9, like the reference app): more, brighter and longer with a new record.
-        .background { if !reduceMotion { FallingStars(record: prCount > 0) } }
         .background(Theme.bg)
+        // Stars on every finish, across the whole screen in front of the content (taps go through).
+        .overlay { if !reduceMotion { StarBurst(record: prCount > 0) } }
         .onAppear {
             askUpdate = summary.wouldUpdateTemplate && !summary.templateUpdated
             shown = true
@@ -156,18 +159,28 @@ struct FinishSummaryView: View {
 }
 
 private extension View {
-    /// Summary entrance (pass 8): rises 14 pt and fades in, 50 ms after the item before it; each step 0.28 s.
+    /// Summary entrance: rises 14 pt and fades in, 50 ms after the item before it; each step 0.28 s.
     /// Reduce Motion: shown at once. Hidden items still sit in the layout, so nothing shifts as they arrive.
     func staggered(_ index: Int, shown: Bool, reduceMotion: Bool) -> some View {
         let visible = shown || reduceMotion
         return self.opacity(visible ? 1 : 0)
             .offset(y: visible ? 0 : 14)
-            .animation(reduceMotion ? nil : .snappy(duration: 0.28).delay(0.12 + 0.05 * Double(index)), value: shown)
+            .animation(reduceMotion ? nil : .snappy(duration: 0.28).delay(0.1 + 0.05 * Double(index)), value: shown)
+    }
+
+    /// The history card's pop (reference: it forms where the workout collapsed, ~170 ms, then springs from ~60% to
+    /// full size by ~370 ms). Reduce Motion: shown at once.
+    func popIn(shown: Bool, reduceMotion: Bool) -> some View {
+        let visible = shown || reduceMotion
+        return self.scaleEffect(visible ? 1 : 0.6)
+            .opacity(visible ? 1 : 0)
+            .animation(reduceMotion ? nil : .spring(response: 0.3, dampingFraction: 0.62).delay(0.15), value: shown)
     }
 }
 
 /// Three stars that pop in one after another (the middle one larger) over a generic congratulation, at the top of the
-/// summary on every finish. Gold with a new record, the text colour without. Reduce Motion: shown at once.
+/// summary on every finish. Always gold, like the reference (pass 10; the record is told by the text, the falling
+/// stars and the records banner). Reduce Motion: shown at once.
 private struct CelebrationHeader: View {
     let record: Bool
     let shown: Bool
@@ -176,9 +189,9 @@ private struct CelebrationHeader: View {
     var body: some View {
         VStack(spacing: 8) {
             HStack(alignment: .bottom, spacing: 10) {
-                star(0, size: 24)
-                star(1, size: 34)
-                star(2, size: 24)
+                star(0, size: 28)
+                star(1, size: 40)
+                star(2, size: 28)
             }
             Text(record ? "New record. Nice work!" : "Nice work!")
                 .appFont(22, .bold)
@@ -195,58 +208,96 @@ private struct CelebrationHeader: View {
         let visible = shown || reduceMotion
         return Image(systemName: "star.fill")
             .font(.system(size: size, weight: .semibold))
-            .foregroundStyle(record ? Theme.gold : Theme.text)
+            .foregroundStyle(Theme.gold)
             .scaleEffect(visible ? 1 : 0.2)
             .opacity(visible ? 1 : 0)
-            .animation(reduceMotion ? nil : .spring(response: 0.36, dampingFraction: 0.55).delay(0.08 + 0.09 * Double(i)),
+            .animation(reduceMotion ? nil : .spring(response: 0.34, dampingFraction: 0.5).delay(0.03 + 0.06 * Double(i)),
                        value: shown)
             .accessibilityHidden(true)
     }
 }
 
-/// Stars falling from the top behind the summary for a few seconds, on every finish. With a record: 40 stars, a
-/// third of them bright gold, 6 s; without: 20 dimmer stars, 4 s. Not shown with Reduce Motion.
-private struct FallingStars: View {
-    private struct Star { let x, size, speed, phase, spin: Double; let bright: Bool }
+/// The finish star burst (pass 10, after the reference at 60 fps): 220 stars (300 with a record) burst from the
+/// celebration header across the screen's width in ~0.3 s, then sink slowly and spin, staying mostly in the top half,
+/// and thin out over 2.2-4 s (3-4.8 s with a record). White to grey without a record; with one, about 40%
+/// are gold. Drawn in one Canvas; the timeline stops when the last star is gone. Not shown with Reduce Motion.
+private struct StarBurst: View {
+    private struct Star {
+        let x, y: Double          // start, unit coordinates around the burst centre
+        let vx, vy: Double        // burst velocity (screen widths / heights per second), decays fast
+        let fall: Double          // gravity, screen heights / s^2
+        let size, spin, delay, life, alpha: Double
+        let gold: Bool
+    }
     private let stars: [Star]
     private let duration: Double
-    private let record: Bool
     @State private var start = Date()
+    @State private var over = false
+
+    /// Burst centre: on the three header stars (~20% down the screen).
+    private static let centre = (x: 0.5, y: 0.2)
 
     init(record: Bool) {
-        self.record = record
-        duration = record ? 6 : 4
-        stars = (0..<(record ? 40 : 20)).map { i in
-            var g = SeededRandom(seed: UInt64(i + 1))
-            return Star(x: g.next(), size: 10 + g.next() * 14, speed: 0.14 + g.next() * 0.14, phase: g.next(),
-                        spin: (g.next() - 0.5) * 120, bright: g.next() > (record ? 0.66 : 0.85))
+        let count = record ? 300 : 220
+        var g = SeededRandom(seed: record ? 7 : 3)
+        var list: [Star] = []
+        var longest = 0.0
+        for _ in 0..<count {
+            let angle = g.next() * 2 * .pi
+            let r = 0.01 + g.next() * 0.05
+            // Width units per second; the burst covers the screen's width in ~0.3 s (velocity decays fast, see body).
+            // Vertical components are scaled by width/height (~0.46) so the burst is round on screen.
+            let speed = 0.5 + pow(g.next(), 0.7) * 3.6
+            let star = Star(x: Self.centre.x + cos(angle) * r, y: Self.centre.y + sin(angle) * r * 0.46,
+                            vx: cos(angle) * speed, vy: sin(angle) * speed * 0.46,
+                            fall: 0.02 + g.next() * 0.05,
+                            size: 6 + pow(g.next(), 1.5) * 10, spin: (g.next() - 0.5) * 200,
+                            delay: g.next() * 0.08, life: (record ? 3 : 2.2) + g.next() * 1.8,
+                            alpha: 0.4 + g.next() * 0.6, gold: record && g.next() < 0.4)
+            longest = max(longest, star.delay + star.life)
+            list.append(star)
         }
+        stars = list
+        duration = longest
     }
 
     var body: some View {
-        TimelineView(.animation(paused: Date().timeIntervalSince(start) > duration)) { context in
+        TimelineView(.animation(paused: over)) { context in
             let t = context.date.timeIntervalSince(start)
-            let fade = max(0, min(1, (duration - t) / 1.5))
             Canvas { ctx, size in
-                guard fade > 0, let symbol = ctx.resolveSymbol(id: 0) else { return }
+                guard !over, let white = ctx.resolveSymbol(id: 0), let gold = ctx.resolveSymbol(id: 1) else { return }
                 for s in stars {
-                    // A burst in the top third, then falling (no wrap-around).
-                    let y = (s.phase * 0.35 - 0.12 + t * s.speed) * size.height
-                    guard y < size.height + 20 else { continue }
+                    let age = t - s.delay
+                    guard age > 0, age < s.life else { continue }
+                    // Burst: velocity decays with a 0.125 s time constant (the spread is done in ~0.3 s), then the star
+                    // sinks slowly (the reference keeps its stars around the header for ~2 s).
+                    let spread = (1 - exp(-age * 8)) / 8
+                    let x = (s.x + s.vx * spread) * size.width
+                    let y = (s.y + s.vy * spread + 0.02 * age + 0.5 * s.fall * age * age) * size.height
+                    guard y < size.height + 20, x > -20, x < size.width + 20 else { continue }
+                    let appear = min(1, age / 0.12)
+                    let fadeOut = min(1, (s.life - age) / 0.8)
                     var c = ctx
-                    c.opacity = (s.bright ? 0.8 : (record ? 0.35 : 0.25)) * fade
-                    c.translateBy(x: s.x * size.width, y: y)
-                    c.rotate(by: .degrees(s.spin * t))
-                    c.scaleBy(x: s.size / 20, y: s.size / 20)
-                    c.draw(symbol, at: .zero)
+                    c.opacity = s.alpha * min(appear, fadeOut)
+                    c.translateBy(x: x, y: y)
+                    c.rotate(by: .degrees(s.spin * age))
+                    let scale = s.size / 20 * (0.4 + 0.6 * appear)
+                    c.scaleBy(x: scale, y: scale)
+                    c.draw(s.gold ? gold : white, at: .zero)
                 }
             } symbols: {
-                Image(systemName: "star.fill").font(.system(size: 20)).foregroundStyle(Theme.gold).tag(0)
+                Image(systemName: "star.fill").font(.system(size: 20)).foregroundStyle(Theme.text).tag(0)
+                Image(systemName: "star.fill").font(.system(size: 20)).foregroundStyle(Theme.gold).tag(1)
             }
         }
         .allowsHitTesting(false)
         .accessibilityHidden(true)
         .ignoresSafeArea()
+        // Stop the per-frame timeline once the last star is gone.
+        .task {
+            try? await Task.sleep(for: .seconds(duration))
+            over = true
+        }
     }
 }
 

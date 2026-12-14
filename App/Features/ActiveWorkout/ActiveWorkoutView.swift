@@ -11,12 +11,15 @@ struct WorkoutSheet: View {
         Group {
             if let summary = session.presentedSummary {
                 FinishSummaryView(summary: summary)
-                    // Finish (pass 8): the workout steps back as the summary rises into place, in the reference's
-                    // spirit (its sheet shrinks into the history card). Reduce Motion: a plain cross-fade.
-                    .transition(reduceMotion ? .opacity : .scale(scale: 0.94, anchor: .top).combined(with: .opacity))
+                    // Finish (pass 10, as in the reference): the workout shrinks and fades into the history card
+                    // (~170 ms) while the summary appears around it; the card then pops to full size and the stars
+                    // burst (FinishSummaryView). Reduce Motion: a plain cross-fade.
+                    .transition(.opacity)
             } else if let workout = session.activeWorkout {
                 ActiveWorkoutView(workout: workout)
-                    .transition(reduceMotion ? .opacity : .scale(scale: 0.96, anchor: .top).combined(with: .opacity))
+                    .transition(reduceMotion ? .opacity : .asymmetric(
+                        insertion: .scale(scale: 0.96, anchor: .top).combined(with: .opacity),
+                        removal: .scale(scale: 0.55, anchor: UnitPoint(x: 0.5, y: 0.62)).combined(with: .opacity)))
             } else {
                 Theme.bg
             }
@@ -286,7 +289,7 @@ struct ActiveWorkoutView: View {
 
     private func finish(discard: Bool) {
         screen.focus = nil
-        Motion.perform(reduceMotion) { _ = session.finish(discardUnfinished: discard) }
+        withAnimation(Motion.finish(reduceMotion)) { _ = session.finish(discardUnfinished: discard) }
     }
 }
 
