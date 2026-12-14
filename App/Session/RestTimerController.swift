@@ -70,17 +70,17 @@ final class PersistingRestTimerController: RestTimerController {
                 RestNotifications.update(for: self.store.load())
             }
         }
-        // After the tick animation (pass 10): the sync reads the store and updates the activity on the main thread
-        // (~25 ms in the simulator), which would land in the tick's first frames.
-        scheduleSync(after: 0.35)
+        // No delay of its own: a tick's rest reaches here only with the tick's deferred save, after the animation
+        // (WorkoutSession holds it), so leaving the app, Finish and Cancel always sync at once.
+        scheduleSync()
     }
 
-    /// One Live Activity sync per run-loop turn (or after `delay`), after the caller's save (WorkoutSession changes the
-    /// timer, then saves).
-    private func scheduleSync(after delay: TimeInterval = 0) {
+    /// One Live Activity sync per run-loop turn, after the caller's save (WorkoutSession changes the timer, then
+    /// saves).
+    private func scheduleSync() {
         guard !syncScheduled else { return }
         syncScheduled = true
-        DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+        DispatchQueue.main.async { [weak self] in
             guard let self else { return }
             self.syncScheduled = false
             Task { await self.syncNow() }

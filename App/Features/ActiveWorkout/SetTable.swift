@@ -459,8 +459,9 @@ struct SetRow: View {
             let tickedAt = Date()
             session.toggleSetDone(set, now: tickedAt, haptics: false, saveAfterAnimation: true, startsRest: false)
             DispatchQueue.main.asyncAfter(deadline: .now() + Motion.restDelay) {
-                guard set.isCompleted else { return }
+                guard !set.isDeleted, set.isCompleted else { return }
                 withAnimation(Motion.restIn(reduceMotion)) {
+                    if screen.focus != nil { screen.focusClearedByTick = true }
                     screen.focus = nil
                     session.startRest(after: set, now: tickedAt)
                 }

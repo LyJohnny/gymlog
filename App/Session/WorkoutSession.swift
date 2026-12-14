@@ -70,7 +70,12 @@ final class WorkoutSession {
         isExpanded = activeWorkout != nil
         plannedEnd = activeWorkout.flatMap { PlannedEndStore().load(for: $0.id) }
         let saved = activeWorkout == nil ? nil : self.timer.loadPersisted()
-        if let saved, saved.isFinished(), !saved.isPaused {
+        reportedTimer = saved
+        if let saved, !keepsRestored(saved) {
+            // Its tick never reached the disk (killed inside the deferred save): drop it and its notification.
+            restTimer = saved
+            setTimer(nil)
+        } else if let saved, saved.isFinished(), !saved.isPaused {
             // The rest ran out while the app was not running: it was taken in full.
             restTimer = saved
             set(id: saved.setID)?.restTakenSeconds = Int(saved.total)
@@ -94,8 +99,12 @@ final class WorkoutSession {
         let workout = QuickSet.activeWorkout(in: context)
         if workout?.persistentModelID != activeWorkout?.persistentModelID { activeWorkout = workout; previousCache = [:] }
         // Set values need no refetch: intents write through the app's main context (SharedStoreAccess.appContainer).
+        // A tick still waiting for its save holds its rest in memory only: save first so the store is current.
+        if deferred.isPending { save() }
         let stored = activeWorkout == nil ? nil : RestTimerStore().load()
+        reportedTimer = stored
         if stored != restTimer { restTimer = stored }
+        if let stored, !keepsRestored(stored) { setTimer(nil) }
         scheduleCompletion()
         notifyChanged()
     }
@@ -294,11 +303,11 @@ final class WorkoutSession {
         if commit { save() }
     }
 
-    /// Saves values typed with `commit: false`, if there are any. `waitForPending` (focus moving on): when a tick's
-    /// save is already due within 0.35 s (`saveSoon`), leave it to that one, so the tick animation is not interrupted.
-    func commitPendingEdits(waitForPending: Bool = false) {
-        guard context.hasChanges else { return }
-        if waitForPending, pendingSave != nil { return }
+    /// Saves values typed with `commit: false` and a tick still waiting for its deferred save (`saveSoon`), if any.
+    /// Runs on focus changes and when the app leaves the foreground; a pending deferred save is run now, not skipped
+    /// (pass 10 verifier), which also reports a held rest timer (store, notification, Live Activity).
+    func commitPendingEdits() {
+        guard deferred.mustSaveOnLeavingForeground(hasChanges: context.hasChanges) else { return }
         save()
     }
 
@@ -367,6 +376,8 @@ final class WorkoutSession {
     /// `startRest(after:now:)` a moment later (`Motion.restDelay`), as the reference does.
     func toggleSetDone(_ set: SetEntry, now: Date = Date(), haptics: Bool = true, saveAfterAnimation: Bool = false,
                        startsRest: Bool = true) {
+        // Armed before the changes so a timer change below waits for the same save as the tick.
+        if saveAfterAnimation { saveSoon() }
         if set.isCompleted {
             if haptics { Haptics.uncheck() }
             set.completedAt = nil
@@ -380,7 +391,7 @@ final class WorkoutSession {
             if haptics { Haptics.check() }
             if startsRest { startRest(after: set, now: now, save: false) }
         }
-        if saveAfterAnimation { saveSoon() } else { save() }
+        if !saveAfterAnimation { save() }
     }
 
     /// The rest that follows a checked set: its own rest time from `now` (the tick), or no timer when its rest is off.
@@ -518,9 +529,10 @@ final class WorkoutSession {
     // MARK: Private
 
     private func setTimer(_ new: RestTimerState?) {
-        let old = restTimer
         restTimer = new
-        timer.restTimerDidChange(from: old, to: new)
+        // While a tick's save is pending the change stays in memory (the UI shows it); `save()` reports it, so the
+        // stored rest never runs ahead of the stored tick.
+        if deferred.timerChanged() { reportTimer() }
         scheduleCompletion()
         notifyChanged()
     }
@@ -554,6 +566,7 @@ final class WorkoutSession {
     private func restDidComplete(_ state: RestTimerState) {
         // A lock-screen/watch command may have replaced the timer behind our back (e.g. Done on the next set started a
         // new rest): never clear a timer we were not watching.
+        if deferred.isPending { save() }
         guard RestTimerStore().load() == state else { reloadRestTimerFromStore(); return }
         let late = -state.endsAt.timeIntervalSinceNow
         set(id: state.setID)?.restTakenSeconds = Int(state.total)
@@ -633,19 +646,33 @@ final class WorkoutSession {
     }
 
     private var pendingSave: Task<Void, Never>?
+    private var deferred = DeferredSave()
+    /// The rest timer last handed to the controller (stored in the App Group, notification, Live Activity).
+    private var reportedTimer: RestTimerState?
+
+    private func reportTimer() {
+        let old = reportedTimer
+        reportedTimer = restTimer
+        timer.restTimerDidChange(from: old, to: restTimer)
+    }
+
+    /// A restored rest (launch, return to the foreground) is kept only if its set is still checked (`RestRestore`).
+    private func keepsRestored(_ state: RestTimerState) -> Bool {
+        RestRestore.keep(state, ownerCompleted: state.setID.map { set(id: $0)?.isCompleted ?? false })
+    }
 
     /// Saves once the tick animation is over (pass 10; the check button only). Saving in the tap put the save itself
     /// (~10-15 ms in the simulator) and the refresh it sets off in the pages under the sheet (History re-fetching
     /// ~1,350 workouts, Start's cards) into the tick's first frames. Any other save in the meantime saves this change
     /// too (and cancels this one), and leaving the app saves pending changes (`commitPendingEdits` on scene phase), so
-    /// a tick is on disk within 0.35 s.
+    /// a tick is on disk within 0.35 s. A fixed deadline (`DeferredSave`): ticking again before it never pushes it
+    /// back, and a rest timer started meanwhile is stored with that save, not before it.
     private func saveSoon() {
-        pendingSave?.cancel()
+        guard let deadline = deferred.requestSave(now: Date()) else { return }
         pendingSave = Task { [weak self] in
-            try? await Task.sleep(for: .milliseconds(350))
+            try? await Task.sleep(for: .seconds(max(0, deadline.timeIntervalSinceNow)))
             guard !Task.isCancelled, let self else { return }
-            self.pendingSave = nil
-            if self.context.hasChanges { self.save() }
+            self.save()
         }
     }
 
@@ -655,6 +682,7 @@ final class WorkoutSession {
         pendingSave?.cancel()
         pendingSave = nil
         context.saveOrReport()
+        if deferred.didSave() { reportTimer() }
         notifyChanged()
     }
 }

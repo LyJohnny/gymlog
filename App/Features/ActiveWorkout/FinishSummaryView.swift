@@ -15,6 +15,9 @@ struct FinishSummaryView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// Flips on appear: the numbers and cards come in one after another (`staggered`).
     @State private var shown = false
+    /// Off for the first 0.5 s: a double tap on Finish must not land its second tap on Share or Close, which sit
+    /// where Finish was (pass 10 verifier). Done, at the bottom, is live at once.
+    @State private var headerArmed = false
 
     private var workout: Workout { summary.workout }
     private var prSets: [(String, SetEntry)] {
@@ -39,6 +42,14 @@ struct FinishSummaryView: View {
             }
             .padding(.horizontal, 12)
             .padding(.top, 10)
+            .overlay {
+                // Swallows taps (instead of passing them to the screen behind) until armed.
+                if !headerArmed { Color.clear.contentShape(Rectangle()).onTapGesture {}.accessibilityHidden(true) }
+            }
+            .task {
+                try? await Task.sleep(for: .milliseconds(500))
+                headerArmed = true
+            }
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     CelebrationHeader(record: prCount > 0, shown: shown, reduceMotion: reduceMotion)

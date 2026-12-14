@@ -38,6 +38,9 @@ struct WorkoutSheet: View {
 final class WorkoutScreenState {
     /// The focused number pill (custom keypad is up), nil = none.
     var focus: SetField?
+    /// Set by the check button when it clears `focus` itself: that focus change has nothing to save but the tick,
+    /// whose own save is already due (fixed deadline, ~0.3 s), so it does not save again inside the tick animation.
+    @ObservationIgnored var focusClearedByTick = false
     var editor: KeypadEditor?
     var showsRPE = false
     /// Timer panel opened with the header button.
@@ -89,8 +92,9 @@ struct ActiveWorkoutView: View {
                 }
                 .onChange(of: screen.focus) { _, focus in
                     // Keypad digits stay in memory while one field is focused; moving on (Next, another field,
-                    // hide, check) saves them once (a check: with the tick's own save, just after its animation).
-                    session.commitPendingEdits(waitForPending: true)
+                    // hide) saves them once, together with a tick still waiting for its deferred save. The check
+                    // button's own clear is covered by the tick's save (`focusClearedByTick`).
+                    if screen.focusClearedByTick { screen.focusClearedByTick = false } else { session.commitPendingEdits() }
                     guard let focus else { return }
                     withAnimation { proxy.scrollTo(focus.setID) }
                 }
