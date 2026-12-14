@@ -157,7 +157,7 @@ struct StartView: View {
                     } else {
                         // Quiet: he starts nearly every workout from a template.
                         Button { requestStart(nil) } label: {
-                            Label("Start an Empty Workout", systemImage: "plus")
+                            Label("Start an Empty Workout", systemImage: "play.circle")
                         }
                         .buttonStyle(.primary(.tint))
                         .accessibilityIdentifier("startEmpty")
