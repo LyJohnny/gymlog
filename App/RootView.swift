@@ -105,10 +105,7 @@ private struct RootTabs: View {
                     MiniBarSlot(model: pager)
                         .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
-                GymTabBar(selection: tab, model: pager, pageWidth: pageWidth) { t in
-                    pager.jump()
-                    tab = t
-                }
+                GymTabBar(selection: tab, model: pager, pageWidth: pageWidth, onSelect: select)
             }
             .padding(.bottom, GymTabBar.bottomGap)
             // Measured from the screen's bottom edge, plus 8 pt of air above the topmost capsule.
@@ -123,6 +120,14 @@ private struct RootTabs: View {
             // A field focused on the page that left (History or Exercises search) must not keep the keyboard up.
             UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
         }
+        #if DEBUG
+        .task { await FrameStats.playTabTaps(select) }
+        #endif
+    }
+
+    private func select(_ t: AppTab) {
+        pager.jump()
+        tab = t
     }
 
     @ViewBuilder private func screen(_ t: AppTab) -> some View {

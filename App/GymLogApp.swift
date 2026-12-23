@@ -48,16 +48,32 @@ enum Boot {
 
     /// Backs up the store when this is a new build, then opens it. Never deletes, resets or moves the store file.
     @MainActor static func open() -> Boot {
+        #if DEBUG
+        LaunchTrace.watchMainThread()
+        LaunchTrace.mark("open: start")
+        #endif
         AppStore.backupBeforeOpen()
+        #if DEBUG
+        LaunchTrace.mark("open: file copy checked")
+        #endif
         do {
             let container = try AppStore.makeContainer()
+            #if DEBUG
+            LaunchTrace.mark("open: container")
+            #endif
             SharedStoreAccess.isReplacing = false
             SharedStoreAccess.appContainer = container // lock-screen intents write through the app's main context
             let session = WorkoutSession(context: container.mainContext)
+            #if DEBUG
+            LaunchTrace.mark("open: session")
+            #endif
             // Here, not when a screen appears: iOS also starts the app in the background. Both take the new store when a
             // restored backup reopens it.
             PhoneWatchBridge.shared.start(session: session)
             BackupCenter.shared.start(container: container)
+            #if DEBUG
+            LaunchTrace.mark("open: bridge + backups")
+            #endif
             return .ready(container, session)
         } catch {
             NSLog("[store] open failed: \(error)")

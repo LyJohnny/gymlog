@@ -249,7 +249,13 @@ final class PagerController: UIViewController {
         hosts[t] = host
         states[t] = state
         layoutPages()
+        #if DEBUG
+        LaunchTrace.mark("page \(t.id): made")
+        #endif
         host.view.layoutIfNeeded()
+        #if DEBUG
+        LaunchTrace.mark("page \(t.id): laid out")
+        #endif
     }
 
     /// Flips `isActiveTab` to the selected page, only while the pages are at rest: screens refresh when they become
@@ -301,6 +307,9 @@ final class PagerController: UIViewController {
         super.viewDidAppear(animated)
         guard !prewarmed else { return }
         prewarmed = true
+        #if DEBUG
+        LaunchTrace.mark("tabs on screen")
+        #endif
         prewarmNext(after: 0.8)
     }
 
