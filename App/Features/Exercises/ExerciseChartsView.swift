@@ -8,6 +8,7 @@ struct ExerciseChartsView: View {
 
     let points: [HistoryStats.SessionPoint]
     @State private var range: Range = .threeMonths
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     private var visible: [HistoryStats.SessionPoint] {
         let cal = Calendar.current
@@ -22,13 +23,15 @@ struct ExerciseChartsView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            PillPicker(selection: $range, items: Range.allCases.map { ($0, $0.rawValue) })
+            if !points.isEmpty { PillPicker(selection: $range, items: Range.allCases.map { ($0, $0.rawValue) }) }
 
             let data = visible
             if points.isEmpty {
-                empty("No sessions yet. Charts appear after you finish a workout with this exercise.")
+                EmptyStateView(icon: "chart.xyaxis.line", title: "No charts yet",
+                               hint: "They appear after you finish a workout with this exercise.")
             } else if data.isEmpty {
-                empty("No sessions in this range. Try 1Y or All.")
+                EmptyStateView(icon: "chart.xyaxis.line", title: "No sessions in this range",
+                               hint: range == .threeMonths ? "Try 1Y or All." : "Try All.")
             } else {
                 chart("Best Set (Est. 1RM)", unit: "lb", data.compactMap { p in p.bestOneRM.map { (p.date, $0) } },
                       emptyNote: "Every set had more than 12 reps, so there is no 1RM estimate.")
@@ -39,18 +42,10 @@ struct ExerciseChartsView: View {
         }
     }
 
-    private func empty(_ text: String) -> some View {
-        Text(text)
-            .foregroundStyle(Theme.textDim)
-            .frame(maxWidth: .infinity)
-            .padding(.top, 40)
-    }
-
     private func chart(_ title: String, unit: String, _ values: [(Date, Double)], emptyNote: String = "") -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .firstTextBaseline) {
-                Text(title).appFont(17, .semibold).foregroundStyle(Theme.text)
-                Spacer()
+            AdaptiveStack {
+                Text(title).appFont(17, .semibold).foregroundStyle(Theme.text).frame(maxWidth: .infinity, alignment: .leading)
                 if let last = values.last {
                     Text("\(Fmt.weight(last.1.rounded())) \(unit)")
                         .appFont(15, .semibold, mono: true).foregroundStyle(Theme.accent)
@@ -70,7 +65,7 @@ struct ExerciseChartsView: View {
                 }
                 .chartYScale(domain: .automatic(includesZero: false))
                 .chartXAxis {
-                    AxisMarks(values: .automatic(desiredCount: 4)) { _ in
+                    AxisMarks(values: .automatic(desiredCount: typeSize.isAccessibilitySize ? 2 : 4)) { _ in
                         AxisGridLine().foregroundStyle(Theme.field)
                         AxisValueLabel(format: range == .threeMonths ? .dateTime.month(.abbreviated).day()
                                                                      : .dateTime.month(.abbreviated).year(.twoDigits))
@@ -85,6 +80,8 @@ struct ExerciseChartsView: View {
                         }
                     }
                 }
+                // Axis labels stop growing before they run into each other; the value above the chart keeps growing.
+                .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                 .frame(height: 170)
             }
         }

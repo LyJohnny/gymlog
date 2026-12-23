@@ -76,20 +76,63 @@ struct FilterChipLabel: View {
     }
 }
 
-/// "1", "W", "D", "F" set marker coloured like the active-workout screen.
-struct SetMarker: View {
-    let set: SetEntry
-    let number: Int
+/// The one empty state of History and the exercise detail tabs: icon, one plain line, one hint, and optionally a button.
+struct EmptyStateView<Action: View>: View {
+    let icon: String
+    let title: String
+    let hint: String
+    @ViewBuilder var action: Action
 
     var body: some View {
-        Text(set.type.letter ?? "\(number)")
+        VStack(spacing: 8) {
+            Image(systemName: icon).font(.system(size: 32)).accessibilityHidden(true)
+            Text(title).appFont(16, .semibold)
+            Text(hint).appFont(14)
+            action
+        }
+        .multilineTextAlignment(.center)
+        .padding(.horizontal, 24)
+        .foregroundStyle(Theme.textDim)
+        .frame(maxWidth: .infinity)
+        .padding(.top, 80)
+    }
+}
+
+extension EmptyStateView where Action == EmptyView {
+    init(icon: String, title: String, hint: String) { self.init(icon: icon, title: title, hint: hint) { EmptyView() } }
+}
+
+/// Side by side, or stacked from the left at accessibility text sizes, where two columns would break words and numbers.
+struct AdaptiveStack<Content: View>: View {
+    var spacing: CGFloat = 8
+    @ViewBuilder var content: Content
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+                                                  : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: spacing))
+        layout { content }
+    }
+}
+
+/// "1", "W", "D", "F" set marker coloured like the active-workout screen.
+struct SetMarker: View {
+    let type: SetType
+    let number: Int
+
+    init(type: SetType, number: Int) { self.type = type; self.number = number }
+    init(set: SetEntry, number: Int) { self.init(type: set.type, number: number) }
+
+    var body: some View {
+        Text(type.letter ?? "\(number)")
             .appFont(15, .semibold)
             .foregroundStyle(color)
-            .frame(width: 28)
+            .fixedSize()
+            .frame(minWidth: 28)
     }
 
     private var color: Color {
-        switch set.type {
+        switch type {
         case .normal: Theme.text
         case .warmup: Theme.warmup
         case .drop: Theme.drop

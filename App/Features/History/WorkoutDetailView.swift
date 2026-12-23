@@ -14,6 +14,9 @@ struct WorkoutDetailView: View {
     @Environment(\.modelContext) private var context
     @Environment(WorkoutSession.self) private var session
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var typeSize
+    /// Accessibility text sizes: columns become lines, so numbers and words never break.
+    private var stacked: Bool { typeSize.isAccessibilitySize }
 
     init(workout: Workout, startEditing: Bool = false) {
         self.workout = workout
@@ -75,7 +78,7 @@ struct WorkoutDetailView: View {
                         .appFont(26, .bold)
                         .foregroundStyle(Theme.text)
                     Label(HistoryFmt.dateTime(workout.startedAt), systemImage: "calendar")
-                    HStack(spacing: 18) {
+                    AdaptiveStack(spacing: 18) {
                         Label(Fmt.duration(workout.duration()), systemImage: "clock.fill")
                         Label("\(Fmt.weight(Stats.volume(workout))) lb", systemImage: "scalemass.fill")
                         let prs = Stats.prCount(workout)
@@ -123,7 +126,7 @@ struct WorkoutDetailView: View {
                 NavigationLink {
                     ExerciseDetailView(exercise: exercise)
                 } label: {
-                    Text(exercise.name).appFont(17, .semibold).foregroundStyle(Theme.accent)
+                    Text(exercise.name).appFont(17, .semibold).foregroundStyle(Theme.accent).multilineTextAlignment(.leading)
                 }
             } else {
                 Text("Deleted exercise").appFont(17, .semibold).foregroundStyle(Theme.textDim)
@@ -131,14 +134,16 @@ struct WorkoutDetailView: View {
             if !entry.notes.isEmpty {
                 Text(entry.notes).appFont(14).foregroundStyle(Theme.textDim)
             }
-            HStack {
-                Text("Set").frame(width: 28)
-                Text("Weight × Reps").frame(maxWidth: .infinity, alignment: .leading)
-                Text("1RM").frame(width: 50, alignment: .trailing)
-                Text("Rest").frame(width: 84, alignment: .trailing)
+            if !stacked {
+                HStack {
+                    Text("Set").frame(width: 28)
+                    Text("Weight × Reps").frame(maxWidth: .infinity, alignment: .leading)
+                    Text("1RM").frame(width: 50, alignment: .trailing)
+                    Text("Rest").frame(width: 84, alignment: .trailing)
+                }
+                .appFont(13, .semibold)
+                .foregroundStyle(Theme.textDim)
             }
-            .appFont(13, .semibold)
-            .foregroundStyle(Theme.textDim)
             let sets = entry.sortedSets
             ForEach(Array(sets.enumerated()), id: \.element.id) { index, set in
                 setRow(set, number: sets[..<index].filter { $0.type != .warmup }.count + 1)
@@ -149,19 +154,26 @@ struct WorkoutDetailView: View {
     }
 
     private func setRow(_ set: SetEntry, number: Int) -> some View {
-        VStack(alignment: .leading, spacing: 3) {
-            HStack {
+        let oneRM = Stats.oneRepMax(weight: set.weight ?? 0, reps: set.reps ?? 0)
+            .flatMap { $0 > 0 && set.type != .warmup ? Fmt.weight($0.rounded()) : nil }
+        return VStack(alignment: .leading, spacing: 3) {
+            HStack(alignment: stacked ? .firstTextBaseline : .center) {
                 SetMarker(set: set, number: number)
+                let columns = stacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2)) : AnyLayout(HStackLayout())
+                columns {
                 Text(setText(set))
                     .appFont(15, .semibold, mono: true)
                     .foregroundStyle(set.isCompleted ? Theme.text : Theme.textDim)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .accessibilityIdentifier("detailSet-\(set.workoutExercise?.order ?? 0)-\(set.order)")
-                Text(Stats.oneRepMax(weight: set.weight ?? 0, reps: set.reps ?? 0)
-                        .flatMap { $0 > 0 && set.type != .warmup ? Fmt.weight($0.rounded()) : nil } ?? "-")
-                    .frame(width: 50, alignment: .trailing)
-                Text(restText(set))
-                    .frame(width: 84, alignment: .trailing)
+                if stacked {
+                    if let oneRM { Text("1RM \(oneRM)") }
+                    if restText(set) != "-" { Text("Rest \(restText(set))") }
+                } else {
+                    Text(oneRM ?? "-").frame(width: 50, alignment: .trailing)
+                    Text(restText(set)).frame(width: 84, alignment: .trailing)
+                }
+                }
             }
             .appFont(14, mono: true)
             .foregroundStyle(Theme.textDim)
@@ -199,6 +211,8 @@ struct WorkoutDetailView: View {
         var weight: String
         var reps: String
         var deleted = false
+        /// The weight to save: the stored one while its text is untouched (the field shows it rounded), else what was typed.
+        var savedWeight: Double? { weight == model.weight.map(Fmt.plain) ?? "" ? model.weight : ValueLimits.parseWeight(weight) }
         var id: UUID { model.id }
     }
 
@@ -245,20 +259,23 @@ struct WorkoutDetailView: View {
                 Section(entry.entry.exercise?.name ?? "Deleted exercise") {
                     ForEach($entry.sets) { $set in
                         if !set.deleted {
-                            HStack(spacing: 10) {
+                            // Accessibility text sizes: the fields go one above the other and grow with the text.
+                            let layout = stacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
+                                                 : AnyLayout(HStackLayout(spacing: 10))
+                            layout {
                                 SetMarker(set: set.model, number: number(of: set, in: entry))
                                 TextField("lb", text: $set.weight)
                                     .keyboardType(.decimalPad)
                                     .multilineTextAlignment(.center)
-                                    .frame(width: 80, height: 34)
+                                    .frame(width: stacked ? 200 : 80).frame(minHeight: 34)
                                     .background(Theme.field, in: RoundedRectangle(cornerRadius: Theme.fieldRadius, style: .continuous))
                                 Text("lb  x").foregroundStyle(Theme.textDim)
                                 TextField("reps", text: $set.reps)
                                     .keyboardType(.numberPad)
                                     .multilineTextAlignment(.center)
-                                    .frame(width: 60, height: 34)
+                                    .frame(width: stacked ? 200 : 60).frame(minHeight: 34)
                                     .background(Theme.field, in: RoundedRectangle(cornerRadius: Theme.fieldRadius, style: .continuous))
-                                Spacer()
+                                if !stacked { Spacer() }
                                 Button(role: .destructive) { set.deleted = true } label: {
                                     Image(systemName: "trash").frame(width: 44, height: 44)
                                 }
@@ -307,7 +324,7 @@ struct WorkoutDetailView: View {
                     e.entry.sets.removeAll { $0.id == s.model.id }
                     context.delete(s.model)
                 } else {
-                    s.model.weight = ValueLimits.parseWeight(s.weight)
+                    s.model.weight = s.savedWeight
                     s.model.reps = Int(s.reps)
                 }
             }
