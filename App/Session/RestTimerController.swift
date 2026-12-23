@@ -42,6 +42,8 @@ final class PersistingRestTimerController: RestTimerController {
         })
         observers.append(center.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.scheduleSync() }
+            // Notifications may just have been allowed (the system prompt, or Settings) with a rest already running.
+            RestNotifications.updateFromStore()
         })
         observers.append(center.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { _ in
             WidgetCenter.shared.reloadAllTimelines()
@@ -64,11 +66,8 @@ final class PersistingRestTimerController: RestTimerController {
         RestNotifications.update(for: new)
         feedback.arm(new)
         if old == nil, new != nil {
-            // First rest timer ever: ask for notifications, then schedule again in case the first add was dropped.
-            Task {
-                await RestNotifications.requestPermissionIfNeeded()
-                RestNotifications.update(for: self.store.load())
-            }
+            // First rest timer ever: ask for notifications (schedules this rest again once allowed).
+            Task { await RestNotifications.requestPermissionIfNeeded() }
         }
         // No delay of its own: a tick's rest reaches here only with the tick's deferred save, after the animation
         // (WorkoutSession holds it), so leaving the app, Finish and Cancel always sync at once.

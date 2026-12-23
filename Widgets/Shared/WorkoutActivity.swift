@@ -55,8 +55,8 @@ extension WorkoutActivityAttributes.ContentState {
         }
     }
 
-    /// A running rest goes stale when it ends, so a killed app never leaves a wrong countdown on the lock screen
-    /// (the view falls back to the workout layout once stale).
+    /// A running rest goes stale when it ends, so the view falls back to the workout layout without the app. iOS does
+    /// that at the earliest 120 s after the last update, so a shorter rest sits at 0:00 until then (`LiveActivityCard`).
     var staleDate: Date? {
         guard let rest, rest.pausedRemaining == nil else { return nil }
         return rest.endsAt
@@ -100,29 +100,22 @@ enum RestNotifications {
     private static let queue = DispatchQueue(label: "gymlog.rest-notifications")
 
     /// Schedules (same identifier, so it replaces) or removes the notification for `state`.
-    static func update(for state: RestTimerState?, now: Date = Date()) {
-        queue.async { apply(state, now: now) }
+    static func update(for state: RestTimerState?) {
+        queue.async { apply(state) }
     }
 
-    private static func apply(_ state: RestTimerState?, now: Date) {
-        let center = UNUserNotificationCenter.current()
-        guard let state, let fire = RestNotice.fireDate(for: state, now: now) else {
-            // Pending only: when the rest ends naturally the app clears its timer at that same moment, and removing the
-            // delivered one too wiped the banner the instant it appeared (seen in the simulator).
-            center.removePendingNotificationRequests(withIdentifiers: [RestNotice.identifier])
-            return
-        }
-        let content = UNMutableNotificationContent()
-        content.title = RestNotice.title
-        content.body = RestNotice.body(for: state)
-        content.sound = .default
-        content.interruptionLevel = .timeSensitive
-        content.threadIdentifier = "rest"
-        let trigger = UNTimeIntervalNotificationTrigger(timeInterval: max(1, fire.timeIntervalSinceNow), repeats: false)
-        center.add(UNNotificationRequest(identifier: RestNotice.identifier, content: content, trigger: trigger))
+    /// The same for the stored rest, read on the queue so a change queued meanwhile always wins. Safe to repeat.
+    static func updateFromStore() {
+        queue.async { apply(RestTimerStore().load()) }
     }
 
-    /// Asks once (first rest timer); later calls are no-ops.
+    private static func apply(_ state: RestTimerState?) {
+        let cardUp = Activity<WorkoutActivityAttributes>.activities.contains { $0.activityState == .active || $0.activityState == .stale }
+        RestNotice.apply(state, cardShowsNext: cardUp, to: UNUserNotificationCenter.current())
+    }
+
+    /// Asks once (workout start or first rest timer); later calls are no-ops. iOS drops what was scheduled before the
+    /// answer, so a rest already running is scheduled again after it.
     static func requestPermissionIfNeeded() async {
         let center = UNUserNotificationCenter.current()
         guard await center.notificationSettings().authorizationStatus == .notDetermined else { return }
@@ -131,7 +124,8 @@ enum RestNotifications {
         // Simulator checks driven by simctl cannot tap the system prompt: quiet (provisional) permission instead.
         if UserDefaults.standard.bool(forKey: "gymlogProvisionalNotifications") { options.insert(.provisional) }
         #endif
-        _ = try? await center.requestAuthorization(options: options)
+        guard (try? await center.requestAuthorization(options: options)) == true else { return }
+        updateFromStore()
     }
 }
 
@@ -154,7 +148,9 @@ enum LiveActivitySync {
         let current = activities.first { $0.attributes.workoutID == progress.workoutID }
         if current == nil, ActivityAuthorizationInfo().areActivitiesEnabled {
             // Only succeeds while the app is in the foreground (workouts are started there).
-            _ = try? Activity.request(attributes: WorkoutActivityAttributes(workoutID: progress.workoutID), content: content)
+            if (try? Activity.request(attributes: WorkoutActivityAttributes(workoutID: progress.workoutID), content: content)) != nil {
+                RestNotifications.updateFromStore() // a rest scheduled before the card was up still names the next set
+            }
         }
         for a in activities where a.attributes.workoutID != progress.workoutID {
             await a.end(nil, dismissalPolicy: .immediate)
@@ -186,7 +182,7 @@ enum LockScreenActions {
               case .completed(let timer) = (try? QuickSet.complete(setID: id, in: context, currentTimer: store.load(), now: now))
         else { return } // already done / not found: replays are harmless
         store.save(timer)
-        RestNotifications.update(for: timer, now: now)
+        RestNotifications.update(for: timer)
         await finish(timer: timer, now: now)
     }
 

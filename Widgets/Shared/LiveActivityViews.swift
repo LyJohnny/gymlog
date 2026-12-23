@@ -19,19 +19,24 @@ enum WidgetColors {
     static let onAccent = hex(0x06121F)
     static let good = hex(0x34D17A)
     static let onGood = hex(0x06210F)
-    static let streak = hex(0xFFA43A)
+    static let streak = hex(0xFFC233) // the app's gold
 }
 
 typealias WorkoutActivityState = WorkoutActivityAttributes.ContentState
 
 extension WorkoutActivityState {
-    /// The rest to draw: running and not yet stale, or paused.
+    /// The rest to draw: running and not over, or paused.
     func visibleRest(isStale: Bool) -> Rest? {
-        guard let rest else { return nil }
-        return rest.pausedRemaining != nil || !isStale ? rest : nil
+        guard let rest, LiveActivityCard.showsRest(endsAt: rest.endsAt, isPaused: rest.pausedRemaining != nil, isStale: isStale)
+        else { return nil }
+        return rest
     }
 
-    var setsLine: String { "\(setsDone) of \(setsTotal) sets" }
+    /// "3 of 12 sets", plus the workout's name when it says more than the exercise's.
+    func setsLine(isStale: Bool) -> String {
+        let sets = "\(setsDone) of \(setsTotal) sets"
+        return LiveActivityCard.distinctWorkoutName(workoutName, exercise: shownExercise(isStale: isStale)).map { "\(sets) · \($0)" } ?? sets
+    }
 
     /// The exercise to name (pass 8): while a rest shows, the one just ticked; otherwise the next set's (also when a
     /// rest ran out in the background and the state went stale), else the last one done. nil = "GymLog".
@@ -39,20 +44,18 @@ extension WorkoutActivityState {
         if visibleRest(isStale: isStale) == nil, !nextExercise.isEmpty { return nextExercise }
         return exercise
     }
-    var upNextLine: String {
-        if nextSetID == nil { return "All sets done" }
-        return nextSetText.isEmpty ? nextExercise : nextSetText
-    }
 }
 
-/// Lock screen / banner layout (like the reference: app name + Skip, countdown bar, "Next set: ...").
+/// Lock screen / banner layout: exercise, countdown bar while resting, and the next set with its Done button. Done is
+/// there during the rest too, because the card cannot redraw itself when a short rest ends (`LiveActivityCard`).
 struct WorkoutLockScreenView: View {
     let state: WorkoutActivityState
     var isStale = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
+        let rest = state.visibleRest(isStale: isStale)
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
                 // The exercise being done in place of the app name; a long name truncates and never pushes the
                 // button (the countdown has its own row).
                 Label {
@@ -64,57 +67,99 @@ struct WorkoutLockScreenView: View {
                 }
                 .font(.headline)
                 .foregroundStyle(WidgetColors.text)
-                Spacer(minLength: 8)
-                ActivityButton(state: state, isStale: isStale)
-                    .layoutPriority(1)
+                Spacer(minLength: 0)
+                if rest != nil {
+                    ActivityButton(state: state, isStale: isStale).layoutPriority(1)
+                } else {
+                    ActivityElapsed(state: state)
+                }
             }
-            if let rest = state.visibleRest(isStale: isStale) {
+            if let rest {
                 ActivityRestBar(rest: rest, height: 34)
-                HStack {
-                    Text("Next set:").bold()
-                    Spacer()
-                    Text(rest.nextSetText).lineLimit(1)
-                }
-                .font(.subheadline)
-                .foregroundStyle(WidgetColors.text)
             } else {
-                HStack(alignment: .firstTextBaseline) {
-                    Text(state.workoutName).font(.title3.bold()).lineLimit(1)
-                    Spacer()
-                    Text(state.workoutStartedAt, style: .timer)
-                        .font(.title3.monospacedDigit().bold())
-                        .multilineTextAlignment(.trailing)
-                        .frame(maxWidth: 90, alignment: .trailing)
-                }
-                .foregroundStyle(WidgetColors.text)
-                HStack {
-                    Text(state.setsLine).foregroundStyle(WidgetColors.textDim)
-                    Spacer()
-                    Text("Next: \(state.upNextLine)").lineLimit(1).foregroundStyle(WidgetColors.text)
-                }
-                .font(.subheadline)
+                Text(state.setsLine(isStale: isStale))
+                    .font(.subheadline)
+                    .foregroundStyle(WidgetColors.textDim)
+                    .lineLimit(1)
             }
+            ActivityNextRow(state: state, isStale: isStale)
         }
-        .padding(16)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 14)
     }
 }
 
-/// Skip while resting, Done (completes the next set from the lock screen) otherwise.
+/// Time since the workout started.
+struct ActivityElapsed: View {
+    let state: WorkoutActivityState
+
+    var body: some View {
+        Text(state.workoutStartedAt, style: .timer)
+            .font(.headline.monospacedDigit())
+            .foregroundStyle(WidgetColors.textDim)
+            .multilineTextAlignment(.trailing)
+            .frame(width: 70, alignment: .trailing)
+    }
+}
+
+/// Skip, only while resting.
 struct ActivityButton: View {
     let state: WorkoutActivityState
     var isStale = false
 
     var body: some View {
         if state.visibleRest(isStale: isStale) != nil {
-            Button(intent: SkipRestIntent()) { Text("Skip").bold().padding(.horizontal, 6).foregroundStyle(WidgetColors.onAccent) }
+            Button(intent: SkipRestIntent()) { ActivityButtonLabel(text: "Skip", color: WidgetColors.onAccent) }
                 .buttonStyle(.borderedProminent)
                 .buttonBorderShape(.capsule)
                 .tint(WidgetColors.accent)
-        } else if let id = state.nextSetID {
-            Button(intent: CompleteSetIntent(setID: id)) { Label("Done", systemImage: "checkmark").bold().foregroundStyle(WidgetColors.onGood) }
-                .buttonStyle(.borderedProminent)
+        }
+    }
+}
+
+/// Same width for Skip and Done, so nothing beside them shifts.
+private struct ActivityButtonLabel: View {
+    let text: String
+    let color: Color
+    var body: some View { Text(text).font(.body.bold()).foregroundStyle(color).frame(width: 44) }
+}
+
+/// The next set and Done, which completes exactly that set: quiet while resting, solid when it is time.
+struct ActivityNextRow: View {
+    let state: WorkoutActivityState
+    var isStale = false
+
+    var body: some View {
+        HStack(spacing: 8) {
+            if let id = state.nextSetID {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(LiveActivityCard.nextCaption(shownExercise: state.shownExercise(isStale: isStale), nextExercise: state.nextExercise))
+                        .font(.caption)
+                        .foregroundStyle(WidgetColors.textDim)
+                    Text(state.nextSetText)
+                        .font(.subheadline.weight(.semibold).monospacedDigit())
+                        .foregroundStyle(WidgetColors.text)
+                }
+                .lineLimit(1)
+                Spacer(minLength: 0)
+                Group {
+                    if state.visibleRest(isStale: isStale) != nil {
+                        Button(intent: CompleteSetIntent(setID: id)) { ActivityButtonLabel(text: "Done", color: WidgetColors.good) }
+                            .buttonStyle(.bordered)
+                    } else {
+                        Button(intent: CompleteSetIntent(setID: id)) { ActivityButtonLabel(text: "Done", color: WidgetColors.onGood) }
+                            .buttonStyle(.borderedProminent)
+                    }
+                }
                 .buttonBorderShape(.capsule)
                 .tint(WidgetColors.good)
+                .layoutPriority(1)
+            } else {
+                Text("All sets done")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(WidgetColors.text)
+                Spacer(minLength: 0)
+            }
         }
     }
 }
@@ -218,18 +263,13 @@ struct IslandExpandedBottom: View {
             }
             if let rest = state.visibleRest(isStale: isStale) {
                 ActivityRestBar(rest: rest, height: 30)
-                HStack {
-                    Text("Next set:").bold()
-                    Spacer()
-                    Text(rest.nextSetText).lineLimit(1)
-                }
             } else {
-                HStack {
-                    Text(state.setsLine).foregroundStyle(WidgetColors.textDim)
-                    Spacer()
-                    Text("Next: \(state.upNextLine)").lineLimit(1)
-                }
+                Text(state.setsLine(isStale: isStale))
+                    .foregroundStyle(WidgetColors.textDim)
+                    .lineLimit(1)
+                    .frame(maxWidth: .infinity, alignment: .leading)
             }
+            ActivityNextRow(state: state, isStale: isStale)
         }
         .font(.subheadline)
     }

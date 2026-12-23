@@ -1,5 +1,6 @@
 import Foundation
 import SwiftData
+import UserNotifications
 
 // "System" area: what the lock screen (Live Activity), notifications and later the watch need from the store.
 
@@ -182,7 +183,35 @@ public enum RestNotice {
         guard let state, !state.isPaused, state.endsAt > now else { return nil }
         return state.endsAt
     }
+
+    /// Makes the pending notification match `state`: replaced (same identifier) while a rest runs, removed otherwise.
+    /// Running it again for the same state leaves the same single notification.
+    /// `cardShowsNext`: the lock-screen card carries the next set, so the banner only says that the rest is over.
+    public static func apply(_ state: RestTimerState?, cardShowsNext: Bool, now: Date = Date(), to center: RestNoticeCenter) {
+        guard let state, let fire = fireDate(for: state, now: now) else {
+            // Pending only: when the rest ends naturally the app clears its timer at that same moment, and removing the
+            // delivered one too wiped the banner the instant it appeared (seen in the simulator).
+            center.removePendingNotificationRequests(withIdentifiers: [identifier])
+            return
+        }
+        let content = UNMutableNotificationContent()
+        content.title = title
+        if !cardShowsNext { content.body = body(for: state) }
+        content.sound = .default
+        content.interruptionLevel = .timeSensitive
+        content.threadIdentifier = "rest"
+        let trigger = UNTimeIntervalNotificationTrigger(timeInterval: max(1, fire.timeIntervalSince(now)), repeats: false)
+        center.add(UNNotificationRequest(identifier: identifier, content: content, trigger: trigger), withCompletionHandler: nil)
+    }
 }
+
+/// The part of `UNUserNotificationCenter` a rest notice needs (tests use a fake).
+public protocol RestNoticeCenter {
+    func add(_ request: UNNotificationRequest, withCompletionHandler completionHandler: (@Sendable (Error?) -> Void)?)
+    func removePendingNotificationRequests(withIdentifiers identifiers: [String])
+}
+
+extension UNUserNotificationCenter: RestNoticeCenter {}
 
 extension GymStore {
     /// The app-group store opened without saving, for widgets (never a second writer). Throws when the app has not
