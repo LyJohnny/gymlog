@@ -55,8 +55,8 @@ extension WorkoutActivityAttributes.ContentState {
         }
     }
 
-    /// A running rest goes stale when it ends, so a killed app never leaves a wrong countdown on the lock screen
-    /// (the view falls back to the workout layout once stale).
+    /// A running rest goes stale when it ends, so the view falls back to the workout layout without the app. iOS does
+    /// that at the earliest 120 s after the last update, so a shorter rest sits at 0:00 until then (`LiveActivityCard`).
     var staleDate: Date? {
         guard let rest, rest.pausedRemaining == nil else { return nil }
         return rest.endsAt
@@ -99,30 +99,23 @@ enum RestNotifications {
     /// deadlocked the app in the simulator. A serial queue keeps them off the main thread and in order.
     private static let queue = DispatchQueue(label: "gymlog.rest-notifications")
 
-    /// Schedules (same identifier, so it replaces) or removes the notification for `state`.
-    static func update(for state: RestTimerState?, now: Date = Date()) {
-        queue.async { apply(state, now: now) }
+    /// The buttons on the notification (`RestNotice.categories`); once per launch.
+    static func registerActions() {
+        queue.async { UNUserNotificationCenter.current().setNotificationCategories(RestNotice.categories) }
     }
 
-    private static func apply(_ state: RestTimerState?, now: Date) {
-        let center = UNUserNotificationCenter.current()
-        guard let state, let fire = RestNotice.fireDate(for: state, now: now) else {
-            // Pending only: when the rest ends naturally the app clears its timer at that same moment, and removing the
-            // delivered one too wiped the banner the instant it appeared (seen in the simulator).
-            center.removePendingNotificationRequests(withIdentifiers: [RestNotice.identifier])
-            return
-        }
-        let content = UNMutableNotificationContent()
-        content.title = RestNotice.title
-        content.body = RestNotice.body(for: state)
-        content.sound = .default
-        content.interruptionLevel = .timeSensitive
-        content.threadIdentifier = "rest"
-        let trigger = UNTimeIntervalNotificationTrigger(timeInterval: max(1, fire.timeIntervalSinceNow), repeats: false)
-        center.add(UNNotificationRequest(identifier: RestNotice.identifier, content: content, trigger: trigger))
+    /// Schedules (same identifier, so it replaces) the notification for `timer` (`RestNotice.apply`). Safe to repeat.
+    static func update(for timer: RestTimerState?, progress: WorkoutProgress?) {
+        queue.async { RestNotice.apply(timer, progress: progress, to: UNUserNotificationCenter.current()) }
     }
 
-    /// Asks once (first rest timer); later calls are no-ops.
+    /// The rest ended before its time (Skip, Done, cancelled).
+    static func cancel() {
+        queue.async { RestNotice.cancel(in: UNUserNotificationCenter.current()) }
+    }
+
+    /// Asks once (workout start or first rest timer); later calls are no-ops. iOS drops what was scheduled before the
+    /// answer, so a rest already running is scheduled again after it.
     static func requestPermissionIfNeeded() async {
         let center = UNUserNotificationCenter.current()
         guard await center.notificationSettings().authorizationStatus == .notDetermined else { return }
@@ -131,19 +124,28 @@ enum RestNotifications {
         // Simulator checks driven by simctl cannot tap the system prompt: quiet (provisional) permission instead.
         if UserDefaults.standard.bool(forKey: "gymlogProvisionalNotifications") { options.insert(.provisional) }
         #endif
-        _ = try? await center.requestAuthorization(options: options)
+        guard (try? await center.requestAuthorization(options: options)) == true else { return }
+        await LiveActivitySync.refresh()
     }
 }
 
-/// Starts, updates and ends the workout Live Activity to match the store.
+/// Starts, updates and ends the workout Live Activity to match the store, and with it the "Rest complete" notification
+/// (both name the next set, so both follow every save).
 @MainActor
 enum LiveActivitySync {
+    /// From what is stored now.
+    static func refresh() async {
+        guard let context = try? SharedStoreAccess.readContext() else { return }
+        await sync(context: context, timer: RestTimerStore().load())
+    }
+
     static func sync(context: ModelContext, timer: RestTimerState?, now: Date = Date()) async {
         let progress = QuickSet.activeWorkout(in: context).map { QuickSet.progress(of: $0, in: context, timer: timer, now: now) }
         await sync(progress: progress, timer: timer, now: now)
     }
 
     static func sync(progress: WorkoutProgress?, timer: RestTimerState?, now: Date = Date()) async {
+        RestNotifications.update(for: timer, progress: progress)
         let activities = Activity<WorkoutActivityAttributes>.activities
         guard let progress else {
             for a in activities { await a.end(nil, dismissalPolicy: .immediate) }
@@ -176,18 +178,26 @@ enum LockScreenActions {
             try? context.save()
         }
         store.save(nil)
-        RestNotifications.update(for: nil)
+        RestNotifications.cancel()
         await finish(timer: nil, now: now)
     }
 
     static func completeSet(id: UUID, now: Date = Date()) async {
         let store = RestTimerStore()
         guard let context = try? SharedStoreAccess.writeContext(),
-              case .completed(let timer) = (try? QuickSet.complete(setID: id, in: context, currentTimer: store.load(), now: now))
+              case .completed(let timer) = (try? QuickSet.completeFromLockScreen(setID: id, in: context, currentTimer: store.load(), now: now))
         else { return } // already done / not found: replays are harmless
         store.save(timer)
-        RestNotifications.update(for: timer, now: now)
+        if timer == nil { RestNotifications.cancel() }
         await finish(timer: timer, now: now)
+    }
+
+    /// A button on the "Rest complete" notification, on the phone or on the watch it is mirrored to.
+    static func respond(to action: String, userInfo: [AnyHashable: Any], now: Date = Date()) async {
+        let store = RestTimerStore()
+        guard let context = try? SharedStoreAccess.writeContext(),
+              (try? RestNotice.perform(action, userInfo: userInfo, in: context, store: store, now: now)) == true else { return }
+        await finish(timer: store.load(), now: now)
     }
 
     private static func finish(timer: RestTimerState?, now: Date) async {

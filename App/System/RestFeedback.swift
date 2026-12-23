@@ -4,12 +4,17 @@ import UIKit
 import UserNotifications
 
 /// Foreground side of "rest complete": no banner (WorkoutSession shows its toast and haptic), just a short sound when
-/// the timer sound setting is on. Also the notification-centre delegate that hides the banner in the foreground.
+/// the timer sound setting is on. Also the notification-centre delegate: hides the banner in the foreground and runs its
+/// buttons.
 @MainActor
 final class RestFeedback: NSObject, UNUserNotificationCenterDelegate {
     private var timer: Timer?
 
-    func install() { UNUserNotificationCenter.current().delegate = self }
+    /// During launch, before iOS hands over a tapped button (it starts the app in the background for one).
+    func install() {
+        UNUserNotificationCenter.current().delegate = self
+        RestNotifications.registerActions()
+    }
 
     /// Arms the sound for the timer's end (running timers only; replaces any previous one).
     func arm(_ state: RestTimerState?) {
@@ -32,5 +37,9 @@ final class RestFeedback: NSObject, UNUserNotificationCenterDelegate {
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification)
         async -> UNNotificationPresentationOptions {
         notification.request.identifier == RestNotice.identifier ? [] : [.banner, .sound]
+    }
+
+    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
+        await LockScreenActions.respond(to: response.actionIdentifier, userInfo: response.notification.request.content.userInfo)
     }
 }

@@ -130,7 +130,11 @@ struct WorkoutLiveActivity: Widget {
                         .font(.headline).foregroundStyle(WidgetColors.good).padding(.leading, 4)
                 }
                 DynamicIslandExpandedRegion(.trailing) {
-                    ActivityButton(state: context.state, isStale: context.isStale)
+                    if context.state.visibleRest(isStale: context.isStale) != nil {
+                        ActivityButton(state: context.state, isStale: context.isStale)
+                    } else {
+                        ActivityElapsed(state: context.state)
+                    }
                 }
                 DynamicIslandExpandedRegion(.bottom) {
                     IslandExpandedBottom(state: context.state, isStale: context.isStale).padding(.horizontal, 4)
