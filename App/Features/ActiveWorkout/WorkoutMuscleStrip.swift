@@ -8,17 +8,22 @@ import SwiftUI
 /// opens the checklist sheet. Logic: `MuscleCoverage.dayStatus` (primary muscles, warm-ups left out).
 struct WorkoutMuscleStrip: View {
     let workout: Workout
+    let screen: WorkoutScreenState
     /// Finished workouts started on the same local day as this one.
     @Query private var sameDay: [Workout]
-    @AppStorage("workoutMusclesCollapsed") private var collapsed = false
+    @AppStorage("workoutMusclesCollapsed") private var collapsedSetting = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var showsDetail = false
 
     static let doneNowColor = Theme.accent
     static let earlierColor = Theme.heat4
     static let toDoColor = Theme.muscleSecondary
 
-    init(workout: Workout) {
+    private var collapsed: Bool { collapsedSetting || screen.figuresFolded }
+
+    init(workout: Workout, screen: WorkoutScreenState) {
         self.workout = workout
+        self.screen = screen
         let cal = Stats.calendar
         let start = cal.startOfDay(for: workout.startedAt)
         let end = cal.date(byAdding: .day, value: 1, to: start) ?? start.addingTimeInterval(86_400)
@@ -92,7 +97,14 @@ struct WorkoutMuscleStrip: View {
                     .accessibilityHint("Opens the muscle checklist")
                     .accessibilityIdentifier("muscleStrip")
                     Button {
-                        withAnimation(.easeInOut(duration: 0.2)) { collapsed.toggle() }
+                        let open = collapsed
+                        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.2)) {
+                            if screen.figuresFolded {
+                                screen.figuresFolded = false
+                                screen.figuresReopened = true
+                            }
+                            if collapsedSetting == open { collapsedSetting = !open }
+                        }
                     } label: {
                         Image(systemName: "chevron.down")
                             .font(.system(size: 14, weight: .bold))
@@ -113,6 +125,7 @@ struct WorkoutMuscleStrip: View {
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.pressable)
+                    .accessibilityLabel("Muscle figures")
                     .accessibilityHidden(true) // the row above reads the same thing
                     .padding(.top, 4)
                     MuscleLegend(items: Self.legend(s))

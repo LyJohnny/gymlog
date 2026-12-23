@@ -47,6 +47,12 @@ final class WorkoutScreenState {
     var timerPanelRequested = false
     /// Timer panel hidden by the user during the current rest.
     var timerPanelHidden = false
+    /// Small phone with the keypad or timer panel up: the muscle figures fold to their one-line form for the rest of
+    /// this workout (opening and closing them around every rest would move the sets each time). The remembered setting
+    /// is not touched, and the chevron opens them again.
+    var figuresFolded = false
+    /// He opened the figures himself after they were folded: not folded again.
+    @ObservationIgnored var figuresReopened = false
 }
 
 struct ActiveWorkoutView: View {
@@ -65,6 +71,18 @@ struct ActiveWorkoutView: View {
     @FocusState private var noteFocused: Bool
     /// The title block scrolled under the header: Strong then shows the elapsed time in the header and a hairline.
     @State private var scrolled = false
+    @State private var screenHeight: CGFloat = 0
+
+    /// What the set that must stay in view depends on: the focused field, or the set after the running rest.
+    private struct WorkingSet: Equatable {
+        var focusedSet: UUID?
+        var panelUp: Bool
+        var restStartedAt: Date?
+    }
+
+    /// Under this the header, title, figures and a bottom panel leave no room for a set row (every phone up to the
+    /// 812 pt ones; 844 pt and taller keep their figures).
+    private static let tightHeight: CGFloat = 740
 
     private var timerPanelVisible: Bool {
         screen.timerPanelRequested || (session.restTimer != nil && !screen.timerPanelHidden)
@@ -78,7 +96,7 @@ struct ActiveWorkoutView: View {
             ScrollViewReader { proxy in
                 List {
                     titleSection
-                    WorkoutMuscleStrip(workout: workout).plainRow()
+                    WorkoutMuscleStrip(workout: workout, screen: screen).plainRow()
                     ForEach(Array(workout.sortedEntries.enumerated()), id: \.element.id) { index, entry in
                         ExerciseSection(entry: entry, index: index, screen: screen)
                     }
@@ -90,13 +108,17 @@ struct ActiveWorkoutView: View {
                 .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top > 90 } action: { _, new in
                     scrolled = new
                 }
-                .onChange(of: screen.focus) { _, focus in
+                .onChange(of: screen.focus) { _, _ in
                     // Keypad digits stay in memory while one field is focused; moving on (Next, another field,
                     // hide) saves them once, together with a tick still waiting for its deferred save. The check
                     // button's own clear is covered by the tick's save (`focusClearedByTick`).
                     if screen.focusClearedByTick { screen.focusClearedByTick = false } else { session.commitPendingEdits() }
-                    guard let focus else { return }
-                    withAnimation { proxy.scrollTo(focus.setID) }
+                }
+                .onChange(of: WorkingSet(focusedSet: screen.focus?.setID, panelUp: screen.focus != nil || timerPanelVisible,
+                                         restStartedAt: session.restTimer?.startedAt)) { old, now in
+                    // A rest that ends while he is typing or looking elsewhere moves nothing.
+                    let restEnded = old.restStartedAt != nil && now.restStartedAt == nil && old.focusedSet == now.focusedSet
+                    if now.panelUp, !restEnded { keepWorkingSetVisible(proxy) }
                 }
             }
             bottomPanel
@@ -104,6 +126,7 @@ struct ActiveWorkoutView: View {
         // A rest starting or ending however it happens (tick, Skip, +/- to zero, running out, lock screen): the bar
         // and the timer panel move instead of popping.
         .animation(Motion.restIn(reduceMotion), value: session.restTimer == nil)
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { screenHeight = $0 }
         .background(Theme.bg)
         #if DEBUG
         .onAppear {
@@ -124,8 +147,8 @@ struct ActiveWorkoutView: View {
         .appPrompt(isPresented: $askCancel, AppPrompt(
             title: "Cancel Workout?",
             message: "Are you sure you want to cancel this workout? All progress will be lost.",
-            actions: [.init(title: "Cancel Workout", role: .destructive, identifier: "confirmCancelWorkout") { session.cancel() },
-                      .init(title: "Resume", role: .cancel)]))
+            actions: [.init(title: "Discard Workout", role: .destructive, identifier: "confirmCancelWorkout") { session.cancel() },
+                      .init(title: "Keep Going", role: .cancel)]))
         .alert("Workout name", isPresented: $renaming) {
             TextField("Name", text: $nameDraft)
             Button("Save") { session.rename(nameDraft) }
@@ -137,6 +160,34 @@ struct ActiveWorkoutView: View {
                 Motion.perform(reduceMotion) { for exercise in picked { session.addExercise(exercise) } }
             }
         }
+    }
+
+    // MARK: Keeping the set in view
+
+    /// The set he is on: the focused one, else the next unticked set after the one that started the rest, else the first
+    /// unticked set of the workout.
+    private var workingSetID: UUID? {
+        if let focus = screen.focus { return focus.setID }
+        let sets = workout.sortedEntries.flatMap(\.sortedSets)
+        let start = sets.firstIndex { $0.id == session.restTimer?.setID } ?? 0
+        return (sets[start...].first { !$0.isCompleted } ?? sets.first { !$0.isCompleted })?.id
+    }
+
+    /// The keypad or timer panel came up, or moved on to another set: fold the figures if the phone is small, then
+    /// scroll by the least that shows the whole row (nothing moves when it is already in view).
+    private func keepWorkingSetVisible(_ proxy: ScrollViewProxy) {
+        if screenHeight < Self.tightHeight, !screen.figuresFolded, !screen.figuresReopened {
+            withAnimation(Motion.restIn(reduceMotion)) { screen.figuresFolded = true }
+        }
+        // Next turn: enough when the panel is already up or came up at once (keypad). When it slides in (a tick's
+        // timer panel, `Motion.restIn`), the list only has its final height at the end of the slide.
+        DispatchQueue.main.async { scrollToWorkingSet(proxy) }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { scrollToWorkingSet(proxy) }
+    }
+
+    private func scrollToWorkingSet(_ proxy: ScrollViewProxy) {
+        guard screen.focus != nil || timerPanelVisible, let id = workingSetID else { return }
+        withAnimation(Motion.state(reduceMotion)) { proxy.scrollTo(id) }
     }
 
     // MARK: Header
@@ -159,6 +210,11 @@ struct ActiveWorkoutView: View {
                         .foregroundStyle(Theme.onAccent)
                         .padding(.horizontal, 12).frame(height: 36)
                         .background(Theme.accent, in: Capsule())
+                        .headerTarget()
+                        // Spoken from inside the timeline, so the time read out is the current one.
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel("Rest timer")
+                        .accessibilityValue("\(Fmt.clock(timer.remaining(at: context.date).rounded(.up))) remaining")
                     }
                 } else {
                     Image(systemName: "timer")
@@ -166,11 +222,15 @@ struct ActiveWorkoutView: View {
                         .foregroundStyle(Theme.text)
                         .frame(width: 40, height: 40)
                         .background(Theme.field, in: Circle())
+                        .headerTarget()
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel("Rest timer")
                 }
             }
             .buttonStyle(.pressable)
-            .frame(minHeight: 44)
-            .accessibilityLabel("Rest timer")
+            // The 40 pt circle has a 44 pt target; its place in the header stays the same.
+            .padding(.horizontal, session.restTimer == nil ? -2 : 0)
+            .accessibilityHint(timerPanelVisible ? "Hides the timer controls" : "Shows the timer controls")
             .accessibilityIdentifier("timerButton")
             Spacer()
             if scrolled {
@@ -188,23 +248,26 @@ struct ActiveWorkoutView: View {
                     .foregroundStyle(Theme.text)
                     .frame(width: 40, height: 40)
                     .background(Theme.field, in: Circle())
+                    .headerTarget()
             }
             .buttonStyle(.pressable)
-            .frame(minHeight: 44)
+            .padding(.horizontal, -2)
             .accessibilityLabel("Pause workout")
             .accessibilityHint("Saves it on the Start screen so you can do another workout and come back")
             .accessibilityIdentifier("pauseButton")
-            // Modifiers stay outside the Button (as before the restyle): UI tests drag the sheet down from a point
-            // measured off this button's accessibility frame.
-            Button("Finish") {
+            Button {
                 screen.focus = nil
                 if hasUnfinishedSets { askFinish = true } else { finish(discard: false) }
+            } label: {
+                // Drawn inside the label: outside it, only the word took taps, not the green capsule.
+                Text("Finish")
+                    .appFont(17, .semibold)
+                    .foregroundStyle(Theme.onGood)
+                    .frame(width: 78, height: 36)
+                    .background(Theme.good, in: Capsule())
+                    .headerTarget()
             }
-            .appFont(17, .semibold)
-            .foregroundStyle(Theme.onGood)
-            .frame(width: 78, height: 36)
-            .background(Theme.good, in: Capsule())
-            .frame(minHeight: 44)
+            .buttonStyle(.pressable)
             .accessibilityIdentifier("finishButton")
         }
         .padding(.horizontal, 16)
@@ -265,6 +328,7 @@ struct ActiveWorkoutView: View {
                 .buttonStyle(.primary(.tint))
                 .accessibilityIdentifier("addExercises")
             Button("Cancel Workout") { screen.focus = nil; askCancel = true }
+                .multilineTextAlignment(.center)
                 .buttonStyle(.primary(.plainDanger))
                 .accessibilityIdentifier("cancelWorkout")
         }
@@ -298,6 +362,11 @@ struct ActiveWorkoutView: View {
 }
 
 extension View {
+    /// At least a 44 x 44 pt touch target around a smaller header button.
+    fileprivate func headerTarget() -> some View {
+        frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+    }
+
     /// A List row with no insets, separators or background (the workout screen draws its own).
     func plainRow(background: Color = .clear) -> some View {
         self.listRowInsets(EdgeInsets())
