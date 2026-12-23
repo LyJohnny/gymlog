@@ -24,6 +24,8 @@ struct WorkoutKeypad: View {
         }
         .padding(.leading, 8).padding(.trailing, 16).padding(.vertical, 12)
         .frame(height: panelHeight)
+        // Fixed height: the RPE header stops growing before "Back" truncates.
+        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
         .background(Theme.card)
         .overlay(alignment: .top) { Rectangle().fill(Theme.cardBorder).frame(height: 1) }
         .buttonStyle(.pressable)
@@ -43,11 +45,7 @@ struct WorkoutKeypad: View {
             GridRow { digit(7); digit(8); digit(9); stepper }
             GridRow {
                 if screen.focus?.kind == .weight {
-                    Button(".") { edit { $0.typeDot() } }
-                        .font(.system(size: 28, weight: .semibold))
-                        .foregroundStyle(Theme.text)
-                        .frame(maxWidth: .infinity, minHeight: keyHeight, maxHeight: keyHeight)
-                        .contentShape(Rectangle())
+                    Button { edit { $0.typeDot() } } label: { keyLabel(".", size: 28, weight: .semibold) }
                         .accessibilityLabel("Decimal point")
                         .accessibilityIdentifier("key-dot")
                 } else { Color.clear.frame(height: keyHeight) }
@@ -60,11 +58,13 @@ struct WorkoutKeypad: View {
                 }
                 .accessibilityLabel("Delete")
                 .accessibilityIdentifier("key-back")
-                Button(isLastField ? "Done" : "Next") { next() }
-                    .font(.system(size: 18, weight: .semibold))
-                    .foregroundStyle(Theme.onAccent)
-                    .frame(width: sideKeyWidth, height: keyHeight)
-                    .background(Theme.accent, in: RoundedRectangle(cornerRadius: Theme.controlRadius, style: .continuous))
+                Button { next() } label: {
+                    Text(isLastField ? "Done" : "Next")
+                        .font(.system(size: 18, weight: .semibold))
+                        .foregroundStyle(Theme.onAccent)
+                        .frame(width: sideKeyWidth, height: keyHeight)
+                        .background(Theme.accent, in: RoundedRectangle(cornerRadius: Theme.controlRadius, style: .continuous))
+                }
                     .accessibilityIdentifier("key-next")
             }
         }
@@ -73,20 +73,28 @@ struct WorkoutKeypad: View {
     private var rpeGrid: some View {
         VStack(spacing: 8) {
             HStack {
-                Button("Back", systemImage: "chevron.left") { screen.showsRPE = false }.foregroundStyle(Theme.accent)
+                Button { screen.showsRPE = false } label: {
+                    Label("Back", systemImage: "chevron.left").frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+                }
+                .foregroundStyle(Theme.accent)
                 Spacer()
                 Text("RPE").font(.headline)
                 Spacer()
-                Button("Clear") { setRPE(nil) }.foregroundStyle(Theme.accent)
+                Button { setRPE(nil) } label: { Text("Clear").frame(minWidth: 44, minHeight: 44).contentShape(Rectangle()) }
+                    .foregroundStyle(Theme.accent)
+                    .accessibilityLabel("Clear RPE")
             }
-            .frame(height: 36)
+            .frame(height: 44)
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 8) {
                 ForEach(WorkoutLogic.rpeChoices, id: \.self) { value in
-                    Button(Fmt.plain(value)) { setRPE(value) }
-                        .font(.system(size: 17, weight: .semibold))
-                        .foregroundStyle(focusedSet?.rpe == value ? Theme.onAccent : Theme.text)
-                        .frame(maxWidth: .infinity, minHeight: 36)
-                        .background(focusedSet?.rpe == value ? Theme.accent : Theme.field, in: RoundedRectangle(cornerRadius: Theme.controlRadius, style: .continuous))
+                    Button { setRPE(value) } label: {
+                        Text(Fmt.plain(value))
+                            .font(.system(size: 17, weight: .semibold))
+                            .foregroundStyle(focusedSet?.rpe == value ? Theme.onAccent : Theme.text)
+                            .frame(maxWidth: .infinity, minHeight: keyHeight)
+                            .background(focusedSet?.rpe == value ? Theme.accent : Theme.field, in: RoundedRectangle(cornerRadius: Theme.controlRadius, style: .continuous))
+                    }
+                    .accessibilityAddTraits(focusedSet?.rpe == value ? .isSelected : [])
                 }
             }
             Spacer(minLength: 0)
@@ -99,12 +107,17 @@ struct WorkoutKeypad: View {
     }
 
     private func digit(_ n: Int) -> some View {
-        Button("\(n)") { Haptics.key(); edit { $0.type(digit: n) } }
-            .font(.system(size: 26, weight: .medium))
+        Button { Haptics.key(); edit { $0.type(digit: n) } } label: { keyLabel("\(n)", size: 26, weight: .medium) }
+            .accessibilityIdentifier("key-\(n)")
+    }
+
+    /// Size and hit area sit inside the button's label: applied to the button instead, only the glyph took taps.
+    private func keyLabel(_ text: String, size: CGFloat, weight: Font.Weight) -> some View {
+        Text(text)
+            .font(.system(size: size, weight: weight))
             .foregroundStyle(Theme.text)
             .frame(maxWidth: .infinity, minHeight: keyHeight, maxHeight: keyHeight)
             .contentShape(Rectangle())
-            .accessibilityIdentifier("key-\(n)")
     }
 
     private func key(text: String? = nil, systemImage: String? = nil, label: String, id: String, action: @escaping () -> Void) -> some View {
@@ -229,18 +242,21 @@ struct TimerPanel: View {
                             .frame(width: sideKeyWidth, height: keyHeight)
                             .background(Theme.field, in: RoundedRectangle(cornerRadius: Theme.controlRadius, style: .continuous))
                     }
+                    .accessibilityLabel("Reset rest")
                     .accessibilityIdentifier("timer-reset")
                     Button { session.skipRest() } label: {
                         Text("Skip").font(.system(size: 18, weight: .semibold)).foregroundStyle(Theme.onAccent)
                             .frame(width: sideKeyWidth, height: keyHeight)
                             .background(Theme.accent, in: RoundedRectangle(cornerRadius: Theme.controlRadius, style: .continuous))
                     }
+                    .accessibilityLabel("Skip rest")
                     .accessibilityIdentifier("timer-skip")
                 }
             }
         }
         .padding(.leading, 8).padding(.trailing, 16).padding(.vertical, 12)
         .frame(height: panelHeight)
+        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
         .background(Theme.card)
         .overlay(alignment: .top) { Rectangle().fill(Theme.cardBorder).frame(height: 1) }
         .buttonStyle(.pressable)
@@ -287,7 +303,7 @@ struct TimerPanel: View {
             .overlay { RestRing(timer: timer) }
             .contentShape(Circle())
         }
-        .accessibilityLabel(timer.isPaused ? "Resume" : "Pause")
+        .accessibilityLabel(timer.isPaused ? "Resume rest" : "Pause rest")
         .accessibilityIdentifier("timer-pause")
     }
 
@@ -296,11 +312,14 @@ struct TimerPanel: View {
             Text("Start a rest timer").appFont(17, .semibold).frame(maxWidth: .infinity, alignment: .leading)
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 8) {
                 ForEach([30, 60, 90, 120, 150, 180], id: \.self) { s in
-                    Button(Fmt.clock(TimeInterval(s))) { session.startManualRest(seconds: s) }
-                        .font(.system(size: 17, weight: .semibold))
-                        .foregroundStyle(Theme.text)
-                        .frame(maxWidth: .infinity, minHeight: 50)
-                        .background(Theme.field, in: Capsule())
+                    Button { session.startManualRest(seconds: s) } label: {
+                        Text(Fmt.clock(TimeInterval(s)))
+                            .font(.system(size: 17, weight: .semibold))
+                            .foregroundStyle(Theme.text)
+                            .frame(maxWidth: .infinity, minHeight: 50)
+                            .background(Theme.field, in: Capsule())
+                    }
+                    .accessibilityHint("Starts a rest")
                 }
             }
             Spacer(minLength: 0)

@@ -73,7 +73,7 @@ final class Refine3Tests: GymLogUITestCase {
         wait(prompt, 3, "cancel prompt")
     }
 
-    /// Cancel Workout: backdrop and Resume keep the workout, the red button cancels it.
+    /// Cancel Workout: backdrop and Keep Going keep the workout, the red button cancels it.
     func testCancelPromptButtonsAndBackdrop() {
         launch()
         templateCard(template).tap()
@@ -89,12 +89,12 @@ final class Refine3Tests: GymLogUITestCase {
         XCTAssert(app.buttons["finishButton"].exists, "backdrop cancelled the workout")
         XCTAssertEqual(app.buttons["check-0-0"].label, "Uncheck set", "backdrop lost the ticked set")
         openCancelPrompt()
-        app.buttons["Resume"].tap()
+        app.buttons["Keep Going"].tap()
         XCTAssert(waitGone(prompt))
-        XCTAssert(app.buttons["finishButton"].exists, "Resume cancelled the workout")
+        XCTAssert(app.buttons["finishButton"].exists, "Keep Going cancelled the workout")
         openCancelPrompt()
         app.buttons["confirmCancelWorkout"].tap()
-        XCTAssert(waitGone(app.buttons["finishButton"]), "Cancel Workout did not cancel")
+        XCTAssert(waitGone(app.buttons["finishButton"]), "Discard Workout did not cancel")
         XCTAssertFalse(app.buttons["miniBar"].exists)
     }
 

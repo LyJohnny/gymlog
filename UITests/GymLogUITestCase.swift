@@ -139,7 +139,7 @@ class GymLogUITestCase: XCTestCase {
     /// Drags the workout sheet down from just above its header (minimise).
     func minimiseSheet() {
         let finish = app.buttons["finishButton"]
-        let top = finish.coordinate(withNormalizedOffset: CGVector(dx: -2.0, dy: -0.6))
+        let top = finish.coordinate(withNormalizedOffset: CGVector(dx: -2.0, dy: -0.4)) // same point as before: the button is 44 pt tall now, was 36
         top.press(forDuration: 0.1, thenDragTo: top.withOffset(CGVector(dx: 0, dy: 650)))
     }
 
