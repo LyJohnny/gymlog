@@ -93,6 +93,17 @@ final class WorkoutSession {
         }
     }
 
+    /// The store was replaced and a new session opened: this one must never react to anything again, even if some
+    /// torn-down screen still holds it (two sessions would both end a rest, play its sound and save).
+    func retire() {
+        if let externalObserver { NotificationCenter.default.removeObserver(externalObserver) }
+        externalObserver = nil
+        completionTask?.cancel()
+        toastTask?.cancel()
+        pendingSave?.cancel()
+        timer.retire()
+    }
+
     /// Re-reads the rest timer (app-group defaults) and the active workout from the store after something outside this
     /// session changed them (lock-screen Skip/Done intents), or when the app comes back to the foreground.
     func reloadRestTimerFromStore() {

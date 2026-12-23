@@ -15,9 +15,15 @@ struct FinishSummaryView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// Flips on appear: the numbers and cards come in one after another (`staggered`).
     @State private var shown = false
-    /// Off for the first 0.5 s: a double tap on Finish must not land its second tap on Share or Close, which sit
-    /// where Finish was (pass 10 verifier). Done, at the bottom, is live at once.
-    @State private var headerArmed = false
+    /// Close and Share sit where Finish was, so a second tap on Finish must not reach them: they answer once the finish
+    /// transition is over (`settled`, set when the entrance animation has really ended, however slow the phone) and at
+    /// least 1 s has passed (`pastSecondTap`; the only guard with Reduce Motion, where there is no transition). 0.5 s
+    /// was too short: a second tap 0.8 s after the first opened the share sheet. Done, at the bottom, is live at once.
+    @State private var settled = false
+    @State private var pastSecondTap = false
+    private var headerArmed: Bool { settled && pastSecondTap }
+    /// The name and big numbers on screen: the stars dim behind them.
+    @State private var heroFrame = CGRect.zero
 
     private var workout: Workout { summary.workout }
     private var prSets: [(String, SetEntry)] {
@@ -47,8 +53,8 @@ struct FinishSummaryView: View {
                 if !headerArmed { Color.clear.contentShape(Rectangle()).onTapGesture {}.accessibilityHidden(true) }
             }
             .task {
-                try? await Task.sleep(for: .milliseconds(500))
-                headerArmed = true
+                try? await Task.sleep(for: .seconds(1))
+                pastSecondTap = true
             }
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
@@ -70,12 +76,13 @@ struct FinishSummaryView: View {
                 .accessibilityIdentifier("summaryDone")
                 .padding(16)
         }
+        // Stars on every finish, across the whole screen but behind the words, numbers and cards, and dimmed behind the
+        // name and big numbers once those are in, so the summary can be read from the start.
+        .background { if !reduceMotion { StarBurst(record: prCount > 0, quiet: heroFrame) } }
         .background(Theme.bg)
-        // Stars on every finish, across the whole screen in front of the content (taps go through).
-        .overlay { if !reduceMotion { StarBurst(record: prCount > 0) } }
         .onAppear {
             askUpdate = summary.wouldUpdateTemplate && !summary.templateUpdated
-            shown = true
+            withAnimation(reduceMotion ? nil : .cardPop, completionCriteria: .removed) { shown = true } completion: { settled = true }
         }
         .alert("Update Template", isPresented: $askUpdate) {
             Button("Update Values") { session.updateTemplateFromWorkout(workout) }
@@ -105,6 +112,7 @@ struct FinishSummaryView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("summaryHero")
+        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { heroFrame = $0 }
     }
 
     private var setCount: Int { workout.entries.reduce(0) { $0 + $1.sets.filter(\.isCompleted).count } }
@@ -169,6 +177,11 @@ struct FinishSummaryView: View {
     }
 }
 
+private extension Animation {
+    /// The history card's pop, the longest part of the finish transition.
+    static let cardPop = Animation.spring(response: 0.3, dampingFraction: 0.62).delay(0.15)
+}
+
 private extension View {
     /// Summary entrance: rises 14 pt and fades in, 50 ms after the item before it; each step 0.28 s.
     /// Reduce Motion: shown at once. Hidden items still sit in the layout, so nothing shifts as they arrive.
@@ -185,7 +198,7 @@ private extension View {
         let visible = shown || reduceMotion
         return self.scaleEffect(visible ? 1 : 0.6)
             .opacity(visible ? 1 : 0)
-            .animation(reduceMotion ? nil : .spring(response: 0.3, dampingFraction: 0.62).delay(0.15), value: shown)
+            .animation(reduceMotion ? nil : .cardPop, value: shown)
     }
 }
 
@@ -240,6 +253,8 @@ private struct StarBurst: View {
         let size, spin, delay, life, alpha: Double
         let gold: Bool
     }
+    /// Global frame of the text to keep readable.
+    let quiet: CGRect
     private let stars: [Star]
     private let duration: Double
     @State private var start = Date()
@@ -248,7 +263,8 @@ private struct StarBurst: View {
     /// Burst centre: on the three header stars (~20% down the screen).
     private static let centre = (x: 0.5, y: 0.2)
 
-    init(record: Bool) {
+    init(record: Bool, quiet: CGRect) {
+        self.quiet = quiet
         let count = record ? 300 : 220
         var g = SeededRandom(seed: record ? 7 : 3)
         var list: [Star] = []
@@ -275,6 +291,11 @@ private struct StarBurst: View {
     var body: some View {
         TimelineView(.animation(paused: over)) { context in
             let t = context.date.timeIntervalSince(start)
+            GeometryReader { geo in
+            let origin = geo.frame(in: .global).origin
+            let quiet = quiet.offsetBy(dx: -origin.x, dy: -origin.y).insetBy(dx: -20, dy: -4)
+            // The burst passes at full strength; the stars behind the numbers then dim (0.25-0.6 s).
+            let dim = 1 - 0.85 * min(1, max(0, (t - 0.25) / 0.35))
             Canvas { ctx, size in
                 guard !over, let white = ctx.resolveSymbol(id: 0), let gold = ctx.resolveSymbol(id: 1) else { return }
                 for s in stars {
@@ -289,7 +310,7 @@ private struct StarBurst: View {
                     let appear = min(1, age / 0.12)
                     let fadeOut = min(1, (s.life - age) / 0.8)
                     var c = ctx
-                    c.opacity = s.alpha * min(appear, fadeOut)
+                    c.opacity = s.alpha * min(appear, fadeOut) * (quiet.contains(CGPoint(x: x, y: y)) ? dim : 1)
                     c.translateBy(x: x, y: y)
                     c.rotate(by: .degrees(s.spin * age))
                     let scale = s.size / 20 * (0.4 + 0.6 * appear)
@@ -299,6 +320,7 @@ private struct StarBurst: View {
             } symbols: {
                 Image(systemName: "star.fill").font(.system(size: 20)).foregroundStyle(Theme.text).tag(0)
                 Image(systemName: "star.fill").font(.system(size: 20)).foregroundStyle(Theme.gold).tag(1)
+            }
             }
         }
         .allowsHitTesting(false)

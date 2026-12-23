@@ -1,0 +1,16 @@
+# Included by project.yml when iCloud backups are switched on (see the top of that file). Adds the iCloud Drive folder
+# (Files > iCloud Drive > GymLog) to the app; the app sees the Info.plist key and starts using it (App/Backup).
+targets:
+  GymLog:
+    entitlements:
+      properties:
+        com.apple.developer.icloud-container-identifiers: [iCloud.com.johnnyly.gymlog]
+        com.apple.developer.ubiquity-container-identifiers: [iCloud.com.johnnyly.gymlog]
+        com.apple.developer.icloud-services: [CloudDocuments]
+    info:
+      properties:
+        NSUbiquitousContainers:
+          iCloud.com.johnnyly.gymlog:
+            NSUbiquitousContainerIsDocumentScopePublic: true
+            NSUbiquitousContainerName: GymLog
+            NSUbiquitousContainerSupportedFolderLevels: None

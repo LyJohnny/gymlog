@@ -17,10 +17,6 @@ struct GymLogApp: App {
                     case let .ready(container, session):
                         RootView()
                             .environment(session)
-                            .task {
-                                PhoneWatchBridge.shared.start(session: session)
-                                backups.start(container: container)
-                            }
                             .modelContainer(container)
                     case let .failed(message):
                         StoreErrorView(message: message) { boot.reopen() }
@@ -40,7 +36,10 @@ final class AppBoot {
     private(set) var state = Boot.open()
 
     /// After a failed open, and after a restored backup replaced everything: new container, new session, new screens.
-    func reopen() { state = Boot.open() }
+    func reopen() {
+        if case let .ready(_, old) = state { old.retire() }
+        state = Boot.open()
+    }
 }
 
 enum Boot {
@@ -52,8 +51,14 @@ enum Boot {
         AppStore.backupBeforeOpen()
         do {
             let container = try AppStore.makeContainer()
+            SharedStoreAccess.isReplacing = false
             SharedStoreAccess.appContainer = container // lock-screen intents write through the app's main context
-            return .ready(container, WorkoutSession(context: container.mainContext))
+            let session = WorkoutSession(context: container.mainContext)
+            // Here, not when a screen appears: iOS also starts the app in the background. Both take the new store when a
+            // restored backup reopens it.
+            PhoneWatchBridge.shared.start(session: session)
+            BackupCenter.shared.start(container: container)
+            return .ready(container, session)
         } catch {
             NSLog("[store] open failed: \(error)")
             return .failed(error.localizedDescription + "\n\n" + String(describing: error))

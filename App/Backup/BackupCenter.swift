@@ -23,7 +23,7 @@ final class BackupCenter {
     }
 
     private(set) var status: BackupStatus
-    /// Nil until looked up.
+    /// Nil until looked up. Always false in a build without iCloud (`BackupPlaces.buildHasCloud`).
     private(set) var cloudIsOn: Bool?
     private(set) var isBackingUp = false
     /// Whether the newest iCloud backup has left the phone; nil when unknown or not in iCloud.
@@ -59,7 +59,7 @@ final class BackupCenter {
 
     // MARK: Backing up
 
-    /// Call each time a store was opened.
+    /// Call each time a store was opened (`Boot.open`).
     func start(container: ModelContainer) {
         self.container = container
         guard observers.isEmpty else { return }
@@ -289,6 +289,9 @@ final class BackupCenter {
         // The watch may have started one while the file was downloading.
         guard QuickSet.activeWorkout(in: container.mainContext) == nil else { return "Finish or cancel your current workout first." }
 
+        // From here until `Boot.open`: nothing from the lock screen, a notification or the watch touches the store.
+        SharedStoreAccess.isReplacing = true
+        PhoneWatchBridge.shared.storeWillBeReplaced()
         replaceProgress = 0
         try? await Task.sleep(for: .milliseconds(700)) // every screen (and the Settings sheet) is gone before models are deleted
         let result: Result<Void, Error> = await withCheckedContinuation { done in
@@ -305,7 +308,10 @@ final class BackupCenter {
             }
         }
         #if DEBUG
-        if case .success = result { BackupDebug.dieAfterRestoreIfAsked() }
+        if case .success = result {
+            BackupDebug.dieAfterRestoreIfAsked()
+            await BackupDebug.pokeIfAsked(container)
+        }
         #endif
         switch result {
         case .success:

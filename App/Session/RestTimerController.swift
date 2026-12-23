@@ -11,6 +11,8 @@ protocol RestTimerController: AnyObject {
     func loadPersisted() -> RestTimerState?
     /// Called on start, +/-, pause, resume (new != nil) and on skip/cancel/finish (new == nil).
     func restTimerDidChange(from old: RestTimerState?, to new: RestTimerState?)
+    /// Its session was replaced (`WorkoutSession.retire`): stop listening, stay silent.
+    func retire()
 }
 
 /// The app's controller: persists the timer in app-group defaults, keeps the "Rest complete" notification, the
@@ -36,11 +38,14 @@ final class PersistingRestTimerController: RestTimerController {
             guard Thread.isMainThread, let context = note.object as? ModelContext else { return }
             MainActor.assumeIsolated {
                 guard context === context.container.mainContext else { return }
-                SharedStoreAccess.appContainer = context.container
+                // Not a context left over from before a restored backup reopened the store.
+                if SharedStoreAccess.appContainer == nil { SharedStoreAccess.appContainer = context.container }
+                guard context.container === SharedStoreAccess.appContainer else { return }
                 self?.scheduleSync()
             }
         })
         observers.append(center.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
+            // Also schedules the running rest's notification if notifications were only just allowed.
             MainActor.assumeIsolated { self?.scheduleSync() }
         })
         observers.append(center.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { _ in
@@ -59,18 +64,21 @@ final class PersistingRestTimerController: RestTimerController {
 
     func loadPersisted() -> RestTimerState? { store.load() }
 
+    func retire() {
+        observers.forEach(NotificationCenter.default.removeObserver)
+        observers = []
+        feedback.arm(nil)
+    }
+
     func restTimerDidChange(from old: RestTimerState?, to new: RestTimerState?) {
         store.save(new)
-        RestNotifications.update(for: new)
+        if new == nil, let old, !old.isFinished() { RestNotifications.cancel() } // one that ran out is about to fire
         feedback.arm(new)
         if old == nil, new != nil {
-            // First rest timer ever: ask for notifications, then schedule again in case the first add was dropped.
-            Task {
-                await RestNotifications.requestPermissionIfNeeded()
-                RestNotifications.update(for: self.store.load())
-            }
+            // First rest timer ever: ask for notifications (schedules this rest again once allowed).
+            Task { await RestNotifications.requestPermissionIfNeeded() }
         }
-        // No delay of its own: a tick's rest reaches here only with the tick's deferred save, after the animation
+        // The notification and the Live Activity. No delay of its own: a tick's rest reaches here only with the tick's deferred save, after the animation
         // (WorkoutSession holds it), so leaving the app, Finish and Cancel always sync at once.
         scheduleSync()
     }

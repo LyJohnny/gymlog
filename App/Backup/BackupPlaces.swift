@@ -1,10 +1,20 @@
 import Foundation
 import GymCore
+import SwiftData
 
 /// Where backups go: the app's iCloud Drive folder (Files > iCloud Drive > GymLog), or the app's own Documents folder
 /// while iCloud is off.
 enum BackupPlaces {
     static let containerID = "iCloud.com.johnnyly.gymlog"
+
+    /// Whether this build may use iCloud at all: off until `project-icloud.yml` is included in project.yml, which adds
+    /// this Info.plist key together with the entitlement. Without it nothing in the app talks about iCloud.
+    static let buildHasCloud: Bool = {
+        #if DEBUG
+        if let mode = BackupDebug.mode { return mode != "none" }
+        #endif
+        return Bundle.main.object(forInfoDictionaryKey: "NSUbiquitousContainers") != nil
+    }()
 
     /// The iCloud folder, nil when iCloud Drive is off, signed out, or this build has no iCloud permission. The lookup
     /// can take seconds the first time, so it never runs on the main thread.
@@ -14,6 +24,7 @@ enum BackupPlaces {
         if let fake = BackupDebug.fakeCloud { return fake }
         if TestStore.isActive { return nil }
         #endif
+        guard buildHasCloud else { return nil }
         return await Task.detached(priority: .userInitiated) {
             guard FileManager.default.ubiquityIdentityToken != nil else { return nil }
             return FileManager.default.url(forUbiquityContainerIdentifier: containerID)?.appending(path: "Documents")
@@ -70,6 +81,7 @@ enum CloudListing {
 
 #if DEBUG
 /// DEBUG launch arguments for UI tests, only with `-gymlogTestStore` (a simulator has no iCloud account):
+/// - `-gymlogCloud none`: a build without iCloud, backing up on the phone.
 /// - `-gymlogCloud on|off|broken|slow`: a folder in `UITestStore/` plays iCloud / iCloud is off / every iCloud write
 ///   fails / iCloud takes a minute to say whether it is on. Without
 ///   it the test store never backs up by itself and never asks the first-launch question.
@@ -99,6 +111,18 @@ enum BackupDebug {
     /// `-gymlogDieAfterRestore YES`: killed right after the restored data was saved, before anything else is noted.
     static func dieAfterRestoreIfAsked() {
         if TestStore.isActive, UserDefaults.standard.bool(forKey: "gymlogDieAfterRestore") { kill(getpid(), SIGKILL) }
+    }
+
+    /// `-gymlogPokeDuringRestore YES`: in the moment between the restored data being saved and the store being
+    /// reopened, a lock-screen Done for the first set of the restored workout (must do nothing) and a watch Done for
+    /// its second set (must wait, then count in the new store).
+    @MainActor static func pokeIfAsked(_ container: ModelContainer) async {
+        guard TestStore.isActive, UserDefaults.standard.bool(forKey: "gymlogPokeDuringRestore"),
+              let workout = QuickSet.activeWorkout(in: ModelContext(container)),
+              let sets = workout.sortedEntries.first?.sortedSets, sets.count > 1 else { return }
+        await LockScreenActions.completeSet(id: sets[0].id)
+        await LockScreenActions.skipRest()
+        _ = PhoneWatchBridge.shared.handle(WatchCommand(.completeSet(workoutID: workout.id, setID: sets[1].id, weight: nil, reps: nil)))
     }
 
     static func prepare() {

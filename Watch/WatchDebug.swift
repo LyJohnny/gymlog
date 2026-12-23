@@ -2,7 +2,8 @@
 import Foundation
 import GymCore
 
-/// `-gymlogWatchScreen templates|set|rest`: canned snapshots for screenshots (no phone needed).
+/// `-gymlogWatchScreen templates|empty|set|done|rest|rest10|restend`: canned snapshots for screenshots (no phone needed).
+/// `restend` has 3 s of rest left; `-gymlogWatchHold YES` keeps the "Rest over" moment up.
 enum WatchDebug {
     @MainActor static var autoStarted = false
 
@@ -11,6 +12,11 @@ enum WatchDebug {
         let d = UserDefaults.standard
         return d.string(forKey: "gymlogWatchScreen") != nil || d.bool(forKey: "gymlogWatchAutoStart") || d.bool(forKey: "gymlogWatchNoPrompts")
     }
+
+    /// `-gymlogWatchBPM 128`: a heart rate without HealthKit.
+    static var heartRate: Double? { UserDefaults.standard.object(forKey: "gymlogWatchBPM") == nil ? nil : UserDefaults.standard.double(forKey: "gymlogWatchBPM") }
+
+    static var holdsRestOver: Bool { UserDefaults.standard.bool(forKey: "gymlogWatchHold") }
 
     static func snapshot(for screen: String, now: Date = Date()) -> WatchSnapshot? {
         let templates: [WatchSnapshot.Template] = [
@@ -31,12 +37,20 @@ enum WatchDebug {
         var snap = WatchSnapshot(templates: templates, generatedAt: now)
         switch screen {
         case "templates": return snap
+        case "empty": return WatchSnapshot(generatedAt: now)
+        case "done":
+            snap.active = active
+            for i in active.exercises[0].sets.indices { snap.active?.exercises[0].sets[i].isDone = true }
+            return snap
         case "set":
             snap.active = active
             return snap
-        case "rest":
+        case "rest", "rest10", "restend":
             snap.active = active
-            return snap.applying(WatchCommand(.completeSet(workoutID: active.id, setID: s2, weight: nil, reps: nil)), now: now.addingTimeInterval(-37))
+            let ago: TimeInterval = screen == "restend" ? 97 : screen == "rest" ? 37 : 0
+            snap = snap.applying(WatchCommand(.completeSet(workoutID: active.id, setID: s2, weight: nil, reps: nil)), now: now.addingTimeInterval(-ago))
+            if screen == "rest10" { snap.rest = snap.rest?.adjusted(by: 530, now: now) }
+            return snap
         default: return nil
         }
     }

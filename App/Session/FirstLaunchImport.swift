@@ -82,6 +82,11 @@ final class FirstLaunchImport {
         }
         guard Self.asks(defaults) else { return await importHistory(container: container) }
         if BundledImport.needsChoice(defaults, context: container.mainContext) {
+            // A build without iCloud has nothing to wait for: import right away unless this phone has a backup.
+            if !BackupPlaces.buildHasCloud, await BackupCenter.shared.items(patience: .zero).isEmpty {
+                isChecking = false
+                return await importHistory(container: container)
+            }
             check()
         } else {
             // A restore was saved and the app killed right after it: settled.

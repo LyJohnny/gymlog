@@ -44,9 +44,9 @@ enum SystemDebug {
         session.setRest(seconds, for: first)
         session.toggleSetDone(first)
         // Idempotency check: scheduling again for the same end date must leave exactly one pending request.
-        RestNotifications.update(for: RestTimerStore().load())
-        RestNotifications.update(for: RestTimerStore().load())
         Task {
+            await LiveActivitySync.refresh()
+            await LiveActivitySync.refresh()
             try? await Task.sleep(for: .seconds(1))
             let pending = await UNUserNotificationCenter.current().pendingNotificationRequests()
                 .filter { $0.identifier == RestNotice.identifier }

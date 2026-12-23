@@ -91,7 +91,7 @@ struct BackupListView: View {
                 } else {
                     HStack(spacing: 12) {
                         ProgressView()
-                        Text(center.cloudIsOn == false ? "Looking for backups…" : "Checking iCloud…").appFont(16).foregroundStyle(Theme.textDim)
+                        Text(!BackupPlaces.buildHasCloud || center.cloudIsOn == false ? "Looking for backups…" : "Checking iCloud…").appFont(16).foregroundStyle(Theme.textDim)
                     }
                     .frame(maxWidth: .infinity)
                     .padding(.top, 60)
@@ -118,10 +118,11 @@ struct BackupListView: View {
 
     private var empty: some View {
         VStack(spacing: 8) {
-            Image(systemName: "icloud.slash").font(.system(size: 32)).foregroundStyle(Theme.textDim)
+            Image(systemName: BackupPlaces.buildHasCloud ? "icloud.slash" : "externaldrive").font(.system(size: 32)).foregroundStyle(Theme.textDim)
             Text("No backups yet").appFont(17, .semibold).foregroundStyle(Theme.text)
-            Text(center.cloudIsOn == true ? "They can take a minute to show up on a new iPhone. Pull down to check again."
-                                          : "iCloud is off, and there is no backup on this iPhone.")
+            Text(!BackupPlaces.buildHasCloud ? "GymLog makes one after each workout."
+                 : center.cloudIsOn == true ? "They can take a minute to show up on a new iPhone. Pull down to check again."
+                 : "iCloud is off, and there is no backup on this iPhone.")
                 .appFont(15).foregroundStyle(Theme.textDim).multilineTextAlignment(.center)
         }
         .frame(maxWidth: .infinity)
@@ -218,7 +219,7 @@ struct FirstLaunchView: View {
         if importer.isChecking {
             VStack(spacing: 16) {
                 ProgressView().controlSize(.large)
-                Text("Checking iCloud…").appFont(22, .bold).foregroundStyle(Theme.text)
+                Text(BackupPlaces.buildHasCloud ? "Checking iCloud…" : "Looking for backups…").appFont(22, .bold).foregroundStyle(Theme.text)
                 Text("Looking for a backup of your workouts.").appFont(15).foregroundStyle(Theme.textDim)
                 Button("Don't Wait") { importer.stopChecking() }
                     .buttonStyle(.primary(.tint, fullWidth: false))

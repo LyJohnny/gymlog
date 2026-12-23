@@ -1,5 +1,6 @@
 import Foundation
 import SwiftData
+import UserNotifications
 
 // "System" area: what the lock screen (Live Activity), notifications and later the watch need from the store.
 
@@ -123,6 +124,16 @@ public enum QuickSet {
         return max(0, Int(now.timeIntervalSince(timer.startedAt)))
     }
 
+    /// The lock-screen Done. Each tap carries the set its card showed, so two taps on one card log one set; but a card
+    /// can redraw between two quick taps, and the second then stands for the set after. Nobody does a set that fast, so
+    /// a Done within 2 s of the last completed set changes nothing.
+    public static func completeFromLockScreen(setID: UUID, in context: ModelContext, currentTimer: RestTimerState?,
+                                              now: Date = Date()) throws -> Outcome {
+        let last = activeWorkout(in: context)?.entries.flatMap(\.sets).compactMap(\.completedAt).max()
+        if let last, (0..<2).contains(now.timeIntervalSince(last)) { return .alreadyCompleted }
+        return try complete(setID: setID, in: context, currentTimer: currentTimer, now: now)
+    }
+
     /// Checks the set `setID` of the active workout and saves. Idempotent: an already-checked set is left alone.
     public static func complete(setID: UUID, in context: ModelContext, currentTimer: RestTimerState?,
                                 now: Date = Date()) throws -> Outcome {
@@ -163,18 +174,33 @@ public enum QuickSet {
     }
 }
 
-/// The "Rest complete" local notification: one fixed identifier, so rescheduling replaces instead of stacking.
+/// The "Rest complete" local notification: one fixed identifier, so rescheduling replaces instead of stacking. iOS
+/// mirrors it to the watch, so its text, category and button ids are those of the watch's own alert (`RestAlert` in
+/// Watch/WatchRestLogic.swift): keep the two in step.
 public enum RestNotice {
     public static let identifier = "gymlog.rest-complete"
     public static let title = "Rest complete"
+    /// Another set follows: Done, +15 s, Open. Nothing left to tick: +15 s, Open.
+    public static let category = "gymlog.rest.next", lastCategory = "gymlog.rest.last"
+    public static let doneAction = "gymlog.rest.done", extendAction = "gymlog.rest.extend", openAction = "gymlog.rest.open"
+    public static let extraSeconds: TimeInterval = 15
+    private static let nextSetKey = "nextSet", restKey = "rest"
+    static let extendedKey = "restNoticeExtendedEnd"
 
-    /// "Next: Chest Press (Machine) - 90 lb x 8 (set 3 of 4)", "Next: Leg Curl" (next exercise) or "Last set done".
-    public static func body(for state: RestTimerState) -> String {
-        let next = state.nextSetText.trimmingCharacters(in: .whitespaces)
-        if next.isEmpty || next == "Last set done" { return "Last set done" }
-        let sameExercise = state.nextSetNumber != nil || next.contains("(set ")
-        if sameExercise, !state.exerciseName.isEmpty { return "Next: \(state.exerciseName) - \(next)" }
-        return "Next: \(next)"
+    public static var categories: Set<UNNotificationCategory> {
+        let done = UNNotificationAction(identifier: doneAction, title: "Done")
+        let extend = UNNotificationAction(identifier: extendAction, title: "+15 s")
+        let open = UNNotificationAction(identifier: openAction, title: "Open", options: .foreground)
+        return [UNNotificationCategory(identifier: category, actions: [done, extend, open], intentIdentifiers: []),
+                UNNotificationCategory(identifier: lastCategory, actions: [extend, open], intentIdentifiers: [])]
+    }
+
+    /// "90 lb × 8, set 3 of 4" and the exercise under it; "Last set done" when nothing is left.
+    public static func body(for progress: WorkoutProgress) -> String {
+        guard progress.nextSetID != nil else { return "Last set done" }
+        let set = progress.nextSetText.replacingOccurrences(of: " x ", with: " × ")
+            .replacingOccurrences(of: " (set ", with: ", set ").replacingOccurrences(of: ")", with: "")
+        return "\(set)\n\(progress.nextExercise)"
     }
 
     /// When the notification should fire; nil = nothing should be pending (no timer, paused, or already over).
@@ -182,7 +208,78 @@ public enum RestNotice {
         guard let state, !state.isPaused, state.endsAt > now else { return nil }
         return state.endsAt
     }
+
+    /// Makes the pending notification match `state`: replaced (same identifier) while a rest runs, removed when it is
+    /// paused or the workout is over. Running it again for the same state leaves the same single notification.
+    /// A rest that ran out (still stored, or already cleared) is left alone: iOS may fire a moment after the app sees
+    /// the end, and removing the notification then lost the alert (seen in the simulator, app alive behind the lock
+    /// screen). Ending a rest early is `cancel`.
+    public static func apply(_ state: RestTimerState?, progress: WorkoutProgress?, now: Date = Date(), to center: RestNoticeCenter) {
+        guard let progress, state?.isPaused != true else { return cancel(in: center) }
+        guard let state, let fire = fireDate(for: state, now: now) else { return }
+        let content = UNMutableNotificationContent()
+        content.title = title
+        content.body = body(for: progress)
+        content.sound = .default
+        content.interruptionLevel = .timeSensitive
+        content.threadIdentifier = "rest"
+        content.categoryIdentifier = progress.nextSetID == nil ? lastCategory : category
+        // What the buttons act on travels with the notification, so an old one never touches a newer set or rest.
+        var info: [String: Any] = [restKey: (try? JSONEncoder().encode(state)) ?? Data()]
+        info[nextSetKey] = progress.nextSetID?.uuidString
+        content.userInfo = info
+        let trigger = UNTimeIntervalNotificationTrigger(timeInterval: max(1, fire.timeIntervalSince(now)), repeats: false)
+        // A banner still there from an earlier rest: its buttons stand for a set or rest that is history.
+        center.removeDeliveredNotifications(withIdentifiers: [identifier])
+        center.add(UNNotificationRequest(identifier: identifier, content: content, trigger: trigger), withCompletionHandler: nil)
+    }
+
+    /// Pending only: a banner already shown stays.
+    public static func cancel(in center: RestNoticeCenter) {
+        center.removePendingNotificationRequests(withIdentifiers: [identifier])
+    }
+
+    /// A tapped button. Saves what it changed (set, rest timer) before returning; false when there was nothing to do:
+    /// delivered twice, the set is already done, or the workout moved on.
+    public static func perform(_ action: String, userInfo: [AnyHashable: Any], in context: ModelContext, store: RestTimerStore,
+                               now: Date = Date()) throws -> Bool {
+        let nextSetID = (userInfo[nextSetKey] as? String).flatMap(UUID.init(uuidString:))
+        switch action {
+        case doneAction:
+            guard let nextSetID, case .completed(let timer) = try QuickSet.completeFromLockScreen(
+                setID: nextSetID, in: context, currentTimer: store.load(), now: now) else { return false }
+            store.save(timer)
+            return true
+        case extendAction:
+            guard let data = userInfo[restKey] as? Data, let rest = try? JSONDecoder().decode(RestTimerState.self, from: data),
+                  store.defaults.double(forKey: extendedKey) != rest.endsAt.timeIntervalSinceReferenceDate,
+                  let workout = QuickSet.activeWorkout(in: context), QuickSet.nextUnchecked(in: workout)?.id == nextSetID
+            else { return false }
+            // Its own set must still be ticked, and no other rest may have started (or this one been paused) since.
+            if let owner = rest.setID,
+               !workout.entries.contains(where: { $0.sets.contains { $0.id == owner && $0.isCompleted } }) { return false }
+            if let current = store.load(), current != rest { return false }
+            // The rest goes on for 15 s from the tap; time between its end and the tap is not counted as rest.
+            var longer = rest
+            longer.endsAt = max(now, rest.endsAt).addingTimeInterval(extraSeconds)
+            longer.total += extraSeconds
+            store.save(longer)
+            store.defaults.set(rest.endsAt.timeIntervalSinceReferenceDate, forKey: extendedKey)
+            return true
+        default:
+            return false
+        }
+    }
 }
+
+/// The part of `UNUserNotificationCenter` a rest notice needs (tests use a fake).
+public protocol RestNoticeCenter {
+    func add(_ request: UNNotificationRequest, withCompletionHandler completionHandler: (@Sendable (Error?) -> Void)?)
+    func removePendingNotificationRequests(withIdentifiers identifiers: [String])
+    func removeDeliveredNotifications(withIdentifiers identifiers: [String])
+}
+
+extension UNUserNotificationCenter: RestNoticeCenter {}
 
 extension GymStore {
     /// The app-group store opened without saving, for widgets (never a second writer). Throws when the app has not
@@ -193,6 +290,6 @@ extension GymStore {
         }
         let url = group.appending(path: "GymLog.store")
         guard FileManager.default.fileExists(atPath: url.path) else { throw CocoaError(.fileNoSuchFile) }
-        return try ModelContainer(for: schema, configurations: ModelConfiguration(schema: schema, url: url, allowsSave: false))
+        return try ModelContainer(for: schema, configurations: ModelConfiguration(schema: schema, url: url, allowsSave: false, cloudKitDatabase: .none))
     }
 }

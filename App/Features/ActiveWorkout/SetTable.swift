@@ -109,7 +109,7 @@ struct ExerciseSection: View {
                                     titleVisibility: .visible) {
                     Button("Remove Exercise", role: .destructive) {
                         screen.focus = nil
-                        session.removeExercise(entry)
+                        Motion.perform(reduceMotion) { session.removeExercise(entry) }
                     }
                     Button("Cancel", role: .cancel) {}
                 }
@@ -128,7 +128,7 @@ struct ExerciseSection: View {
                     .swipeActions(edge: .trailing, allowsFullSwipe: true) {
                         Button("Delete", role: .destructive) {
                             if screen.focus?.setID == set.id { screen.focus = nil }
-                            session.deleteSet(set)
+                            Motion.perform(reduceMotion) { session.deleteSet(set) }
                         }
                     }
             }
@@ -140,6 +140,7 @@ struct ExerciseSection: View {
                 (Text("+ Add Set").foregroundStyle(Theme.text)
                  + Text("  ·  \(Fmt.clock(TimeInterval(sets.last?.restSeconds ?? session.settings.defaultRest)))").foregroundStyle(Theme.textDim))
                     .appFont(15, .semibold, mono: true)
+                    .multilineTextAlignment(.center)
                     .frame(maxWidth: .infinity, minHeight: 36)
                     .background(Theme.field, in: Capsule())
                     // Visually 36 pt; the tap area stays 44 pt.
@@ -172,7 +173,11 @@ struct ExerciseSection: View {
                                 .foregroundStyle(Theme.textDim)
                                 .accessibilityHidden(true)
                         }
+                        // A 44 pt target round a ~20 pt line of text; the padding gives the extra height back.
+                        .padding(.vertical, 12)
+                        .contentShape(Rectangle())
                     }
+                    .padding(.vertical, -12)
                     .disabled(entry.exercise == nil)
                     .accessibilityHint("Shows the exercise history, charts and records")
                     if let pinned = entry.exercise?.pinnedNote, !pinned.isEmpty {
@@ -194,7 +199,7 @@ struct ExerciseSection: View {
                             .presentationCompactAdaptation(.popover)
                     }
                 Menu {
-                    Button(entry.notes.isEmpty ? "Add Note" : "Edit Note", systemImage: "note.text") { editingNote = true }
+                    Button(entry.notes.isEmpty ? "Add Note" : "Edit Note", systemImage: "note.text") { Motion.perform(reduceMotion) { editingNote = true } }
                     if entry.exercise != nil {
                         Button("How To", systemImage: "questionmark.circle") { screen.focus = nil; showsHowTo = true }
                         Button("Watch Video", systemImage: "play.rectangle") { if let e = entry.exercise { ExerciseVideoLinks.watch(e) } }
@@ -332,11 +337,12 @@ struct SetRow: View {
                         // Strong brightens "Previous" on the row being edited.
                         .foregroundStyle(screen.focus?.setID == set.id ? Theme.text : set.isCompleted ? Theme.doneFaint : Theme.textFaint)
                         .lineLimit(1).minimumScaleFactor(0.7)
-                        .frame(maxWidth: .infinity, minHeight: 40)
+                        .frame(maxWidth: .infinity, minHeight: 44)
                         .contentShape(Rectangle())
                 }
                 .disabled(previous == nil)
                 .accessibilityLabel(previous == nil ? "No previous set" : "Copy previous set")
+                .accessibilityValue(previous.map { Fmt.set(weight: $0.weight, reps: $0.reps) } ?? "")
                 pill(.weight, text: set.weight.map(Fmt.plain), placeholder: placeholder.weight.map(Fmt.plain))
                 pill(.reps, text: set.reps.map(String.init), placeholder: placeholder.reps.map(String.init), rpe: set.rpe)
                 checkButton
@@ -381,7 +387,7 @@ struct SetRow: View {
             }
             Button("Delete Set", systemImage: "trash", role: .destructive) {
                 if screen.focus?.setID == set.id { screen.focus = nil }
-                session.deleteSet(set)
+                Motion.perform(reduceMotion) { session.deleteSet(set) }
             }
         } label: {
             Text(set.type.letter ?? "\(number)")
@@ -389,12 +395,23 @@ struct SetRow: View {
                 .foregroundStyle(typeColor)
                 .frame(width: SetColumns.set, height: 30)
                 .background(set.isCompleted ? .clear : Theme.field, in: RoundedRectangle(cornerRadius: Theme.fieldRadius, style: .continuous))
-                .frame(height: 44)
+                .frame(width: 44, height: 44)
                 .contentShape(Rectangle())
         }
-        .accessibilityLabel("Set \(number), type")
+        // 44 pt wide target in a 32 pt column: the extra 6 pt a side is the empty gap next to it.
+        .padding(.horizontal, (SetColumns.set - 44) / 2)
+        .accessibilityLabel(set.type == .warmup ? "Set type: warm-up" : "Set \(number) type: \(typeName)")
         .accessibilityValue(set.type.letter ?? "\(number)")
         .accessibilityIdentifier("setType-\(idSuffix)")
+    }
+
+    private var typeName: String {
+        switch set.type {
+        case .normal: "normal"
+        case .warmup: "warm-up"
+        case .drop: "drop set"
+        case .failure: "failure"
+        }
     }
 
     private var typeColor: Color {
@@ -472,12 +489,15 @@ struct SetRow: View {
                 .foregroundStyle(set.isCompleted ? Theme.onGood : Theme.textDim)
                 .frame(width: SetColumns.check, height: 30)
                 .background(set.isCompleted ? Theme.good : Theme.field, in: RoundedRectangle(cornerRadius: Theme.fieldRadius, style: .continuous))
-                .frame(width: SetColumns.check, height: 44)
+                .frame(width: 44, height: 44)
                 .contentShape(Rectangle())
         }
+        // 44 pt wide target in a 36 pt column, over the empty gaps beside it.
+        .padding(.horizontal, (SetColumns.check - 44) / 2)
         // No pressed dimming: the system highlight faded the new green in over ~100 ms after the tap.
         .buttonStyle(InstantButtonStyle())
         .accessibilityLabel(set.isCompleted ? "Uncheck set" : "Complete set")
+        .accessibilityValue(set.type == .warmup ? "Warm-up" : "Set \(number)")
         .accessibilityIdentifier("check-\(idSuffix)")
     }
 
@@ -509,8 +529,10 @@ struct SetRow: View {
             .accessibilityIdentifier("rest-\(idSuffix)")
         } else {
             Button(action: editRest) {
-                Text("Rest off").appFont(12).foregroundStyle(Theme.textDim).frame(maxWidth: .infinity, minHeight: 16)
+                Text("Rest off").appFont(12).foregroundStyle(Theme.textDim).frame(maxWidth: .infinity, minHeight: 20)
+                    .contentShape(Rectangle())
             }
+            .accessibilityLabel("Rest off, edit")
             .accessibilityIdentifier("rest-\(idSuffix)")
         }
     }

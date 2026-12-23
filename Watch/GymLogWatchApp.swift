@@ -22,21 +22,33 @@ struct GymLogWatchApp: App {
     }
 }
 
-/// Templates when idle; the rest screen while resting; otherwise the current set.
+/// Templates when idle; the rest screen while resting, "Rest over" for a moment at its end; otherwise the current set.
 struct WatchRootView: View {
     @State private var store = WatchStore.shared
     @State private var workout = WorkoutManager.shared
+    @Environment(\.scenePhase) private var scenePhase
+
+    private var heartRate: Double? {
+        #if DEBUG
+        if let demo = WatchDebug.heartRate { return demo }
+        #endif
+        return workout.heartRate
+    }
 
     var body: some View {
         Group {
             if store.snapshot.active == nil {
                 TemplateListView(store: store)
-            } else if let rest = store.snapshot.rest, rest.remaining() > 0 {
-                RestView(store: store, rest: rest, heartRate: workout.heartRate)
+            } else if store.showsRestOver {
+                RestOverView(store: store)
+            } else if let rest = store.snapshot.rest, !rest.isFinished() {
+                RestView(store: store, rest: rest, heartRate: heartRate)
             } else {
-                ActiveSetView(store: store, heartRate: workout.heartRate)
+                ActiveSetView(store: store, heartRate: heartRate)
             }
         }
+        .animation(.easeOut(duration: 0.2), value: store.showsRestOver)
+        .onChange(of: scenePhase) { if scenePhase == .active { store.becameActive() } }
         .onChange(of: HealthSessionPlan.target(store.snapshot), initial: true) {
             #if DEBUG
             if WatchDebug.isAutomated { return }

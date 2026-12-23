@@ -8,17 +8,27 @@ import SwiftUI
 /// opens the checklist sheet. Logic: `MuscleCoverage.dayStatus` (primary muscles, warm-ups left out).
 struct WorkoutMuscleStrip: View {
     let workout: Workout
+    let screen: WorkoutScreenState
     /// Finished workouts started on the same local day as this one.
     @Query private var sameDay: [Workout]
-    @AppStorage("workoutMusclesCollapsed") private var collapsed = false
+    @AppStorage("workoutMusclesCollapsed") private var collapsedSetting = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var showsDetail = false
 
     static let doneNowColor = Theme.accent
     static let earlierColor = Theme.heat4
     static let toDoColor = Theme.muscleSecondary
 
-    init(workout: Workout) {
+    /// Opening and closing the figures.
+    static let fold = Animation.easeInOut(duration: 0.22)
+    /// Natural height of figures + legend (measured; the start value is the one at the default text size).
+    @State private var figuresHeight: CGFloat = 201
+
+    private var collapsed: Bool { collapsedSetting || screen.figuresFolded }
+
+    init(workout: Workout, screen: WorkoutScreenState) {
         self.workout = workout
+        self.screen = screen
         let cal = Stats.calendar
         let start = cal.startOfDay(for: workout.startedAt)
         let end = cal.date(byAdding: .day, value: 1, to: start) ?? start.addingTimeInterval(86_400)
@@ -92,7 +102,14 @@ struct WorkoutMuscleStrip: View {
                     .accessibilityHint("Opens the muscle checklist")
                     .accessibilityIdentifier("muscleStrip")
                     Button {
-                        withAnimation(.easeInOut(duration: 0.2)) { collapsed.toggle() }
+                        let open = collapsed
+                        withAnimation(reduceMotion ? nil : Self.fold) {
+                            if screen.figuresFolded {
+                                screen.figuresFolded = false
+                                screen.figuresReopened = true
+                            }
+                            if collapsedSetting == open { collapsedSetting = !open }
+                        }
                     } label: {
                         Image(systemName: "chevron.down")
                             .font(.system(size: 14, weight: .bold))
@@ -105,25 +122,10 @@ struct WorkoutMuscleStrip: View {
                     .accessibilityLabel(collapsed ? "Show muscle figures" : "Hide muscle figures")
                     .accessibilityIdentifier("muscleStripToggle")
                 }
-                if !collapsed {
-                    Button { showsDetail = true } label: {
-                        MuscleDiagram(fills: Self.fills(s), spacing: 28)
-                            .frame(maxWidth: .infinity)
-                            .frame(height: 170)
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.pressable)
-                    .accessibilityHidden(true) // the row above reads the same thing
-                    .padding(.top, 4)
-                    MuscleLegend(items: Self.legend(s))
-                        .frame(maxWidth: .infinity)
-                        .padding(.top, 10)
-                        .padding(.trailing, 12)
-                        .accessibilityHidden(true)
-                }
+                figures(s).modifier(FoldedHeight(open: collapsed ? 0 : 1, height: figuresHeight))
             }
             .padding(.leading, 12)
-            .padding(.vertical, collapsed ? 2 : 10)
+            .modifier(FoldedPadding(open: collapsed ? 0 : 1))
             .background(Theme.card, in: RoundedRectangle(cornerRadius: Theme.cornerRadius, style: .continuous))
             .padding(.horizontal, 16)
             .padding(.bottom, 12)
@@ -131,6 +133,28 @@ struct WorkoutMuscleStrip: View {
             .dynamicTypeSize(...DynamicTypeSize.xxLarge)
             .sheet(isPresented: $showsDetail) { WorkoutMusclesSheet(status: s) }
         }
+    }
+
+    private func figures(_ s: MuscleCoverage.DayStatus) -> some View {
+        VStack(spacing: 0) {
+            Button { showsDetail = true } label: {
+                MuscleDiagram(fills: Self.fills(s), spacing: 28)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 170)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.pressable)
+            .accessibilityLabel("Muscle figures")
+            .accessibilityHidden(true) // the row above reads the same thing
+            .padding(.top, 4)
+            MuscleLegend(items: Self.legend(s))
+                .frame(maxWidth: .infinity)
+                .padding(.top, 10)
+                .padding(.trailing, 12)
+                .accessibilityHidden(true)
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { figuresHeight = $0 }
     }
 
     /// Only the colours that are on the figures.
@@ -141,6 +165,28 @@ struct WorkoutMuscleStrip: View {
         if !s.toDo.isEmpty { items.append(("To do", toDoColor)) }
         return items
     }
+}
+
+/// The figures' height while they open or close. A List gives a row its new height at once (the rows below jumped in one
+/// frame); as an animatable modifier the height is a new value every frame and the rows below ride along.
+private struct FoldedHeight: ViewModifier, Animatable {
+    var open: CGFloat
+    let height: CGFloat
+    var animatableData: CGFloat { get { open } set { open = newValue } }
+
+    func body(content: Content) -> some View {
+        Group { if open > 0 { content } }
+            .frame(height: height * open, alignment: .top)
+            .opacity(open)
+            .clipped()
+    }
+}
+
+/// The card's top and bottom padding: 10 pt open, 2 pt folded.
+private struct FoldedPadding: ViewModifier, Animatable {
+    var open: CGFloat
+    var animatableData: CGFloat { get { open } set { open = newValue } }
+    func body(content: Content) -> some View { content.padding(.vertical, 2 + 8 * open) }
 }
 
 /// Dot + caption colour key under a diagram.

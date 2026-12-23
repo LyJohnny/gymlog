@@ -573,6 +573,41 @@ final class BackupTests: XCTestCase {
         XCTAssertEqual(try left(), [0, 0, 0, 0])
     }
 
+    /// Buttons on a card or notification from before a restore or "Delete all data": nothing to act on, nothing changed.
+    /// The same buttons work when the restored data holds that very workout in progress.
+    func testLockScreenActionsAfterRestoreAndDeleteAll() throws {
+        let p = try phone("p"), timers = RestTimerStore(defaults: try defaults())
+        let c = ModelContext(p.container)
+        let e = Exercise(name: "Leg Press", category: .machine, bodyPart: .legs)
+        c.insert(e)
+        let w = Workout(name: "Now", startedAt: Date(timeIntervalSince1970: 1_797_000_000))
+        c.insert(w)
+        let entry = WorkoutExercise(order: 0, exercise: e)
+        w.entries.append(entry)
+        for i in 0..<2 { entry.sets.append(SetEntry(order: i, weight: 50, reps: 5, restSeconds: 60)) }
+        try c.save()
+        let id = entry.sortedSets[0].id
+        let withWorkout = try p.payload()
+        let info: [AnyHashable: Any] = ["nextSet": id.uuidString]
+        func done(_ info: [AnyHashable: Any]) throws -> Bool {
+            try RestNotice.perform(RestNotice.doneAction, userInfo: info, in: ModelContext(p.container), store: timers)
+        }
+
+        try DataReset.deleteAll(context: ModelContext(p.container), photosDirectory: p.around.photosDirectory)
+        XCTAssertFalse(try done(info))
+        XCTAssertNil(timers.load())
+        XCTAssertEqual(try p.payload().counts.sets, 0)
+
+        try p.restore(BackupPayload())
+        XCTAssertFalse(try done(info))
+        XCTAssertNil(timers.load())
+
+        try p.restore(withWorkout)
+        XCTAssertTrue(try done(info))
+        XCTAssertEqual(timers.load()?.setID, id)
+        XCTAssertEqual(try p.payload().workouts[0].exercises[0].sets.map { $0.completedAt != nil }, [true, false])
+    }
+
     /// Killed right after a first-launch restore saved, before the flag: no question, no bundled import on top.
     func testFirstLaunchIsSettledOnceTheStoreHasWorkouts() throws {
         let p = try phone("p"), d = try defaults()

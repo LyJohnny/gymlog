@@ -108,16 +108,25 @@ struct BackupSettingsCard: View {
 
     var body: some View {
         SettingsCard("Backup", footer: footer) {
-            HStack(spacing: 10) {
-                Image(systemName: center.cloudIsOn == false ? "icloud.slash" : "icloud.fill")
-                    .foregroundStyle(center.cloudIsOn == false ? Theme.warmup : Theme.accent)
-                    .frame(width: 24)
-                Text("iCloud")
-                Spacer()
-                Text(cloudText).foregroundStyle(Theme.textDim)
+            if BackupPlaces.buildHasCloud {
+                HStack(spacing: 10) {
+                    Image(systemName: center.cloudIsOn == false ? "icloud.slash" : "icloud.fill")
+                        .foregroundStyle(center.cloudIsOn == false ? Theme.warmup : Theme.accent)
+                        .frame(width: 24)
+                    Text("iCloud")
+                    Spacer()
+                    Text(cloudText).foregroundStyle(Theme.textDim)
+                }
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("backupCloud")
+            } else {
+                HStack(spacing: 10) {
+                    Image(systemName: "iphone").foregroundStyle(Theme.accent).frame(width: 24)
+                    Text("On this iPhone only")
+                }
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("backupLocalOnly")
             }
-            .accessibilityElement(children: .combine)
-            .accessibilityIdentifier("backupCloud")
             VStack(alignment: .leading, spacing: 2) {
                 Text("Last backup")
                 Text(lastText).appFont(14).foregroundStyle(Theme.textDim)
@@ -133,7 +142,7 @@ struct BackupSettingsCard: View {
                 .accessibilityIdentifier("backupFailure")
             }
             Button { center.backUpNow() } label: {
-                SettingsActionLabel(center.isBackingUp ? "Backing Up…" : "Back Up Now", systemImage: "arrow.clockwise.icloud", busy: center.isBackingUp)
+                SettingsActionLabel(center.isBackingUp ? "Backing Up…" : "Back Up Now", systemImage: BackupPlaces.buildHasCloud ? "arrow.clockwise.icloud" : "arrow.clockwise", busy: center.isBackingUp)
             }
             .buttonStyle(.pressable)
             .disabled(center.isBackingUp)
@@ -168,7 +177,9 @@ struct BackupSettingsCard: View {
     }
 
     private var footer: String {
-        center.cloudIsOn == false
+        !BackupPlaces.buildHasCloud
+            ? "Everything in GymLog is backed up after each workout, on this iPhone. Deleting the app also deletes its backups."
+            : center.cloudIsOn == false
             ? "iCloud is off, so backups stay on this iPhone and are lost with it. Sign in to iCloud and turn on iCloud Drive in the Settings app."
             : "Everything in GymLog is backed up after each workout. Files app: iCloud Drive, GymLog."
     }

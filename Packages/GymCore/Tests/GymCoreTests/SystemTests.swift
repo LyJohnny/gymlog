@@ -84,6 +84,42 @@ private func active(_ ctx: ModelContext, _ ex: Exercise, count: Int, templateID:
         #expect(QuickSet.nextUnchecked(in: w) == nil)
     }
 
+    /// Done during a running rest: exactly the next set, planned values, on disk at once, and its own rest starts. A
+    /// second quick tap logs nothing, whether it carries the same set or (card redrawn in between) the one after.
+    @Test(arguments: [false, true]) func lockScreenDoneDuringRestLogsOneSet(cardRedrawn: Bool) throws {
+        let ctx = try makeContext()
+        let ex = Exercise(name: "Chest Press (Machine)", category: .machine, bodyPart: .chest)
+        ctx.insert(ex)
+        finished(ctx, ex, "2026-12-01 19:00:00", [(80, 10), (90, 9), (95, 8)])
+        let w = active(ctx, ex, count: 3)
+        let sets = w.sortedEntries[0].sortedSets
+        try ctx.save()
+        let t0 = at("2026-12-09 19:05:00")
+        guard case .completed(let rest?) = try QuickSet.complete(setID: sets[0].id, in: ctx, currentTimer: nil, now: t0) else {
+            Issue.record("no timer"); return
+        }
+        let tap = t0.addingTimeInterval(30) // 60 s of the rest left
+        guard case .completed(let next?) = try QuickSet.completeFromLockScreen(setID: sets[1].id, in: ctx, currentTimer: rest, now: tap) else {
+            Issue.record("no timer"); return
+        }
+        #expect(next.setID == sets[1].id && next.endsAt == tap.addingTimeInterval(90))
+        let second = try QuickSet.completeFromLockScreen(setID: sets[cardRedrawn ? 2 : 1].id, in: ctx, currentTimer: next,
+                                                         now: tap.addingTimeInterval(0.6))
+        #expect(second == .alreadyCompleted)
+
+        // What is on disk (a fresh context, nothing saved by the test).
+        let saved = try #require(QuickSet.activeWorkout(in: ModelContext(ctx.container))).sortedEntries[0].sortedSets
+        #expect(saved.map(\.isCompleted) == [true, true, false])
+        #expect(saved[1].weight == 90 && saved[1].reps == 9 && saved[1].completedAt == tap)
+        #expect(saved[0].restTakenSeconds == 30 && saved[1].restTakenSeconds == nil)
+        #expect(saved[2].weight == nil && saved[2].reps == nil)
+
+        // A real next set, later, still goes through.
+        guard case .completed = try QuickSet.completeFromLockScreen(setID: sets[2].id, in: ctx, currentTimer: next, now: tap.addingTimeInterval(40)) else {
+            Issue.record("third set refused"); return
+        }
+    }
+
     /// Done from the lock screen long after the rest ran out records the planned rest, not the idle time.
     @Test func expiredRestRecordsPlannedTotal() throws {
         let ctx = try makeContext()
@@ -203,13 +239,16 @@ private func active(_ ctx: ModelContext, _ ex: Exercise, count: Int, templateID:
                nextSetText: next, nextSetNumber: number, setCount: number == nil ? nil : 4)
     }
 
+    /// Same words as the watch's own alert (`restNotificationCarriesItsButtonsAndIds` in WatchRestTests).
     @Test func bodyWording() {
-        #expect(RestNotice.body(for: state("90 lb x 8 (set 3 of 4)", number: 3)) == "Next: Chest Press (Machine) - 90 lb x 8 (set 3 of 4)")
-        // Older states without nextSetNumber still read as the same exercise.
-        #expect(RestNotice.body(for: state("90 lb x 8 (set 3 of 4)")) == "Next: Chest Press (Machine) - 90 lb x 8 (set 3 of 4)")
-        #expect(RestNotice.body(for: state("Leg Curl")) == "Next: Leg Curl")
-        #expect(RestNotice.body(for: state("Last set done")) == "Last set done")
-        #expect(RestNotice.body(for: state("")) == "Last set done")
+        func body(_ text: String, _ exercise: String, id: UUID? = UUID()) -> String {
+            RestNotice.body(for: WorkoutProgress(workoutID: UUID(), name: "W", startedAt: .now, setsDone: 1, setsTotal: 4,
+                                                 nextSetID: id, nextExercise: exercise, nextSetText: text))
+        }
+        #expect(body("90 lb x 8 (set 3 of 4)", "Chest Press (Machine)") == "90 lb × 8, set 3 of 4\nChest Press (Machine)")
+        #expect(body("8 reps (set 1 of 3)", "Pull Up") == "8 reps, set 1 of 3\nPull Up")
+        #expect(body("- (set 1 of 3)", "Leg Curl") == "-, set 1 of 3\nLeg Curl")
+        #expect(body("", "", id: nil) == "Last set done")
     }
 
     @Test func fireDateOnlyWhileRunning() {

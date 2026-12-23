@@ -1,4 +1,8 @@
 name: GymLog
+# iCloud backups are OFF until the owner enables iCloud for the app id on developer.apple.com: App ID
+# com.johnnyly.gymlog > iCloud, with a container named iCloud.com.johnnyly.gymlog. A signed build fails before that.
+# To switch them on: uncomment the line below, run `xcodegen generate`, commit App/GymLog.entitlements + App/Info.plist.
+# include: [project-icloud.yml]
 options:
   bundleIdPrefix: com.johnnyly
   deploymentTarget:
@@ -47,10 +51,6 @@ targets:
         com.apple.security.application-groups: [group.com.johnnyly.gymlog]
         # "Rest complete" breaks through Focus (interruptionLevel .timeSensitive).
         com.apple.developer.usernotifications.time-sensitive: true
-        # Backups in his iCloud Drive (App/Backup): Files > iCloud Drive > GymLog.
-        com.apple.developer.icloud-container-identifiers: [iCloud.com.johnnyly.gymlog]
-        com.apple.developer.ubiquity-container-identifiers: [iCloud.com.johnnyly.gymlog]
-        com.apple.developer.icloud-services: [CloudDocuments]
     info:
       path: App/Info.plist
       properties:
@@ -64,12 +64,6 @@ targets:
         # Lets the tab-swipe spring (a CADisplayLink) run at 120 Hz on ProMotion phones.
         CADisableMinimumFrameDurationOnPhone: true
         NSSupportsLiveActivities: true
-        # Shows the backup folder in the Files app.
-        NSUbiquitousContainers:
-          iCloud.com.johnnyly.gymlog:
-            NSUbiquitousContainerIsDocumentScopePublic: true
-            NSUbiquitousContainerName: GymLog
-            NSUbiquitousContainerSupportedFolderLevels: None
         NSHealthShareUsageDescription: GymLog reads your workouts to avoid duplicates in Apple Health.
         NSHealthUpdateUsageDescription: GymLog saves your finished workouts to Apple Health.
     settings:

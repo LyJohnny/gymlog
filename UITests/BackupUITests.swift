@@ -307,4 +307,69 @@ final class BackupUITests: GymLogUITestCase {
         app.activate()
         XCTAssertEqual(count(), 2, "nothing changed, nothing backed up")
     }
+
+    /// The build as it ships while iCloud is not enabled for the app id: no question on first launch, backups on the
+    /// phone, and nothing on any of these screens mentions iCloud.
+    func testBuildWithoutICloudNeverMentionsIt() {
+        openImported()
+        open("fresh", cloud: "none", ["-gymlogFirstRun", "YES", "-gymlogCloudClear", "YES"])
+        XCTAssert(tabButton("start").waitForExistence(timeout: 120), "imports without asking")
+        func noICloud(_ place: String) {
+            let hits = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS[c] 'icloud'"))
+            XCTAssertEqual(hits.count, 0, "\(place): \(hits.firstMatch.exists ? hits.firstMatch.label : "")")
+        }
+        openSettings()
+        wait(el("backupLocalOnly"))
+        XCTAssertEqual(el("backupLocalOnly").label, "On this iPhone only")
+        app.buttons["backUpNow"].tap()
+        waitForBackup("on this iPhone only")
+        noICloud("Settings")
+        shotE("local-only-settings")
+        app.buttons["restoreFromBackup"].tap()
+        wait(backupRow("1,349 workouts"), 10)
+        noICloud("Restore list")
+        shotE("local-only-restore")
+        backupRow("1,349 workouts").tap()
+        wait(app.buttons["confirmRestore"])
+        noICloud("Restore prompt")
+        app.buttons["confirmRestore"].tap()
+        wait(el("backupBanner").firstMatch, 60)
+        noICloud("Banner")
+        openSettings()
+        scrollTo(app.buttons["Delete all data"], maxSwipes: 10)
+        app.buttons["Delete all data"].tap()
+        wait(app.alerts.firstMatch)
+        noICloud("Delete prompt")
+    }
+
+    /// While a restore replaces the store, a lock-screen Done does nothing and a watch Done waits; the waiting one then
+    /// counts in the new store, on the restored workout (`BackupDebug.pokeIfAsked`).
+    func testLockScreenAndWatchDuringARestore() {
+        openImported()
+        open("fresh", ["-gymlogCloudClear", "YES", "-gymlogPokeDuringRestore", "YES"])
+        XCTAssert(tabButton("start").waitForExistence(timeout: 30))
+        sleep(10)
+        templateCard("Chest Press Machine").tap()
+        wait(app.buttons["check-0-1"], 10)
+        minimiseSheet()
+        openSettings()
+        app.buttons["backUpNow"].tap()
+        sleep(4)
+        app.navigationBars.buttons["Done"].tap()
+        sleep(1)
+        cancelActiveWorkoutViaUI()
+        openSettings()
+        app.buttons["restoreFromBackup"].tap()
+        wait(app.buttons["backupRow"].firstMatch, 15).tap()
+        wait(app.buttons["confirmRestore"]).tap()
+        let second = app.buttons["check-0-1"]
+        if !second.waitForExistence(timeout: 30) { wait(app.buttons["miniBar"]).tap() }
+        wait(second, 10)
+        XCTAssert(waitUntil(5) { second.label == "Uncheck set" }, "the watch's Done was lost: \(second.label)")
+        XCTAssertNotEqual(app.buttons["check-0-0"].label, "Uncheck set", "the lock screen wrote while the store was replaced")
+        // The new store is live: a tick on the phone works as always.
+        app.buttons["check-0-0"].tap()
+        XCTAssert(waitUntil(5) { self.app.buttons["check-0-0"].label == "Uncheck set" })
+        cancelActiveWorkoutViaUI()
+    }
 }

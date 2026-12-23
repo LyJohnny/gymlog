@@ -195,7 +195,8 @@ full-swipe Delete). Measure lives in Profile.
 - Stored as `restEndsAt: Date` + `restTotal` + owning set id, persisted in the app-group defaults.
 - When it ends in the foreground: haptic + short sound + toast "Rest complete. Next: 90 lb x 8 (set 3 of 4)".
 - In the background: a local notification scheduled for the end time (time-sensitive, sound), title "Rest complete",
-  body "Next: Chest Press (Machine) - 90 lb x 8 (set 3 of 4)". Rescheduled on +/-/pause, removed on skip.
+  body "90 lb × 8, set 3 of 4" / "Chest Press (Machine)", buttons Done, +15 s, Open (no Done after the last set); the
+  watch's own alert has the same text and buttons. Rescheduled on +/-/pause, removed on skip.
 - Live Activity (lock screen + Dynamic Island): app name, countdown bar (`ProgressView(timerInterval:)`; the countdown
   sits on a dark pill so it stays readable over the light fill),
   "Next set: 90 lb x 8 (Set 3 of 4)", Skip button (App Intent). Pass 8: the exercise being done replaces the app name

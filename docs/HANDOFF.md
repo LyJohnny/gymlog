@@ -401,3 +401,30 @@ the plus on the Start tab "makes me think its something for like adding a new th
   Tick timing re-recorded 4 times each, old vs new (frames at 60 fps after the green frame, pulse / rest bar start /
   rest bar full): old 2-5 / 3-7 / 14-17, new 2-5 / 4-7 / 13-16: same within the simulator's noise;
   `pass10-compare-tick.png` unchanged.
+
+### Sweep 1: backups, and iCloud switched off for now (2026-12-22)
+- **What it does:** a full backup file after each finished workout, import, restore, delete-all and Back Up Now, plus
+  after edits (at most every 10 min; never during a workout). Settings > Backup shows the last one and restores any of
+  them. Code in `App/Backup/` and `GymCore` (tests: `BackupTests`, `BackupUITests`).
+- **iCloud is OFF in this build**, because the app id does not have the iCloud capability and a signed archive fails.
+  Backups go to the phone only; Settings says "On this iPhone only". **Deleting the app deletes them too.**
+- **To switch iCloud on:**
+  1. developer.apple.com > Identifiers > `com.johnnyly.gymlog` > iCloud, with the container `iCloud.com.johnnyly.gymlog`.
+  2. Uncomment `include: [project-icloud.yml]` at the top of `project.yml`.
+  3. `xcodegen generate`, then commit `App/GymLog.entitlements` and `App/Info.plist`.
+  No Swift change: the app looks for `NSUbiquitousContainers` in its Info.plist (`BackupPlaces.buildHasCloud`).
+- **CloudKit trap:** with an iCloud entitlement present, SwiftData tries CloudKit by itself and refuses this schema, so
+  the store does not open. Every `ModelConfiguration` must say `cloudKitDatabase: .none`; always go through
+  `GymStore.configuration(url:)`.
+- **Pruning rule**, per folder and only for backups made by this installation. Kept: the one with the most workouts,
+  however old; the newest 5 regular ones; the largest of this month and of each of the 6 months before; the newest 3
+  taken before a restore or a delete-all; the one just written. Order is by sequence number, not by the clock.
+- **Restore replaces the whole store while the app runs.** `SharedStoreAccess.isReplacing` stops lock-screen and
+  notification buttons, the watch bridge holds watch commands (`storeWillBeReplaced`), then `AppBoot.reopen()` opens a
+  new container and session, and the bridge replays what it held. The old `WorkoutSession` stays in memory after a
+  restore (what holds it was not found), so `retire()` cuts its observers and timers. Any new observer or timer in
+  `WorkoutSession` or the rest controller must be undone in `retire()`.
+- **Only a real phone can confirm:** the store opens after updating over the installed build; a lock-screen or
+  notification Done during and after a restore; a watch Done sent during a restore reaches the restored store; backup
+  time and size with real photos. Once iCloud is on: files show up in Files > iCloud Drive > GymLog, a delete and
+  reinstall offers the restore, and the not-signed-in and storage-full messages.
