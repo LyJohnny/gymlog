@@ -13,6 +13,7 @@ final class PhoneWatchBridge: NSObject {
     private let log = Logger(subsystem: "com.johnnyly.gymlog", category: "watch")
     private var session: WorkoutSession?
     private var observer: NSObjectProtocol?
+    private var edits = WatchReplay.EditClock()
     private static let logKey = "watchCommandLog"
     private var commandLog: WatchCommandLog = {
         guard let data = UserDefaults.standard.data(forKey: PhoneWatchBridge.logKey),
@@ -20,13 +21,18 @@ final class PhoneWatchBridge: NSObject {
         return log
     }()
 
-    /// Call once at launch.
+    /// Call once at launch, before any screen: iOS also starts the app in the background, for a notification button, a
+    /// lock-screen button or a queued watch command.
     func start(session: WorkoutSession) {
         guard self.session == nil, WCSession.isSupported() else { return }
         self.session = session
-        observer = NotificationCenter.default.addObserver(forName: .gymlogSessionChanged, object: nil, queue: .main) { _ in
-            MainActor.assumeIsolated { PhoneWatchBridge.shared.push() }
+        observer = NotificationCenter.default.addObserver(forName: .gymlogSessionChanged, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.edits.note(session.activeWorkout)
+                self?.push()
+            }
         }
+        edits.note(session.activeWorkout)
         WCSession.default.delegate = self
         WCSession.default.activate()
     }
@@ -85,22 +91,71 @@ final class PhoneWatchBridge: NSObject {
             log.info("watch command \(String(describing: command.action), privacy: .public)")
             if WatchCommandLog.isStale(command) {
                 log.info("dropped stale command")
-            } else if !command.applies(toWorkout: session.activeWorkout?.id, rest: session.restTimer) {
-                log.info("dropped command for another workout or rest timer") // e.g. a queued Finish from an earlier workout
             } else {
-                // Queued while the phone was away: happened when tapped, not now (set times, rest left, workout end).
-                let at = min(command.sentAt, Date())
-                switch command.action {
-                case let .startTemplate(id): session.start(templateID: id)
-                case let .completeSet(_, setID, weight, reps): session.completeSet(id: setID, weight: weight, reps: reps, now: at)
-                case .skipRest: session.skipRest(now: at)
-                case let .adjustRest(_, _, seconds): session.adjustRest(by: TimeInterval(seconds), now: at)
-                case let .finish(_, discard): session.finish(discardUnfinished: discard, present: true, now: at)
-                case .requestSnapshot: break
-                }
+                edits.note(session.activeWorkout) // an edit made just before this command, not reported yet
+                apply(command, to: session)
+                edits.absorb(session.activeWorkout)
             }
         }
         return payload() ?? [:]
+    }
+
+    /// Queued while the phone was away: it happened when tapped, not now, and gives way to anything newer on the phone
+    /// (`WatchReplay`).
+    private func apply(_ command: WatchCommand, to session: WorkoutSession) {
+        let now = Date()
+        let at = min(command.sentAt, now), rest = session.restTimer
+        if case let .completeSet(workoutID, setID, weight, reps) = command.action {
+            // Also into a workout paused since: the set was done.
+            guard let set = WatchReplay.set(setID, workoutID: workoutID, in: session.context) else { return }
+            complete(set, weight: weight, reps: reps, at: at, now: now, in: session)
+            return
+        }
+        guard command.applies(toWorkout: session.activeWorkout?.id, rest: rest) else {
+            log.info("dropped command for another workout or rest timer") // e.g. a queued Finish from an earlier workout
+            return
+        }
+        switch command.action {
+        case let .startTemplate(id):
+            session.start(templateID: id)
+        case .skipRest, .adjustRest:
+            guard let workout = session.activeWorkout, WatchReplay.adjustsRest(in: workout, at: at, rest: rest, now: now) else { return }
+            if case let .adjustRest(_, _, seconds) = command.action {
+                session.adjustRest(by: TimeInterval(seconds), now: at)
+            } else {
+                session.skipRest(now: at)
+            }
+        case let .finish(_, discard):
+            guard let workout = session.activeWorkout,
+                  WatchReplay.finishes(workout, at: at, rest: rest, lastEdit: edits.lastEdit, now: now) else {
+                log.info("dropped a late Finish: old, or the workout went on")
+                return
+            }
+            session.finish(discardUnfinished: discard, present: true, now: at)
+        case .completeSet, .requestSnapshot:
+            break
+        }
+    }
+
+    private func complete(_ set: SetEntry, weight: Double?, reps: Int?, at: Date, now: Date, in session: WorkoutSession) {
+        let role = WatchReplay.tick(set, at: at, rest: session.restTimer, now: now)
+        if role == .drivesRest || role == .restAlreadyOver, session.restTimer == nil, let workout = set.workoutExercise?.workout {
+            WatchReplay.shortenRest(before: at, in: workout)
+        }
+        switch role {
+        case .nothing:
+            return
+        case .drivesRest:
+            session.completeSet(id: set.id, weight: weight, reps: reps, now: at)
+            return
+        case .restAlreadyOver:
+            if session.restTimer != nil { session.skipRest(now: at) } // the older rest and its alert end with this tick
+            set.restTakenSeconds = set.restSeconds
+        case .logOnly:
+            break
+        }
+        WatchReplay.log(set, weight: weight, reps: reps, placeholder: session.placeholder(for: set), at: at)
+        session.context.saveOrReport()
     }
 
     private func saveLog() {

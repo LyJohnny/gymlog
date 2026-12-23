@@ -99,6 +99,14 @@ func restDigitsStayInsideTheRing(diameter: Double, text: String) {
     #expect(WatchSnapshot().shown(pending: [], extra: extra, now: t0).rest == nil)
 }
 
+@Test func queuedTickKeepsTheNewerRestOfThePhone() {
+    var phone = phoneSnapshot()
+    phone.rest = .start(seconds: 90, now: t0.addingTimeInterval(300), setID: UUID(), exerciseName: "", nextSetText: "")
+    let shown = phone.shown(pending: [tick(s1)], extra: nil, now: t0.addingTimeInterval(320))
+    #expect(shown.rest == phone.rest)
+    #expect(shown.active?.exercises[0].sets[0].isDone == true)
+}
+
 // MARK: Notification buttons
 
 @Test func restNotificationCarriesItsButtonsAndIds() throws {

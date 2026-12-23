@@ -127,7 +127,13 @@ extension WatchSnapshot {
     /// `extra` is a watch-only +15 s taken after the end.
     func shown(pending: [WatchCommand], extra: RestTimerState?, now: Date = Date()) -> WatchSnapshot {
         let processed = Set(processedCommandIDs)
-        var s = pending.filter { !processed.contains($0.id) }.reduce(self) { $0.applying($1, now: $1.sentAt) }
+        var s = pending.filter { !processed.contains($0.id) }.reduce(self) { before, command in
+            var after = before.applying(command, now: command.sentAt)
+            // The phone already runs a newer rest: a tick made before it logs its set only (same rule as the phone).
+            if case .completeSet = command.action, let rest = before.rest, !rest.isPaused,
+               rest.startedAt > command.sentAt.addingTimeInterval(0.01) { after.rest = rest }
+            return after
+        }
         if let rest = s.rest, rest.isFinished(at: now) { s.rest = nil }
         if s.rest == nil, s.active != nil, let extra, !extra.isFinished(at: now) { s.rest = extra }
         return s

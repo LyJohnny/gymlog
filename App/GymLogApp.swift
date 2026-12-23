@@ -14,7 +14,6 @@ struct GymLogApp: App {
                 case let .ready(container, session):
                     RootView()
                         .environment(session)
-                        .task { PhoneWatchBridge.shared.start(session: session) }
                         .modelContainer(container)
                 case let .failed(message):
                     StoreErrorView(message: message) { boot = Boot.open() }
@@ -36,7 +35,9 @@ enum Boot {
         do {
             let container = try AppStore.makeContainer()
             SharedStoreAccess.appContainer = container // lock-screen intents write through the app's main context
-            return .ready(container, WorkoutSession(context: container.mainContext))
+            let session = WorkoutSession(context: container.mainContext)
+            PhoneWatchBridge.shared.start(session: session)
+            return .ready(container, session)
         } catch {
             NSLog("[store] open failed: \(error)")
             return .failed(error.localizedDescription + "\n\n" + String(describing: error))
