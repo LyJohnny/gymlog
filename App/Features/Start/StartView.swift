@@ -122,9 +122,15 @@ struct StartView: View {
                     } else {
                         // Quiet: he starts nearly every workout from a template.
                         Button { requestStart(nil) } label: {
-                            Label("Start an Empty Workout", systemImage: "play.circle")
+                            // The largest text sizes: two lines without the icon, not a three-line blob.
+                            ViewThatFits(in: .horizontal) {
+                                Label("Start an Empty Workout", systemImage: "play.circle").lineLimit(1)
+                                Text("Start an Empty\nWorkout").multilineTextAlignment(.center).padding(.vertical, 8)
+                            }
                         }
                         .buttonStyle(.primary(.tint))
+                        .dynamicTypeSize(...DynamicTypeSize.accessibility3)
+                        .accessibilityLabel("Start an Empty Workout")
                         .accessibilityIdentifier("startEmpty")
                         if !paused.isEmpty { pausedSection }
                         if !today.isEmpty { todayStrip }

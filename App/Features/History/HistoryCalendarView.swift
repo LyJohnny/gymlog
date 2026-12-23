@@ -21,6 +21,7 @@ struct HistoryCalendarView: View {
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 12)
+            .background { ScrollHomeAtBottom() }
         }
         .defaultScrollAnchor(.bottom)
         .safeAreaInset(edge: .top, spacing: 0) {

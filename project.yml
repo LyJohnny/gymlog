@@ -57,7 +57,8 @@ targets:
         CFBundleDisplayName: GymLog
         ITSAppUsesNonExemptEncryption: false
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
-        UILaunchScreen: {}
+        # The app's own background (Theme.bg), so launch never flashes black.
+        UILaunchScreen: {UIColorName: LaunchBackground}
         UIApplicationSupportsIndirectInputEvents: true
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         UIUserInterfaceStyle: Dark

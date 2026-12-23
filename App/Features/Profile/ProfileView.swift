@@ -148,13 +148,24 @@ struct ProfileView: View {
 
     private func weekCompare(_ d: ProfileDashboard) -> some View {
         let now = d.comparison.thisWeek, last = d.comparison.lastWeek
+        let isEmpty = now.workouts == 0
+        // Accessibility text sizes: the caption goes under the title, and one column (big numbers need the width).
+        let header = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2))
+                                                  : AnyLayout(HStackLayout(alignment: .firstTextBaseline))
         return VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .firstTextBaseline) {
+            header {
                 Text("This week").appFont(17, .semibold)
-                Spacer()
-                Overline("vs last week")
+                if !isEmpty {
+                    if !typeSize.isAccessibilitySize { Spacer() }
+                    Overline("vs last week")
+                }
             }
-            // One column at accessibility text sizes: big numbers need the width.
+            if isEmpty {
+                Text(Self.emptyWeek(last))
+                    .appFont(15).foregroundStyle(Theme.textDim)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .accessibilityIdentifier("emptyWeek")
+            } else {
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: typeSize.isAccessibilitySize ? 1 : 2),
                       alignment: .leading, spacing: 12) {
                 CompareCell(label: "Gym days", value: Double(now.gymDays), last: Double(last.gymDays))
@@ -162,8 +173,15 @@ struct ProfileView: View {
                 CompareCell(label: "Sets", value: Double(now.sets), last: Double(last.sets))
                 CompareCell(label: "Volume", value: now.volume, last: last.volume, format: Self.shortVolume)
             }
+            }
         }
         .cardStyle()
+    }
+
+    /// "No workouts yet. Last week: 3 gym days, 41 sets."
+    private static func emptyWeek(_ last: PeriodTotals) -> String {
+        guard last.workouts > 0 else { return "No workouts yet." }
+        return "No workouts yet. Last week: \(HistoryFmt.plural(last.gymDays, "gym day")), \(HistoryFmt.plural(last.sets, "set"))."
     }
 
     private func weekChart(_ d: ProfileDashboard) -> some View {
@@ -211,6 +229,7 @@ struct ProfileView: View {
                 }
             }
             .frame(height: 180)
+            .dynamicTypeSize(...DynamicTypeSize.xxLarge) // axis labels collide above this
             Text(countMode == .gymDays ? "Days you trained each week, last 12 weeks. Weeks start Monday."
                                        : "Each exercise you log is its own workout.")
                 .font(.caption).foregroundStyle(Theme.textDim)
@@ -291,6 +310,7 @@ struct ProfileView: View {
             }
             .chartXScale(domain: 0...max(1, Double(rows.map(\.sets).max() ?? 1) * 1.15))
             .frame(height: CGFloat(max(rows.count, 1)) * 30)
+            .dynamicTypeSize(...DynamicTypeSize.xxLarge) // axis labels collide above this
             Text("Working sets, warm-ups not counted. 0 = not trained in this range.")
                 .font(.caption).foregroundStyle(Theme.textDim)
         }
@@ -576,11 +596,14 @@ private struct BodyCard: View {
            sort: \BodyMeasurement.date, order: .reverse)
     private var entries: [BodyMeasurement]
     @State private var editingHeight = false
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         let weight = entries.first { $0.kind == .bodyWeight }
         let height = entries.first { $0.kind == .height }
-        HStack(spacing: 10) {
+        // Accessibility text sizes: one above the other, so "Height" never breaks mid-word.
+        let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 10)) : AnyLayout(HStackLayout(spacing: 10))
+        layout {
             Button { editingHeight = true } label: {
                 cell("Height", value: height.map { BodyHeight.text($0.value) }, empty: "Add height", icon: "ruler")
             }

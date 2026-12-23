@@ -76,12 +76,15 @@ struct RootView: View {
 /// The four root screens as side-by-side pages (`TabPager`: each keeps its scroll position and navigation path,
 /// swipe sideways to move between them) under the app's floating glass bar (`GymTabBar`, after Instagram's iOS 26
 /// bar), with the "now playing" workout row as a glass capsule just above it while a workout is minimised. Content
-/// scrolls under both; the pages' extra bottom safe area ends above them, so every tab's last row can be reached.
+/// scrolls under both and dims out behind them (`BottomFade`); the pages' extra bottom safe area ends above them, so
+/// every tab's last row can be reached. The app's first frame is only the title and the bar (`LaunchFrame`); the pages
+/// come right after it.
 private struct RootTabs: View {
     @Binding var tab: AppTab
     let showsMiniBar: Bool
 
     @State private var pager = TabPagerModel()
+    @State private var showsPages = false
     /// Height of the bars from the screen's bottom edge to just above the topmost one.
     @State private var barsHeight: CGFloat = GymTabBar.barHeight + GymTabBar.bottomGap + 8
     @State private var pageWidth: CGFloat = 402
@@ -89,14 +92,21 @@ private struct RootTabs: View {
     @Environment(WorkoutSession.self) private var session
 
     var body: some View {
-        TabPager(selection: $tab, model: pager, bottomInset: barsHeight) { t in
-            AnyView(screen(t)
-                .environment(session)
-                .modelContext(context)
-                .tint(Theme.accent))
+        Group {
+            if showsPages {
+                TabPager(selection: $tab, model: pager, bottomInset: barsHeight) { t in
+                    AnyView(screen(t)
+                        .environment(session)
+                        .modelContext(context)
+                        .tint(Theme.accent))
+                }
+                .ignoresSafeArea()
+            } else {
+                LaunchFrame(showsTitle: tab == .start)
+            }
         }
-        .ignoresSafeArea()
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { pageWidth = max($0, 1) }
+        .overlay(alignment: .bottom) { BottomFade(model: pager, barsHeight: barsHeight) }
         .overlay(alignment: .bottom) {
             VStack(spacing: 8) {
                 // Down here (counted in `barsHeight`) it covers no header button and no last row.
@@ -120,14 +130,23 @@ private struct RootTabs: View {
             // A field focused on the page that left (History or Exercises search) must not keep the keyboard up.
             UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
         }
+        .task {
+            #if DEBUG
+            LaunchTrace.mark("first frame")
+            #endif
+            // One frame: the launch frame is on screen before the pages take the main thread.
+            try? await Task.sleep(for: .milliseconds(16))
+            showsPages = true
+        }
         #if DEBUG
         .task { await FrameStats.playTabTaps(select) }
         #endif
     }
 
+    /// Tapping the current tab: back to its first screen, or to the top (`PagerController.goHome`).
     private func select(_ t: AppTab) {
         pager.jump()
-        tab = t
+        if t == tab { pager.onReselect?() } else { tab = t }
     }
 
     @ViewBuilder private func screen(_ t: AppTab) -> some View {
@@ -137,6 +156,55 @@ private struct RootTabs: View {
         case .start: StartView()
         case .exercises: ExercisesView()
         }
+    }
+}
+
+/// The app's first frame: Start's title where Start draws it, on the app background (the bar is already real).
+private struct LaunchFrame: View {
+    let showsTitle: Bool
+
+    var body: some View {
+        ZStack(alignment: .top) {
+            Theme.bg.ignoresSafeArea()
+            if showsTitle {
+                ScreenHeader(title: "Start Workout", overline: HeaderDate.today()) {
+                    HeaderIconButton(systemImage: "magnifyingglass", label: "Search templates") {}
+                }
+                .padding(.horizontal, Theme.margin)
+            }
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
+/// Dims what scrolls behind the floating bar and the workout row into the background colour, like Instagram's: starts
+/// above the topmost capsule, nearly solid between the capsules and below them. Follows the bar when it shrinks; never
+/// takes a touch. Reduce Transparency: solid from the topmost capsule down.
+private struct BottomFade: View {
+    let model: TabPagerModel
+    let barsHeight: CGFloat
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+
+    /// How far above the capsules the dimming starts.
+    private static let reach: CGFloat = 40
+
+    var body: some View {
+        let height = barsHeight + Self.reach
+        LinearGradient(stops: [
+            .init(color: Theme.bg.opacity(0), location: 0),
+            .init(color: Theme.bg.opacity(reduceTransparency ? 1 : 0.7), location: Self.reach / height),
+            .init(color: Theme.bg.opacity(reduceTransparency ? 1 : 0.94), location: min(1, (Self.reach + 50) / height)),
+            .init(color: Theme.bg.opacity(reduceTransparency ? 1 : 0.96), location: 1),
+        ], startPoint: .top, endPoint: .bottom)
+        .frame(height: height)
+        .offset(y: model.barShrunk ? GymTabBar.shrinkDrop : 0)
+        .animation(reduceMotion ? nil : .spring(response: 0.32, dampingFraction: 0.86), value: model.barShrunk)
+        .animation(reduceMotion ? nil : .spring(response: 0.3, dampingFraction: 0.85), value: barsHeight)
+        .ignoresSafeArea(.all, edges: .bottom)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 }
 

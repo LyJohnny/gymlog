@@ -48,6 +48,9 @@ private struct TabShownObserver: View {
         if barShrunk != shrunk { barShrunk = shrunk }
     }
 
+    /// The bar's button of the tab that is already showing was tapped (`PagerController.goHome`).
+    @ObservationIgnored var onReselect: (() -> Void)?
+
     @ObservationIgnored var onOffset: ((CGFloat) -> Void)?
     @ObservationIgnored var onSettled: (() -> Void)?
     @ObservationIgnored private var velocity: CGFloat = 0
@@ -138,6 +141,7 @@ struct TabPager: UIViewControllerRepresentable {
         let c = PagerController()
         c.pan.addTarget(context.coordinator, action: #selector(Coordinator.handle(_:)))
         model.onOffset = { [weak c] x in c?.offset = x }
+        model.onReselect = { [weak c] in c?.goHome() }
         c.model = model
         model.onSettled = { [weak c] in
             c?.moving = false
@@ -150,12 +154,10 @@ struct TabPager: UIViewControllerRepresentable {
         context.coordinator.parent = self
         c.bottomInset = bottomInset
         c.makePage = page
-        // The selected page and its neighbours are built now; the rest shortly after launch (`prewarm`), never
-        // during a swipe. A page's root is set once: re-setting it on every tab change re-ran each screen's body
+        // Only the selected page is built here (at launch: Start alone); the others one at a time shortly after
+        // (`prewarmNext`), or when a drag begins. A page's root is set once: re-setting it on every tab change re-ran each screen's body
         // (History's month grouping of 1,349 workouts) in the frames right after the finger let go.
         c.build(selection)
-        if let l = selection.neighbour(-1) { c.build(l) }
-        if let r = selection.neighbour(1) { c.build(r) }
         c.index = selection.index
         c.applyActiveIfResting()
         c.layoutPages()
@@ -244,6 +246,8 @@ final class PagerController: UIViewController {
     var moving = false {
         didSet {
             guard moving != oldValue else { return }
+            // Right after launch the pages next door may not be there yet.
+            if moving { for t in AppTab.allCases where abs(t.index - index) == 1 { build(t) } }
             #if DEBUG
             FrameStats.shared.swipeActive = moving
             #endif
@@ -287,6 +291,44 @@ final class PagerController: UIViewController {
     func applyActiveIfResting() {
         guard !moving else { return }
         for (t, state) in states where state.active != (t.index == index) { state.active = t.index == index }
+    }
+
+    /// The current tab was tapped again: back to its first screen if something is pushed, otherwise back to the top. The
+    /// bar comes back either way.
+    func goHome() {
+        guard let page = hosts.first(where: { $0.key.index == index })?.value else { return }
+        model?.setBarShrunk(false)
+        let animated = !UIAccessibility.isReduceMotionEnabled
+        if let nav = Self.navigation(in: page), nav.viewControllers.count > 1 {
+            nav.popToRootViewController(animated: animated)
+            return
+        }
+        page.view.endEditing(true)
+        guard let scroll = Self.mainScroll(in: page.view) else { return }
+        let top = -scroll.adjustedContentInset.top
+        let bottom = max(top, scroll.contentSize.height - scroll.bounds.height + scroll.adjustedContentInset.bottom)
+        let home = scroll.firstSubview(of: ScrollHomeMarker.self) == nil ? top : bottom
+        if abs(scroll.contentOffset.y - home) > 1 {
+            scroll.setContentOffset(CGPoint(x: scroll.contentOffset.x, y: home), animated: animated)
+        }
+    }
+
+    private static func navigation(in c: UIViewController) -> UINavigationController? {
+        if let nav = c as? UINavigationController { return nav }
+        for child in c.children { if let nav = navigation(in: child) { return nav } }
+        return nil
+    }
+
+    /// The page's biggest scroll view that is not a sideways chip row.
+    private static func mainScroll(in view: UIView) -> UIScrollView? {
+        var all: [UIScrollView] = []
+        func collect(_ v: UIView) {
+            guard !v.isHidden else { return }
+            if let s = v as? UIScrollView, scrollsVertically(s) { all.append(s); return }
+            v.subviews.forEach(collect)
+        }
+        collect(view)
+        return all.max { $0.bounds.height < $1.bounds.height }
     }
 
     /// Follows the vertical scroll view under a new touch (the guard sees every touch on the pages). Horizontal chip
@@ -334,15 +376,19 @@ final class PagerController: UIViewController {
         #if DEBUG
         LaunchTrace.mark("tabs on screen")
         #endif
-        prewarmNext(after: 0.8)
+        prewarmNext(after: 0.4)
     }
 
     /// Builds the pages not yet built, one per main-queue turn, while nothing moves (the first swipe to a far tab
     /// used to build Profile mid-swipe: a 146 ms frame in pass 7).
     private func prewarmNext(after delay: TimeInterval) {
         DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
-            guard let self, let next = AppTab.allCases.first(where: { self.hosts[$0] == nil }) else { return }
-            if self.moving { self.prewarmNext(after: 0.5); return }
+            // The pages next door first: they are one swipe away.
+            guard let self, let next = AppTab.allCases.filter({ self.hosts[$0] == nil })
+                .min(by: { abs($0.index - self.index) < abs($1.index - self.index) }) else { return }
+            // Building a page takes ~100 ms: never while he swipes or scrolls.
+            let scrolling = self.watched.map { $0.isTracking || $0.isDecelerating } ?? false
+            if self.moving || scrolling { self.prewarmNext(after: 0.5); return }
             self.build(next)
             self.prewarmNext(after: 0.15)
         }
@@ -367,6 +413,24 @@ final class PagerController: UIViewController {
             if host.view.frame != frame { host.view.frame = frame }
             if host.additionalSafeAreaInsets.bottom != extra { host.additionalSafeAreaInsets.bottom = extra }
         }
+    }
+}
+
+/// Marks scroll content that starts at its end (History's calendar opens on this month, at the bottom): tapping the
+/// tab again goes there instead of to the top. Put it in the content's background.
+struct ScrollHomeAtBottom: UIViewRepresentable {
+    func makeUIView(context: Context) -> ScrollHomeMarker { ScrollHomeMarker() }
+    func updateUIView(_ view: ScrollHomeMarker, context: Context) {}
+}
+
+final class ScrollHomeMarker: UIView {}
+
+private extension UIView {
+    func firstSubview<T: UIView>(of type: T.Type) -> T? {
+        for v in subviews {
+            if let match = v as? T ?? v.firstSubview(of: type) { return match }
+        }
+        return nil
     }
 }
 
