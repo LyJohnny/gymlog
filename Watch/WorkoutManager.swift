@@ -10,6 +10,7 @@ final class WorkoutManager: NSObject {
     static let shared = WorkoutManager()
 
     private(set) var heartRate: Double?
+    var isRunning: Bool { session != nil }
 
     @ObservationIgnored private let store = HKHealthStore()
     @ObservationIgnored private var session: HKWorkoutSession?
