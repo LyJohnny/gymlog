@@ -2,9 +2,33 @@ import SwiftUI
 import UIKit
 
 extension EnvironmentValues {
-    /// True on the root tab that is showing. Pages stay alive side by side (`TabPager`) and never disappear, so they
-    /// no longer get onAppear when their tab is chosen; screens that refresh on showing watch this instead.
-    @Entry var isActiveTab = true
+    /// The page a screen sits on (nil outside the pager). An object that never changes, not a Bool: a changed environment
+    /// value at a page's root made every view on the page check itself again (~35 ms) in the frame of each tab tap.
+    /// Use it through `onTabShown`.
+    @Entry var pageState: PageState?
+}
+
+extension View {
+    /// Runs `action` each time this screen's tab has been chosen, once the change has been drawn. Pages stay alive side by
+    /// side (`TabPager`) and never disappear, so they get no onAppear for that. The screen's own body does not re-run.
+    func onTabShown(_ action: @escaping @MainActor () async -> Void) -> some View {
+        background { TabShownObserver(action: action) }
+    }
+}
+
+private struct TabShownObserver: View {
+    @Environment(\.pageState) private var page
+    let action: @MainActor () async -> Void
+
+    var body: some View {
+        Color.clear
+            .task(id: page?.active) {
+                guard page?.active == true else { return }
+                // Past the bar's lens glide (0.3 s): what comes back may redraw the page.
+                try? await Task.sleep(for: .milliseconds(400))
+                if !Task.isCancelled { await action() }
+            }
+    }
 }
 
 /// Sideways position of the pages, in points from the selected page (0 = at rest, negative = the page on the right is
@@ -88,7 +112,7 @@ extension EnvironmentValues {
 
 /// The four root screens side by side, one page wide each, like a paging scroll view. Each page is its own
 /// `UIHostingController` that is never removed (each keeps its scroll position and navigation path), built when it or a
-/// neighbour is shown or shortly after launch, and whose root is never replaced (`isActiveTab` comes from its
+/// neighbour is shown or shortly after launch, and whose root is never replaced (`onTabShown` watches its
 /// `PageState`, flipped once the pages are at rest). At rest only the selected page is visible; the others are `isHidden` (out of
 /// hit testing, drawing and the status-bar scroll-to-top), and every page but the selected one has
 /// `accessibilityElementsHidden`, also while it slides out (VoiceOver and UI tests see one tab; SwiftUI's
@@ -104,7 +128,7 @@ struct TabPager: UIViewControllerRepresentable {
     /// as extra bottom safe area (content scrolls under the bars, the last row ends above them).
     let bottomInset: CGFloat
     /// A page's SwiftUI root. It must carry the environment it needs: a separate hosting controller does not inherit
-    /// RootView's. `isActiveTab` is added by the pager.
+    /// RootView's. `pageState` is added by the pager.
     let page: (AppTab) -> AnyView
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -201,7 +225,7 @@ final class PagerController: UIViewController {
     let pan = UIPanGestureRecognizer()
     private let swipeGuard = TabSwipeGuard()
     private(set) var hosts: [AppTab: UIHostingController<PageRoot>] = [:]
-    /// Each page's `isActiveTab`, observed inside the page (changing it never replaces the page's root).
+    /// Each page's `active` flag, observed inside the page (changing it never replaces the page's root).
     private var states: [AppTab: PageState] = [:]
     var makePage: ((AppTab) -> AnyView)?
     private var prewarmed = false
@@ -258,7 +282,7 @@ final class PagerController: UIViewController {
         #endif
     }
 
-    /// Flips `isActiveTab` to the selected page, only while the pages are at rest: screens refresh when they become
+    /// Flips `PageState.active` to the selected page, only while the pages are at rest: screens refresh when they become
     /// the tab (Profile's stats, Exercises' counts), and that work must not land in the frames of a settle.
     func applyActiveIfResting() {
         guard !moving else { return }
@@ -346,18 +370,18 @@ final class PagerController: UIViewController {
     }
 }
 
-/// One page's "is the selected tab" flag, observed by its root.
+/// One page's "is the selected tab" flag, observed by `onTabShown`.
 @Observable final class PageState {
     var active: Bool
     init(active: Bool) { self.active = active }
 }
 
-/// A page's root: the screen with `isActiveTab` from its `PageState`. Only `isActiveTab` readers update when it flips.
+/// A page's root: the screen with its `PageState`.
 struct PageRoot: View {
     let state: PageState
     let content: AnyView
 
     var body: some View {
-        content.environment(\.isActiveTab, state.active)
+        content.environment(\.pageState, state)
     }
 }

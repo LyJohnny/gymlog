@@ -47,7 +47,6 @@ struct ProfileView: View {
     @State private var model = ProfileDashboardModel.shared
     @State private var countMode: CountMode = .gymDays
     @State private var showSettings = false
-    @Environment(\.isActiveTab) private var isActiveTab
     @State private var path = NavigationPath()
     @State private var partsRange: StatsRange = .weeks4
     @State private var topRange: StatsRange = .months3
@@ -126,11 +125,10 @@ struct ProfileView: View {
                 showSettings = true
             }
             #endif
-            // Refreshes each time the tab comes into view (and once when the page is first built, so a swipe from
-            // History already shows numbers).
-            .task(id: !showSettings && isActiveTab) {
-                if !showSettings && (isActiveTab || model.dashboard == nil) { await model.refresh(container: context.container) }
-            }
+            // Refreshes each time the tab comes into view or Settings closes (and once when the page is first built, so
+            // a swipe from History already shows numbers).
+            .task(id: showSettings) { if !showSettings { await model.refresh(container: context.container) } }
+            .onTabShown { await model.refresh(container: context.container) }
         }
     }
 

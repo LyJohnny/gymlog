@@ -6,7 +6,6 @@ import SwiftUI
 /// chips, times performed, new/edit/delete.
 struct ExercisesView: View {
     @Environment(\.modelContext) private var context
-    @Environment(\.isActiveTab) private var isActiveTab
     @Query(sort: \Exercise.name) private var exercises: [Exercise]
     @State private var path: [Exercise] = []
     @State private var search = ""
@@ -161,7 +160,7 @@ struct ExercisesView: View {
                 Text(blockedMessage)
             }
             .task(id: exercises.count) { await loadCounts() }
-            .onChange(of: isActiveTab) { _, active in if active { Task { await loadCounts() } } }
+            .onTabShown { await loadCounts() }
             .onAppear {
                 Task { await loadCounts() }
                 applyDebugScreen()
@@ -277,9 +276,10 @@ struct ExercisesView: View {
     /// Counts on a background context so scrolling the list never waits on 1,300+ workouts.
     private func loadCounts() async {
         let container = context.container
-        counts = await Task.detached(priority: .userInitiated) {
+        let new = await Task.detached(priority: .userInitiated) {
             HistoryStats.timesPerformed(in: ModelContext(container))
         }.value
+        if new != counts { counts = new } // the same counts must not rebuild the list
     }
 
     private func applyDebugScreen() {
