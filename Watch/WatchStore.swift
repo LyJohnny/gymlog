@@ -30,8 +30,11 @@ final class WatchStore: NSObject {
     @ObservationIgnored private var extraRest: RestTimerState?
     /// The last rest that ran out (kept so "+15 s" on its notification has something to extend).
     @ObservationIgnored private var endedRest: RestTimerState?
-    /// See `RestAlert.phoneInRange`.
-    @ObservationIgnored private var phoneInRange = true
+    /// See `RestAlert.phoneInRange`. Unknown counts as away (a missed alert is worse than a double one); kept across
+    /// launches because a background launch (a notification button) cannot tell.
+    @ObservationIgnored private var phoneInRange = UserDefaults.standard.bool(forKey: "watchPhoneInRange") {
+        didSet { UserDefaults.standard.set(phoneInRange, forKey: "watchPhoneInRange") }
+    }
     @ObservationIgnored private var demo = false
 
     private static let snapshotKey = "watchSnapshot", pendingKey = "watchPending"
@@ -186,7 +189,10 @@ final class WatchStore: NSObject {
         d.set(WatchWire.encode(phoneSnapshot), forKey: Self.snapshotKey)
         d.set(WatchWire.encode(pending), forKey: Self.pendingKey)
         if snapshot.active == nil { restOver = false; extraRest = nil }
-        guard snapshot.rest != old else { return }
+        guard snapshot.rest != old else {
+            scheduleAlert() // same rest, but the phone may have just confirmed it: then the alert is the phone's
+            return
+        }
         restChanged()
         // The phone clears its timer at the very end too, and that can reach us just before our own timer fires.
         if !byUser, snapshot.rest == nil, snapshot.active != nil, let old, !old.isPaused, old.remaining() < 1 { restEnded(old) }
@@ -211,7 +217,7 @@ final class WatchStore: NSObject {
 
     /// In front again: the link's state can be trusted now (it may have changed, or been unknown, in the background).
     func becameActive() {
-        guard !demo, WCSession.default.activationState == .activated else { return }
+        guard !demo else { return }
         setReachable(WCSession.default.isReachable)
     }
 
