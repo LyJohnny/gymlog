@@ -198,7 +198,7 @@ public enum Stats {
 }
 
 /// Running all-time bests for one exercise.
-public struct ExerciseRecords: Equatable {
+public struct ExerciseRecords: Equatable, Sendable {
     public var maxWeight: Double?
     public var bestOneRM: Double?
     public var maxVolume: Double?

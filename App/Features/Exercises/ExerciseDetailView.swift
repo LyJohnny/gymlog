@@ -10,10 +10,10 @@ struct ExerciseDetailView: View {
 
     let exercise: Exercise
     @State private var tab: Tab
-    @State private var points: [HistoryStats.SessionPoint] = []
-    @State private var repBests: [HistoryStats.RepBest] = []
-    @State private var records = ExerciseRecords()
-    @State private var loaded = false
+    /// nil until the first load is done (a few hundredths of a second), so no tab flashes its empty state first.
+    @State private var summary: HistoryStats.ExerciseSummary?
+    @Environment(\.modelContext) private var context
+    @Environment(\.isActiveTab) private var isActiveTab
     @State private var editing = false
 
     init(exercise: Exercise, tab: Tab = .about) {
@@ -40,9 +40,12 @@ struct ExerciseDetailView: View {
                 Group {
                     switch tab {
                     case .about: about
-                    case .history: ExerciseHistoryList(exercise: exercise)
-                    case .charts: ExerciseChartsView(points: points)
-                    case .records: ExerciseRecordsView(records: records, repBests: repBests, sessions: points.count)
+                    case .history: if let summary { ExerciseHistoryList(sessions: summary.sessions) }
+                    case .charts: if let summary { ExerciseChartsView(points: summary.points) }
+                    case .records:
+                        if let summary {
+                            ExerciseRecordsView(records: summary.records, repBests: summary.repBests, sessions: summary.points.count)
+                        }
                     }
                 }
                 .padding(16)
@@ -55,13 +58,15 @@ struct ExerciseDetailView: View {
             ToolbarItem(placement: .topBarTrailing) { Button("Edit") { editing = true } }
         }
         .sheet(isPresented: $editing) { ExerciseEditView(exercise: exercise) }
-        .task(id: exercise.workoutEntries.count) {
-            points = HistoryStats.sessionPoints(for: exercise)
-            repBests = HistoryStats.repBests(for: exercise)
-            records = Stats.records(for: exercise)
-            loaded = true
+        // Again when he comes back to this tab: a set edited in History must show here.
+        .task(id: LoadKey(entries: exercise.workoutEntries.count, active: isActiveTab)) {
+            guard isActiveTab || summary == nil else { return }
+            let loaded = await HistoryStats.summary(exerciseID: exercise.id, container: context.container)
+            if !Task.isCancelled { summary = loaded }
         }
     }
+
+    private struct LoadKey: Hashable { let entries: Int; let active: Bool }
 
     private var about: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -70,7 +75,7 @@ struct ExerciseDetailView: View {
             VStack(alignment: .leading, spacing: 8) {
                 infoRow("Category", exercise.category.displayName)
                 infoRow("Body part", exercise.bodyPart.displayName)
-                infoRow("Times performed", loaded ? "\(points.count)" : "")
+                infoRow("Times performed", summary.map { "\($0.points.count)" } ?? " ")
                 infoRow("Type", exercise.isCustom ? "Custom" : "Built-in")
             }
             .cardStyle()
@@ -87,50 +92,52 @@ struct ExerciseDetailView: View {
     }
 
     private func infoRow(_ label: String, _ value: String) -> some View {
-        HStack {
-            Text(label).foregroundStyle(Theme.textDim)
-            Spacer()
+        AdaptiveStack {
+            Text(label).foregroundStyle(Theme.textDim).frame(maxWidth: .infinity, alignment: .leading)
             Text(value).foregroundStyle(Theme.text)
         }
         .appFont(15)
     }
 }
 
-/// Every finished session of an exercise, newest first.
+/// Every finished session of an exercise, newest first (worked out once, see `HistoryStats.sessions`).
 private struct ExerciseHistoryList: View {
-    let exercise: Exercise
+    let sessions: [HistoryStats.ExerciseSession]
 
     var body: some View {
-        let entries = Stats.history(for: exercise)
         LazyVStack(alignment: .leading, spacing: 10) {
-            if entries.isEmpty {
-                Text("No history yet. Finished workouts with this exercise show up here.")
-                    .foregroundStyle(Theme.textDim)
-                    .frame(maxWidth: .infinity)
-                    .padding(.top, 40)
+            if sessions.isEmpty {
+                EmptyStateView(icon: "clock", title: "No history yet", hint: "Finished workouts with this exercise show up here.")
             }
-            ForEach(entries) { entry in
+            ForEach(sessions) { session in
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(entry.workout?.name ?? "").appFont(17, .semibold).foregroundStyle(Theme.text)
-                    Text(entry.workout.map { HistoryFmt.dateTime($0.startedAt) } ?? "")
+                    Text(session.workoutName).appFont(17, .semibold).foregroundStyle(Theme.text)
+                    Text(HistoryFmt.dateTime(session.date))
                         .appFont(13).foregroundStyle(Theme.textDim)
-                    let sets = entry.sortedSets
-                    ForEach(Array(sets.enumerated()), id: \.element.id) { i, set in
-                        HStack {
-                            SetMarker(set: set, number: sets[..<i].filter { $0.type != .warmup }.count + 1)
-                            Text(Fmt.set(weight: set.weight, reps: set.reps).timesSign).foregroundStyle(Theme.text)
-                            if set.isPR { Image(systemName: "trophy.fill").font(.system(size: 11)).foregroundStyle(Theme.gold) }
-                            Spacer()
-                            Text(Stats.oneRepMax(weight: set.weight ?? 0, reps: set.reps ?? 0)
-                                    .flatMap { $0 > 0 && set.type != .warmup ? "1RM \(Fmt.weight($0.rounded()))" : nil } ?? "")
-                                .foregroundStyle(Theme.textDim)
-                        }
-                        .appFont(15, mono: true)
-                    }
+                    ForEach(session.sets) { set in SessionSetRow(set: set) }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .cardStyle(padding: 14)
             }
         }
+    }
+}
+
+private struct SessionSetRow: View {
+    let set: HistoryStats.ExerciseSession.SetLine
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline) {
+            SetMarker(type: set.type, number: set.number)
+            AdaptiveStack {
+                HStack {
+                    Text(set.text.timesSign).foregroundStyle(Theme.text)
+                    if set.isPR { Image(systemName: "trophy.fill").font(.system(size: 11)).foregroundStyle(Theme.gold) }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                if let oneRM = set.oneRM { Text(oneRM).foregroundStyle(Theme.textDim) }
+            }
+        }
+        .appFont(15, mono: true)
     }
 }

@@ -18,8 +18,7 @@ struct DayHeader: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityAddTraits(.isHeader)
             if figures && !DayHeader.hidesFigures {
-                WorkedFigures(workouts: workouts, spacing: 3, label: "Muscles worked that day")
-                    .frame(width: 66, height: 58)
+                WorkedFigures(workouts: workouts, spacing: 3, label: "Muscles worked that day", imageSize: CGSize(width: 66, height: 58))
                     .accessibilityIdentifier("dayFigures")
             }
         }
@@ -83,6 +82,21 @@ struct WorkoutCard: View {
             .lineLimit(1)
             .padding(.top, 10)
 
+            if typeSize.isAccessibilitySize {
+                // One column: half a card is too narrow for a word at these sizes.
+                VStack(alignment: .leading, spacing: 10) {
+                    ForEach(entries) { entry in
+                        VStack(alignment: .leading, spacing: 2) {
+                            exerciseText(entry)
+                            bestSetText(entry).foregroundStyle(Theme.textDim)
+                        }
+                        .appFont(15, mono: true)
+                        .foregroundStyle(Theme.text)
+                        .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                .padding(.top, 14)
+            } else {
             Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 4) {
                 GridRow {
                     Overline("Exercise").frame(maxWidth: .infinity, alignment: .leading)
@@ -90,21 +104,30 @@ struct WorkoutCard: View {
                 }
                 ForEach(entries) { entry in
                     GridRow {
-                        Text("\(entry.sets.filter(\.isCompleted).count) x \(entry.exercise?.name ?? "Deleted exercise")".timesSign)
+                        exerciseText(entry)
                             .frame(maxWidth: .infinity, alignment: .leading)
-                        Text((Stats.bestSet(entry.sets).map { Fmt.set(weight: $0.weight, reps: $0.reps) } ?? "-").timesSign)
+                        bestSetText(entry)
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
                     .appFont(15, mono: true)
                     .foregroundStyle(Theme.text)
-                    // Long names wrap instead of cutting off "(Machine)" (no limit at accessibility sizes).
-                    .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
+                    // Long names wrap instead of cutting off "(Machine)".
+                    .lineLimit(2)
                 }
             }
             .padding(.top, 14)
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .cardStyle(padding: 16)
+    }
+
+    private func exerciseText(_ entry: WorkoutExercise) -> Text {
+        Text("\(entry.sets.filter(\.isCompleted).count) x \(entry.exercise?.name ?? "Deleted exercise")".timesSign)
+    }
+
+    private func bestSetText(_ entry: WorkoutExercise) -> Text {
+        Text((Stats.bestSet(entry.sets).map { Fmt.set(weight: $0.weight, reps: $0.reps) } ?? "-").timesSign)
     }
 }
 

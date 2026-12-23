@@ -7,6 +7,7 @@ import SwiftUI
 struct ExercisesView: View {
     @Environment(\.modelContext) private var context
     @Environment(\.isActiveTab) private var isActiveTab
+    @Environment(\.dynamicTypeSize) private var typeSize
     @Query(sort: \Exercise.name) private var exercises: [Exercise]
     @State private var path: [Exercise] = []
     @State private var search = ""
@@ -168,6 +169,9 @@ struct ExercisesView: View {
             }
             }
         }
+        #if DEBUG
+        .overlay(alignment: .topLeading) { FrameProbe(id: "exercises").padding(.top, 300) }
+        #endif
     }
 
     private func rows(_ items: [Exercise], inBodyPartSection: Bool) -> some View {
@@ -243,7 +247,26 @@ struct ExercisesView: View {
 
     /// Under a body-part header the second line names the equipment (the header already says the body part); flat
     /// lists (search, Used First) keep the body part.
+    @ViewBuilder
     private func row(_ e: Exercise, inBodyPartSection: Bool) -> some View {
+        if typeSize.isAccessibilitySize { stackedRow(e, inBodyPartSection: inBodyPartSection) }
+        else { sideBySideRow(e, inBodyPartSection: inBodyPartSection) }
+    }
+
+    /// Accessibility text sizes: the name gets the whole width, so no word breaks.
+    private func stackedRow(_ e: Exercise, inBodyPartSection: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            ExerciseThumb(exercise: e, identifier: Self.thumbIdentifier)
+            Text(e.name).appFont(16, .semibold).foregroundStyle(Theme.text)
+            Text(inBodyPartSection ? e.category.displayName : e.bodyPart.displayName)
+                .appFont(13).foregroundStyle(Theme.textDim)
+            let n = counts[e.name] ?? 0
+            if n > 0 { Text(HistoryFmt.plural(n, "time") + " performed").appFont(13).foregroundStyle(Theme.textDim) }
+        }
+        .padding(.vertical, 2)
+    }
+
+    private func sideBySideRow(_ e: Exercise, inBodyPartSection: Bool) -> some View {
         HStack(spacing: 12) {
             ExerciseThumb(exercise: e, identifier: Self.thumbIdentifier)
             VStack(alignment: .leading, spacing: 2) {

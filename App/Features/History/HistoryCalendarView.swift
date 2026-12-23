@@ -33,6 +33,7 @@ struct HistoryCalendarView: View {
         LazyVGrid(columns: columns) {
             ForEach(Array(["M", "T", "W", "T", "F", "S", "S"].enumerated()), id: \.offset) { _, d in
                 Text(d).appFont(13, .semibold).foregroundStyle(Theme.textDim)
+                    .dynamicTypeSize(...DynamicTypeSize.accessibility2)
             }
         }
         .padding(.horizontal, 12)
@@ -66,32 +67,43 @@ struct HistoryCalendarView: View {
                 ForEach(0..<lead, id: \.self) { i in Color.clear.frame(height: 40).id("lead\(i)") }
                 ForEach(1...count, id: \.self) { day in
                     let date = cal.date(byAdding: .day, value: day - 1, to: month)!
-                    dayCell(day, date: date, trained: workoutDays.contains(date), isToday: date == today,
-                            isFuture: date > today)
+                    DayCell(day: day, date: date, trained: workoutDays.contains(date), isToday: date == today,
+                            isFuture: date > today, onSelect: onSelect)
+                        .dynamicTypeSize(...DynamicTypeSize.accessibility2)
                 }
             }
         }
         .id(month)
     }
+}
 
-    @ViewBuilder
-    private func dayCell(_ day: Int, date: Date, trained: Bool, isToday: Bool, isFuture: Bool) -> some View {
+/// One day. Digits and disc grow with the text size as far as a seventh of the screen allows (accessibility 2).
+private struct DayCell: View {
+    let day: Int
+    let date: Date
+    let trained: Bool, isToday: Bool, isFuture: Bool
+    var onSelect: (Date) -> Void
+    @ScaledMetric(relativeTo: .subheadline) private var scaledDisc: CGFloat = 34
+
+    var body: some View {
+        let disc = min(scaledDisc, 48)
         let label = ZStack {
             // Workout days are tinted discs, today is a light disc with dark digits.
-            if trained { Circle().fill(Theme.accentTint).frame(width: 34, height: 34) }
-            if isToday { Circle().fill(Theme.text).frame(width: 34, height: 34) }
+            if trained { Circle().fill(Theme.accentTint).frame(width: disc, height: disc) }
+            if isToday { Circle().fill(Theme.text).frame(width: disc, height: disc) }
             Text("\(day)")
-                .font(.system(size: 15, weight: trained || isToday ? .semibold : .regular))
+                .appFont(15, trained || isToday ? .semibold : .regular)
+                .fixedSize()
                 .foregroundStyle(isToday ? Theme.bg : isFuture ? Theme.textDim.opacity(0.5) : Theme.text)
             if trained {
                 Image(systemName: "checkmark.circle.fill")
                     .font(.system(size: 12, weight: .bold))
                     .symbolRenderingMode(.palette)
                     .foregroundStyle(Theme.bg, Theme.good)
-                    .offset(x: 12, y: -12)
+                    .offset(x: disc * 0.35, y: -disc * 0.35)
             }
         }
-        .frame(maxWidth: .infinity, minHeight: 44)
+        .frame(maxWidth: .infinity, minHeight: max(44, disc + 6))
         .contentShape(Rectangle())
 
         if trained {

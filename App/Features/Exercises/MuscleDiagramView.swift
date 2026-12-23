@@ -7,7 +7,7 @@ enum BodyFace: CaseIterable { case front, back }
 
 /// The outlines parsed once into view-box units (727 x 1280).
 private enum BodyArt {
-    struct Part { let slug: BodySlug; let path: Path }
+    struct Part { let slug: BodySlug; let path: Path; let cgPath: CGPath }
 
     static let size = CGSize(width: 727, height: 1280)
     static let front = parts(MaleFrontPaths.paths, .maleFront)
@@ -21,7 +21,7 @@ private enum BodyArt {
             for svg in part.allPaths {
                 path.addPath(PathBuilder.buildPath(from: svg, scale: 1, offsetX: -box.origin.x, offsetY: -box.origin.y))
             }
-            return Part(slug: part.slug, path: path)
+            return Part(slug: part.slug, path: path, cgPath: path.cgPath)
         }
     }
 
@@ -83,24 +83,88 @@ struct MuscleDiagram: View {
         }
     }
 
+    /// The colour a part is drawn in; nil = not drawn.
+    fileprivate static func color(of slug: BodySlug, fills: [MuscleRegion: Color]) -> Color? {
+        if BodyArt.hidden.contains(slug) { return nil }
+        if let region = BodyArt.region(slug), let fill = fills[region] { return fill }
+        if slug == .rhomboids { return nil } // drawn over the trapezius only while highlighted
+        return slug == .head || slug == .hair ? head : base
+    }
+
     private func draw(_ face: BodyFace, in context: inout GraphicsContext, size: CGSize) {
         let scale = min(size.width / BodyArt.size.width, size.height / BodyArt.size.height)
         context.translateBy(x: (size.width - BodyArt.size.width * scale) / 2, y: (size.height - BodyArt.size.height * scale) / 2)
         context.scaleBy(x: scale, y: scale)
-        for part in BodyArt.parts(face) where !BodyArt.hidden.contains(part.slug) {
-            let region = BodyArt.region(part.slug)
-            let color: Color
-            if let region, let fill = fills[region] {
-                color = fill
-            } else if part.slug == .rhomboids {
-                continue // drawn over the trapezius only while highlighted
-            } else {
-                color = part.slug == .head || part.slug == .hair ? Self.head : Self.base
-            }
+        for part in BodyArt.parts(face) {
+            guard let color = Self.color(of: part.slug, fills: fills) else { continue }
             context.fill(part.path, with: .color(color))
             // A thin gap between muscles in the background colour keeps neighbouring regions readable.
             context.stroke(part.path, with: .color(Theme.bg), lineWidth: min(1.2 / scale, 4)) // capped: thumbnails are tiny
         }
+    }
+}
+
+/// `MuscleDiagram` (front and back) as a picture, drawn once and kept. For lists: the live drawing is redrawn, path by
+/// path, in every frame its row moves (opening a week in History: ~10 slow frames a tap, 1-2 without the figures).
+struct MuscleFigureImage: View {
+    let fills: [MuscleRegion: Color]
+    let spacing: CGFloat
+    let size: CGSize
+    @Environment(\.displayScale) private var scale
+
+    var body: some View {
+        Image(uiImage: Self.image(Key(fills: fills, spacing: spacing, size: size, scale: scale)))
+            .frame(width: size.width, height: size.height)
+    }
+
+    private struct Key: Hashable {
+        let fills: [MuscleRegion: Color]
+        let spacing: CGFloat, size: CGSize, scale: CGFloat
+    }
+
+    private final class CacheKey: NSObject {
+        let key: Key
+        init(_ key: Key) { self.key = key }
+        override var hash: Int { key.hashValue }
+        override func isEqual(_ object: Any?) -> Bool { (object as? CacheKey)?.key == key }
+    }
+
+    private static let cache: NSCache<CacheKey, UIImage> = {
+        let c = NSCache<CacheKey, UIImage>()
+        c.countLimit = 300 // ~0.2 MB each
+        return c
+    }()
+
+    private static func image(_ key: Key) -> UIImage {
+        let cacheKey = CacheKey(key)
+        if let hit = cache.object(forKey: cacheKey) { return hit }
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = key.scale
+        format.opaque = false
+        let image = UIGraphicsImageRenderer(size: key.size, format: format).image { renderer in
+            // Same geometry as MuscleDiagram: two equal figures, `spacing` apart, centred.
+            let art = BodyArt.size, cg = renderer.cgContext
+            let scale = min((key.size.width - key.spacing) / 2 / art.width, key.size.height / art.height)
+            let w = art.width * scale, h = art.height * scale
+            for (i, face) in BodyFace.allCases.enumerated() {
+                cg.saveGState()
+                cg.translateBy(x: (key.size.width - 2 * w - key.spacing) / 2 + CGFloat(i) * (w + key.spacing), y: (key.size.height - h) / 2)
+                cg.scaleBy(x: scale, y: scale)
+                cg.setStrokeColor(UIColor(Theme.bg).cgColor)
+                cg.setLineWidth(min(1.2 / scale, 4))
+                for part in BodyArt.parts(face) {
+                    guard let color = MuscleDiagram.color(of: part.slug, fills: key.fills) else { continue }
+                    cg.setFillColor(UIColor(color).cgColor)
+                    cg.addPath(part.cgPath)
+                    cg.fillPath()
+                    cg.addPath(part.cgPath)
+                    cg.strokePath()
+                }
+                cg.restoreGState()
+            }
+        }
+        cache.setObject(image, forKey: cacheKey)
+        return image
     }
 }
 
@@ -186,14 +250,25 @@ struct WorkedFigures: View {
     var spacing: CGFloat = 4
     var label = "Muscles worked"
 
-    init(workouts: [Workout], spacing: CGFloat = 4, label: String = "Muscles worked") {
+    /// Set in scrolling lists: a ready-made picture of this size (`MuscleFigureImage`) instead of a live drawing.
+    var imageSize: CGSize?
+
+    init(workouts: [Workout], spacing: CGFloat = 4, label: String = "Muscles worked", imageSize: CGSize? = nil) {
+        self.imageSize = imageSize
         worked = MuscleCoverage.worked(workouts, muscles: MuscleDiagram.muscles)
         self.spacing = spacing
         self.label = label
     }
 
     var body: some View {
-        MuscleDiagram(primary: worked.primary, secondary: worked.secondary, spacing: spacing)
+        let diagram = MuscleDiagram(primary: worked.primary, secondary: worked.secondary, spacing: spacing)
+        Group {
+            if let imageSize {
+                MuscleFigureImage(fills: diagram.fills, spacing: spacing, size: imageSize)
+            } else {
+                diagram
+            }
+        }
             .accessibilityElement()
             .accessibilityAddTraits(.isImage)
             .accessibilityLabel(label)

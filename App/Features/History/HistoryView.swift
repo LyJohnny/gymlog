@@ -24,6 +24,13 @@ enum HistoryFilter: Hashable {
         case .bodyPart(let part): part.displayName
         }
     }
+
+    var match: HistoryStats.Match {
+        switch self {
+        case .exercise(let name): .exercise(name)
+        case .bodyPart(let part): .bodyPart(part)
+        }
+    }
 }
 
 /// History tab: List (month sections, day headers, Strong-style cards, search, filter) / Calendar / Weeks.
@@ -52,6 +59,10 @@ struct HistoryView: View {
     @State private var usedExercises: [String] = []
     @State private var weeks: [WeekSummary] = []
     @State private var expandedWeeks: Set<Date> = []
+    /// Days, months and weeks of the list, grouped once per list and reused by every redraw.
+    @State private var groups = HistoryGroups()
+    /// Bumped after each save, so an edited start time regroups the list.
+    @State private var savedRevision = 0
     private let debugScreen: String?
 
     init(debugScreen: String? = nil) {
@@ -63,39 +74,12 @@ struct HistoryView: View {
         #endif
     }
 
-    struct Day: Identifiable {
-        let date: Date
-        let workouts: [Workout]
-        var id: Date { date }
-    }
+    private typealias Day = HistoryGroups.Day
 
-    struct Month: Identifiable {
-        let date: Date
-        var days: [Day]
-        var id: Date { date }
-    }
-
-    /// One linear pass over the (already newest-first) workouts.
-    private var months: [Month] {
-        let cal = Stats.calendar
-        var result: [Month] = []
-        var dayDate: Date?
-        var dayWorkouts: [Workout] = []
-        func flush() {
-            guard let d = dayDate, !dayWorkouts.isEmpty else { return }
-            let month = cal.dateInterval(of: .month, for: d)!.start
-            if result.last?.date != month { result.append(Month(date: month, days: [])) }
-            result[result.count - 1].days.append(Day(date: d, workouts: dayWorkouts))
-        }
-        for w in workouts {
-            if let matches, !matches.contains(w.persistentModelID) { continue }
-            if let filterMatches, !filterMatches.contains(w.persistentModelID) { continue }
-            let d = cal.startOfDay(for: w.startedAt)
-            if d != dayDate { flush(); dayDate = d; dayWorkouts = [] }
-            dayWorkouts.append(w)
-        }
-        flush()
-        return result
+    /// The list grouped by day and month (cached), narrowed by the search and the filter.
+    private var months: [HistoryGroups.Month] {
+        _ = savedRevision
+        return groups.months(workouts, in: [matches, filterMatches].compactMap { $0 })
     }
 
     var body: some View {
@@ -134,8 +118,13 @@ struct HistoryView: View {
         .onAppear(perform: applyDebugScreen)
         .onAppear { if covered { frozenWorkouts = liveWorkouts } }
         .onChange(of: covered) { _, now in frozenWorkouts = now ? liveWorkouts : nil }
+        .onReceive(NotificationCenter.default.publisher(for: ModelContext.didSave).receive(on: RunLoop.main)) { _ in
+            groups.invalidate()
+            if !covered { savedRevision += 1 }
+        }
         #if DEBUG
         .overlay(alignment: .topTrailing) { if FrameStats.enabled { FrameStatsOverlay().padding(.top, 2) } }
+        .overlay(alignment: .topLeading) { FrameProbe(id: "history").padding(.top, 300) }
         #endif
     }
 
@@ -229,13 +218,17 @@ struct HistoryView: View {
         }
         .scrollDismissesKeyboard(.immediately)
         .task(id: search) {
-            let q = search
-            if q.trimmingCharacters(in: .whitespaces).isEmpty { matches = nil; return }
-            try? await Task.sleep(for: .milliseconds(200))
-            guard !Task.isCancelled else { return }
-            matches = HistoryStats.workoutIDs(matching: q, in: context)
+            // The old results stay on screen until the new ones are in; the next keystroke cancels this one (throws).
+            if search.trimmingCharacters(in: .whitespaces).isEmpty { matches = nil; return }
+            guard let found = try? await HistoryStats.search(.text(search), debounce: .milliseconds(180),
+                                                             container: context.container) else { return }
+            matches = found
         }
-        .task(id: filter) { filterMatches = filter.map(workoutIDs) }
+        .task(id: filter) {
+            guard let filter else { filterMatches = nil; return }
+            guard let found = try? await HistoryStats.search(filter.match, container: context.container) else { return }
+            filterMatches = found
+        }
         .task(id: workouts.count) { await loadUsedExercises() }
     }
 
@@ -250,49 +243,21 @@ struct HistoryView: View {
         }
     }
 
-    private var emptyState: some View {
-        let narrowed = matches != nil || filterMatches != nil
-        return VStack(spacing: 8) {
-            Image(systemName: narrowed ? "magnifyingglass" : "clock")
-                .font(.system(size: 32))
-            Text(narrowed ? "No workouts match" : "No workouts yet")
-                .appFont(16, .semibold)
-            if narrowed {
-                Text([search.trimmingCharacters(in: .whitespaces).isEmpty ? nil : "\"\(search)\"", filter?.label]
-                    .compactMap { $0 }.joined(separator: " + "))
-                    .appFont(14)
+    @ViewBuilder private var emptyState: some View {
+        if matches != nil || filterMatches != nil {
+            EmptyStateView(icon: "magnifyingglass", title: "No workouts match",
+                           hint: [search.trimmingCharacters(in: .whitespaces).isEmpty ? nil : "\"\(search)\"", filter?.label]
+                               .compactMap { $0 }.joined(separator: " + ")) {
                 if filter != nil {
                     Button("Clear filter") { filter = nil }
                         .appFont(15, .semibold)
                         .foregroundStyle(Theme.accent)
                         .frame(minHeight: 44)
                 }
-            } else {
-                Text("Finished workouts show up here.").appFont(14)
             }
+        } else {
+            EmptyStateView(icon: "clock", title: "No workouts yet", hint: "Finished workouts show up here.")
         }
-        .foregroundStyle(Theme.textDim)
-        .frame(maxWidth: .infinity)
-        .padding(.top, 80)
-    }
-
-    /// Finished workouts containing the filtered exercise, or any exercise of the filtered body part.
-    private func workoutIDs(_ filter: HistoryFilter) -> Set<PersistentIdentifier> {
-        let exercises: [Exercise]
-        switch filter {
-        case .exercise(let name):
-            exercises = (try? context.fetch(FetchDescriptor<Exercise>(predicate: #Predicate { $0.name == name }))) ?? []
-        case .bodyPart(let part):
-            let raw = part.rawValue
-            exercises = (try? context.fetch(FetchDescriptor<Exercise>(predicate: #Predicate { $0.bodyPartRaw == raw }))) ?? []
-        }
-        var ids = Set<PersistentIdentifier>()
-        for exercise in exercises {
-            for entry in exercise.workoutEntries {
-                if let w = entry.workout, w.endedAt != nil { ids.insert(w.persistentModelID) }
-            }
-        }
-        return ids
     }
 
     /// Exercises with history, most performed first (counted off the main thread).
@@ -315,7 +280,7 @@ struct HistoryView: View {
                         }
                     }
                     if expandedWeeks.contains(week.weekStart) {
-                        ForEach(days(in: week.weekStart)) { day in
+                        ForEach(groups.days(inWeek: week.weekStart, of: workouts)) { day in
                             Button { path.append(HistoryDayRoute(date: day.date)) } label: {
                                 HStack {
                                     DayHeader(workouts: day.workouts, figures: false).padding(.top, -10)
@@ -337,25 +302,17 @@ struct HistoryView: View {
         .task(id: workouts.count) {
             if let loaded = try? await HistoryWeeks.load(container: context.container, muscles: { MuscleDiagram.muscles($0) }) {
                 weeks = loaded
+                // Group now, not in the first frame of the first week he opens.
+                if let first = loaded.first { _ = groups.days(inWeek: first.weekStart, of: workouts) }
             }
         }
-    }
-
-    /// Gym days of the week starting `weekStart`, oldest first (reads the already-loaded @Query list).
-    private func days(in weekStart: Date) -> [Day] {
-        let cal = Stats.calendar
-        guard let end = cal.date(byAdding: .weekOfYear, value: 1, to: weekStart) else { return [] }
-        let list = workouts.filter { $0.startedAt >= weekStart && $0.startedAt < end }
-        return Dictionary(grouping: list) { cal.startOfDay(for: $0.startedAt) }
-            .map { Day(date: $0.key, workouts: $0.value.sorted { $0.startedAt < $1.startedAt }) }
-            .sorted { $0.date < $1.date }
     }
 
     // MARK: Day
 
     private func dayView(_ date: Date) -> some View {
-        let cal = Stats.calendar
-        let list = workouts.filter { cal.isDate($0.startedAt, inSameDayAs: date) }.sorted { $0.startedAt < $1.startedAt }
+        _ = savedRevision
+        let list = groups.workouts(on: date, of: workouts)
         return ScrollView {
             LazyVStack(alignment: .leading, spacing: 14) {
                 if list.isEmpty {
@@ -404,11 +361,15 @@ private struct HistoryWeekRow: View {
     let week: WeekSummary
     let expanded: Bool
     var toggle: () -> Void
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         let t = week.totals
+        // Accessibility text sizes: the figures go under the text instead of squeezing it.
+        let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
+                                                  : AnyLayout(HStackLayout(alignment: .center, spacing: 12))
         Button(action: toggle) {
-            HStack(alignment: .center, spacing: 12) {
+            layout {
                 VStack(alignment: .leading, spacing: 6) {
                     HStack(alignment: .firstTextBaseline) {
                         Text(HistoryFmt.weekRange(week.weekStart)).appFont(17, .semibold).foregroundStyle(Theme.text)
@@ -429,8 +390,8 @@ private struct HistoryWeekRow: View {
                 }
                 if t.workouts > 0 {
                     // Same tiers as Profile's "This week so far".
-                    MuscleDiagram(fills: MuscleDiagram.tierFills(week.muscleScores), spacing: 4)
-                        .frame(width: 80, height: 72)
+                    MuscleFigureImage(fills: MuscleDiagram.tierFills(week.muscleScores), spacing: 4,
+                                      size: CGSize(width: 80, height: 72))
                         .accessibilityElement()
                         .accessibilityLabel("Muscles that week: \(MuscleDiagram.spoken(scores: week.muscleScores))")
                 }

@@ -7,7 +7,18 @@ struct ExerciseRecordsView: View {
     let repBests: [HistoryStats.RepBest]
     let sessions: Int
 
+    @Environment(\.dynamicTypeSize) private var typeSize
+
     var body: some View {
+        if sessions == 0 {
+            EmptyStateView(icon: "trophy", title: "No records yet",
+                           hint: "They appear after you finish a workout with this exercise.")
+        } else {
+            content
+        }
+    }
+
+    private var content: some View {
         VStack(alignment: .leading, spacing: 14) {
             VStack(spacing: 10) {
                 recordRow("Estimated 1RM", records.bestOneRM.map { "\(Fmt.weight($0.rounded())) lb" })
@@ -19,14 +30,7 @@ struct ExerciseRecordsView: View {
             }
             .cardStyle()
 
-            if sessions == 0 {
-                Text("No records yet. They appear after you finish a workout with this exercise.")
-                    .foregroundStyle(Theme.textDim)
-                    .frame(maxWidth: .infinity)
-                    .padding(.top, 20)
-            } else {
-                repTable
-            }
+            repTable
         }
     }
 
@@ -34,16 +38,22 @@ struct ExerciseRecordsView: View {
         VStack(alignment: .leading, spacing: 14) {
             VStack(alignment: .leading, spacing: 8) {
                 Text("Best per rep count").appFont(17, .semibold).foregroundStyle(Theme.text)
-                HStack {
-                    Text("Reps").frame(width: 44, alignment: .leading)
-                    Text("Best lift").frame(maxWidth: .infinity, alignment: .leading)
-                    Text("Predicted").frame(width: 90, alignment: .trailing)
-                }
-                .appFont(13, .semibold)
-                .foregroundStyle(Theme.textDim)
-                ForEach(repBests) { row in
+                let stacked = typeSize.isAccessibilitySize
+                if !stacked {
                     HStack {
-                        Text("\(row.reps)").frame(width: 44, alignment: .leading).foregroundStyle(Theme.text)
+                        Text("Reps").frame(width: 44, alignment: .leading)
+                        Text("Best lift").frame(maxWidth: .infinity, alignment: .leading)
+                        Text("Predicted").frame(width: 90, alignment: .trailing)
+                    }
+                    .appFont(13, .semibold)
+                    .foregroundStyle(Theme.textDim)
+                }
+                ForEach(repBests) { row in
+                    // Accessibility text sizes: one block per rep count, each value on its own line with its name.
+                    let layout = stacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout())
+                    layout {
+                        Text(stacked ? HistoryFmt.plural(row.reps, "rep") : "\(row.reps)")
+                            .frame(width: stacked ? nil : 44, alignment: .leading).foregroundStyle(Theme.text)
                         VStack(alignment: .leading, spacing: 1) {
                             Text(row.actualWeight.map { "\(Fmt.weight($0)) lb" } ?? "-")
                                 .foregroundStyle(row.actualWeight == nil ? Theme.textDim : Theme.text)
@@ -52,8 +62,8 @@ struct ExerciseRecordsView: View {
                             }
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        Text(row.predictedWeight.map { "\(Fmt.weight($0.rounded())) lb" } ?? "-")
-                            .frame(width: 90, alignment: .trailing)
+                        Text((stacked ? "Predicted " : "") + (row.predictedWeight.map { "\(Fmt.weight($0.rounded())) lb" } ?? "-"))
+                            .frame(width: stacked ? nil : 90, alignment: .trailing)
                             .foregroundStyle(Theme.textDim)
                     }
                     .appFont(15)
@@ -70,9 +80,8 @@ struct ExerciseRecordsView: View {
     }
 
     private func recordRow(_ title: String, _ value: String?) -> some View {
-        HStack {
-            Text(title).foregroundStyle(Theme.textDim)
-            Spacer()
+        AdaptiveStack {
+            Text(title).foregroundStyle(Theme.textDim).frame(maxWidth: .infinity, alignment: .leading)
             Text(value ?? "-").appFont(16, .semibold, mono: true).foregroundStyle(Theme.text)
         }
         .appFont(15)
