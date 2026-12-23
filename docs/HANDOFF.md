@@ -428,3 +428,44 @@ the plus on the Start tab "makes me think its something for like adding a new th
   notification Done during and after a restore; a watch Done sent during a restore reaches the restored store; backup
   time and size with real photos. Once iCloud is on: files show up in Files > iCloud Drive > GymLog, a delete and
   reinstall offers the restore, and the not-signed-in and storage-full messages.
+
+### Sweep 1, the rest: alerts, watch, workout screen, lists, tabs (2026-12-22/23, build 7)
+
+Six builders on separate branches, merged on `sweep1`, then moved to master. Backups are in the section above.
+
+What changed for the person using it
+- Lock-screen timer: the resting card has a Done button as well as Skip, one name line, and the alert reads "100 lb x 13, set 2 of 4" plus the exercise.
+- Watch: rest-over alert with Done / +15 s / Open, a "Rest over" screen, digits sized to the ring.
+- Workout screen: scrolls to the next set by itself, every key on the keypad is a full-size target, cancel prompt says "Discard Workout" / "Keep Going", the summary ignores taps until it has settled (1 s).
+- History and Exercises: search runs off the main thread (180 ms wait), decimal comma is accepted, empty states share one style.
+- Tabs: tapping the current tab pops to the top; a fade sits behind the bar; first frame at launch went from about 590 ms to about 130 ms.
+- A fresh install now asks before importing the bundled history.
+
+Lessons worth keeping
+- iOS ignores a Live Activity `staleDate` that is less than 120 s after the card's last update while the app is suspended. A short rest therefore cannot flip to "rest over" by itself; that is why the resting card carries Done.
+- Who buzzes: the phone owns the rest-over alert once it has confirmed the timer; the watch only alerts for a timer the phone has not confirmed. A watch tick that arrives late logs only its own set. A queued watch Finish is dropped if it is over 2 minutes old or the phone has newer events (`App/WatchSync/WatchReplay.swift`).
+- Slow tab changes were caused by every page reloading on the `isActiveTab` environment flag flipping mid-swipe. The flag is gone. Use `.onTabShown { }` (`App/UI/TabPager.swift`), which runs 0.4 s after the pages come to rest. Slow frames on a tab change: 15/13/14 before, 0/0/0 after.
+- XCUITest overstates jank: an element query right after a tap stalls the app about 150 ms, and accessibility snapshots add slow frames to taps and list scrolls. Measure with `-gymlogFrameStats YES` and timed gestures, not queries.
+- The read-only store the widget and notification actions open must also pass `cloudKitDatabase: .none`, or it fails once the iCloud entitlement is on (`SystemQuickSet.makeReadOnlyContainer`).
+- `SafetyUITests.testKeypadValueSurvives...` fail if the muscle figures are expanded when the keypad opens. Collapse the strip in setup. This was a test problem, not an app bug.
+- Run long suites under `caffeinate -dims` and on mains power. The Mac slept twice on battery and froze the simulator.
+
+Checked (simulator only, iPhone 17 Pro, iOS 27.2, branch `sweep1` at 7762f52)
+- UI: "Executed 129 tests, with 17 tests skipped and 0 failures". The 17 are screenshot and frame-count tours that only run on request, plus four Live Activity tests that need their own run (they passed alone on the builder branch).
+- Core: "Test run with 246 tests in 42 suites passed". Renderer and app crash reports during the run: 0.
+
+Still only a real phone or watch can confirm
+- The 120 s stale rule, the Dynamic Island expanded view, real glass and 120 Hz smoothness, haptics.
+- That the watch and phone do not both buzz, and the watch alert buttons.
+- That the store opens after updating over build 6 (only a simulated upgrade was checked).
+- Real iCloud upload and restore (off until the App ID has iCloud; steps in the section above).
+
+Left as is
+- Three pages each block the main thread 110 to 150 ms once at launch.
+- The rest line under a set is smaller than 44 pt.
+- The About video button truncates at the largest text size.
+- The watch target has no time-sensitive entitlement (skipped to avoid a signing risk).
+- No test yet for "nothing is deleted if the safety backup fails" or for `WorkoutSession.retire()`.
+- Agent worktrees and branches under `.claude/worktrees/` are merged and can be removed when Johnny says so.
+
+Next: iCloud backup on (when Johnny says "iCloud is on"), then `docs/PLAN-FEATURES-1.md` (gym visits, progression hints, PR moments). Tool: Claude Code.
