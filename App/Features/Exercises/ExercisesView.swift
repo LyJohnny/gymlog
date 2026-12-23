@@ -168,6 +168,9 @@ struct ExercisesView: View {
             }
             }
         }
+        #if DEBUG
+        .overlay(alignment: .topLeading) { FrameProbe(id: "exercises").padding(.top, 300) }
+        #endif
     }
 
     private func rows(_ items: [Exercise], inBodyPartSection: Bool) -> some View {

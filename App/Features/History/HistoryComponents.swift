@@ -206,4 +206,25 @@ enum HistoryDebug {
         }
     }
 }
+
+/// `-gymlogFrameStats YES`: an almost invisible button on the left edge. Each tap publishes the frame counts since the
+/// last tap as its accessibility value and starts a new count, so a UI test can measure one gesture on any screen
+/// without reading anything while the screen moves.
+struct FrameProbe: View {
+    let id: String
+    @State private var value = ""
+
+    var body: some View {
+        if FrameStats.enabled {
+            Button {
+                value = FrameStats.shared.text
+                FrameStats.shared.reset()
+                FrameStats.shared.swipeActive = true // marks each slow frame for Instruments (Points of Interest)
+            } label: { Color.white.opacity(0.02).frame(width: 18, height: 44) }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("frameProbe-\(id)")
+                .accessibilityValue(value)
+        }
+    }
+}
 #endif

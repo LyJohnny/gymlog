@@ -136,6 +136,7 @@ struct HistoryView: View {
         .onChange(of: covered) { _, now in frozenWorkouts = now ? liveWorkouts : nil }
         #if DEBUG
         .overlay(alignment: .topTrailing) { if FrameStats.enabled { FrameStatsOverlay().padding(.top, 2) } }
+        .overlay(alignment: .topLeading) { FrameProbe(id: "history").padding(.top, 300) }
         #endif
     }
 
