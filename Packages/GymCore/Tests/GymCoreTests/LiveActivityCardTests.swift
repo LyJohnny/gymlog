@@ -46,6 +46,8 @@ private final class FakeCenter: RestNoticeCenter {
         removePendingNotificationRequests(withIdentifiers: [request.identifier])
         pending.append(request)
     }
+    var delivered: [String] = []
+    func removeDeliveredNotifications(withIdentifiers ids: [String]) { delivered.removeAll { ids.contains($0) } }
     var fireIn: TimeInterval? { (pending.first?.trigger as? UNTimeIntervalNotificationTrigger)?.timeInterval }
     func removePendingNotificationRequests(withIdentifiers ids: [String]) { pending.removeAll { ids.contains($0.identifier) } }
 }
@@ -81,6 +83,17 @@ private final class FakeCenter: RestNoticeCenter {
         #expect(pending { RestNotice.apply(rest(), progress: nil, now: now, to: $0) } == 0) // no active workout any more
         #expect(pending { RestNotice.apply(nil, progress: nil, now: now, to: $0) } == 0)
         #expect(pending { RestNotice.cancel(in: $0) } == 0)
+    }
+
+    /// A new rest takes the last one's banner away; a rest that just ended keeps its own.
+    @Test func onlyANewRestRemovesTheOldBanner() {
+        let c = FakeCenter()
+        c.delivered = [RestNotice.identifier]
+        RestNotice.apply(nil, progress: progress, now: now, to: c)
+        RestNotice.cancel(in: c)
+        #expect(c.delivered == [RestNotice.identifier])
+        RestNotice.apply(rest(), progress: progress, now: now, to: c)
+        #expect(c.delivered.isEmpty && c.pending.count == 1)
     }
 
     /// The app saw the end a moment before iOS fired: the alert must still come.

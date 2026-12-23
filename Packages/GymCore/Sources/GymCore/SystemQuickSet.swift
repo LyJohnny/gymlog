@@ -229,6 +229,8 @@ public enum RestNotice {
         info[nextSetKey] = progress.nextSetID?.uuidString
         content.userInfo = info
         let trigger = UNTimeIntervalNotificationTrigger(timeInterval: max(1, fire.timeIntervalSince(now)), repeats: false)
+        // A banner still there from an earlier rest: its buttons stand for a set or rest that is history.
+        center.removeDeliveredNotifications(withIdentifiers: [identifier])
         center.add(UNNotificationRequest(identifier: identifier, content: content, trigger: trigger), withCompletionHandler: nil)
     }
 
@@ -274,6 +276,7 @@ public enum RestNotice {
 public protocol RestNoticeCenter {
     func add(_ request: UNNotificationRequest, withCompletionHandler completionHandler: (@Sendable (Error?) -> Void)?)
     func removePendingNotificationRequests(withIdentifiers identifiers: [String])
+    func removeDeliveredNotifications(withIdentifiers identifiers: [String])
 }
 
 extension UNUserNotificationCenter: RestNoticeCenter {}
