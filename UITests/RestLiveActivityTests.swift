@@ -45,16 +45,24 @@ final class RestLiveActivityTests: GymLogUITestCase {
         if toggle.label == "Hide muscle figures" { toggle.tap(); sleep(1) }
     }
 
+    /// This test answered the notification question with Allow, so banners must come.
+    private var allowedBanners = false
+
     /// Starts a rest (the debug launch ticks set 1 of the newest template), locks and kills the app, as gone as a
     /// suspended one: nothing but the card itself can react from here.
-    private func restWithoutApp(seconds: Int) -> Date {
+    private func restWithoutApp(seconds: Int, killed: Bool = true, banners: Bool = false) -> Date {
         launch() // the first launch on a new simulator imports the history the rest below needs
-        launch(cleanStart: false, extra: ["-gymlogDebugRest", "\(seconds)"])
+        launch(cleanStart: false, extra: ["-gymlogDebugRest", "\(seconds)"] + (banners ? ["-gymlogProvisionalNotifications", "NO"] : []))
         let started = Date()
+        if banners, springboard.alerts.buttons["Allow"].waitForExistence(timeout: 5) {
+            springboard.alerts.buttons["Allow"].tap()
+            allowedBanners = true
+        }
         sleep(4) // the activity is requested after the first sync
         lockAndWake()
         allowLiveActivities()
         XCTAssert(springboard.buttons["Skip"].exists, "no resting card on the lock screen")
+        guard killed else { return started }
         let pid = (app.value(forKey: "processID") as? NSNumber)?.int32Value ?? 0
         XCTAssertGreaterThan(pid, 0)
         kill(pid, SIGKILL)
@@ -147,6 +155,62 @@ final class RestLiveActivityTests: GymLogUITestCase {
 
     /// The second tap lands on the updated card, whose Done already stands for the set after.
     func testDoneTapTapDuringRestLogsOneSet() { doneTwiceLogsOneSet { $0.tap(); $0.tap() } }
+
+    /// The rest-complete banner once it is there, opened so its buttons show. By swipe and View, the same
+    /// view a long press opens on a phone (the simulator ignores a synthesized long press here).
+    private func openBanner(_ step: String, timeout: TimeInterval) {
+        let banner = springboard.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "Rest complete")).firstMatch
+        XCTAssert(banner.waitForExistence(timeout: timeout), "no banner \(step)")
+        sleep(1)
+        banner.swipeLeft(velocity: .slow)
+        wait(springboard.buttons["View"]).tap()
+        XCTAssert(springboard.buttons["+15 s"].waitForExistence(timeout: 5), "no buttons on the banner \(step)")
+        sleep(1)
+    }
+
+    /// Needs real banners: the test allows notifications itself when the app was never asked; an install that already has
+    /// the quiet permission the other tests use shows none, and the test is skipped.
+    /// The banner's own buttons: +15 s brings one more banner 15 s later, Done on that one logs the next set.
+    private func bannerButtons(killed: Bool) throws {
+        _ = restWithoutApp(seconds: 30, killed: killed, banners: true)
+        let first = springboard.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "Rest complete")).firstMatch
+        if !first.waitForExistence(timeout: 45), !allowedBanners { throw XCTSkip("no banner: this install has quiet (provisional) permission; uninstall the app first") }
+        openBanner("after the rest", timeout: 30)
+        if !killed { fixShot("banner-actions") }
+        XCTAssert(springboard.buttons["Open"].exists)
+        springboard.buttons["+15 s"].tap()
+        let tapped = Date()
+        let banner = springboard.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "Rest complete")).firstMatch
+        XCTAssert(waitGone(banner, timeout: 10), "banner stayed after +15 s")
+        openBanner("after +15 s", timeout: 60)
+        print("RESTLA second banner opened \(Date().timeIntervalSince(tapped)) s after +15 s")
+        // The Done right above +15 s, not the one on the card behind.
+        let plus = springboard.buttons["+15 s"].frame
+        let done = springboard.buttons.matching(identifier: "Done").allElementsBoundByIndex.first { abs($0.frame.maxY - plus.minY) < 20 }
+        XCTAssertNotNil(done, "no Done on the banner")
+        done?.tap()
+        let next = springboard.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "(set 3 of")).firstMatch
+        XCTAssert(next.waitForExistence(timeout: 60), "Done did not move the card on to set 3")
+        sleep(3)
+        fixShot(killed ? "banner-done-killed" : "banner-done")
+        springboard.swipeUp()
+        sleep(1)
+        relaunchIntoWorkout()
+        let labels = (0..<4).map { i -> String in
+            scrollTo(app.buttons["check-0-\(i)"], maxSwipes: 4)
+            return wait(app.buttons["check-0-\(i)"]).label
+        }
+        XCTAssertEqual(labels, ["Uncheck set", "Uncheck set", "Complete set", "Complete set"])
+        cancelActiveWorkoutViaUI()
+    }
+
+    func testBannerButtonsWithAppInBackground() throws { try bannerButtons(killed: false) }
+
+    /// iOS starts the app for the button; same setup as `testDoneAtZeroStartsTheNextRest`.
+    func testBannerButtonsWithAppKilled() throws {
+        try XCTSkipUnless(ProcessInfo.processInfo.environment["COLD_DONE"] == "1", "needs gymlogTestStore in the app's defaults")
+        try bannerButtons(killed: true)
+    }
 
     /// The permission question is answered while a rest is already running: its notification still comes, once.
     /// Needs an app that was never asked (`simctl uninstall` first); skipped otherwise.

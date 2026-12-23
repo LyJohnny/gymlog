@@ -239,13 +239,16 @@ private func active(_ ctx: ModelContext, _ ex: Exercise, count: Int, templateID:
                nextSetText: next, nextSetNumber: number, setCount: number == nil ? nil : 4)
     }
 
+    /// Same words as the watch's own alert (`restNotificationCarriesItsButtonsAndIds` in WatchRestTests).
     @Test func bodyWording() {
-        #expect(RestNotice.body(for: state("90 lb x 8 (set 3 of 4)", number: 3)) == "Next: Chest Press (Machine) - 90 lb x 8 (set 3 of 4)")
-        // Older states without nextSetNumber still read as the same exercise.
-        #expect(RestNotice.body(for: state("90 lb x 8 (set 3 of 4)")) == "Next: Chest Press (Machine) - 90 lb x 8 (set 3 of 4)")
-        #expect(RestNotice.body(for: state("Leg Curl")) == "Next: Leg Curl")
-        #expect(RestNotice.body(for: state("Last set done")) == "Last set done")
-        #expect(RestNotice.body(for: state("")) == "Last set done")
+        func body(_ text: String, _ exercise: String, id: UUID? = UUID()) -> String {
+            RestNotice.body(for: WorkoutProgress(workoutID: UUID(), name: "W", startedAt: .now, setsDone: 1, setsTotal: 4,
+                                                 nextSetID: id, nextExercise: exercise, nextSetText: text))
+        }
+        #expect(body("90 lb x 8 (set 3 of 4)", "Chest Press (Machine)") == "90 lb × 8, set 3 of 4\nChest Press (Machine)")
+        #expect(body("8 reps (set 1 of 3)", "Pull Up") == "8 reps, set 1 of 3\nPull Up")
+        #expect(body("- (set 1 of 3)", "Leg Curl") == "-, set 1 of 3\nLeg Curl")
+        #expect(body("", "", id: nil) == "Last set done")
     }
 
     @Test func fireDateOnlyWhileRunning() {
