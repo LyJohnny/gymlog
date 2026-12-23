@@ -88,12 +88,14 @@ final class PhoneWatchBridge: NSObject {
             } else if !command.applies(toWorkout: session.activeWorkout?.id, rest: session.restTimer) {
                 log.info("dropped command for another workout or rest timer") // e.g. a queued Finish from an earlier workout
             } else {
+                // Queued while the phone was away: happened when tapped, not now (set times, rest left, workout end).
+                let at = min(command.sentAt, Date())
                 switch command.action {
                 case let .startTemplate(id): session.start(templateID: id)
-                case let .completeSet(_, setID, weight, reps): session.completeSet(id: setID, weight: weight, reps: reps)
-                case .skipRest: session.skipRest()
-                case let .adjustRest(_, _, seconds): session.adjustRest(by: TimeInterval(seconds))
-                case let .finish(_, discard): session.finish(discardUnfinished: discard, present: true)
+                case let .completeSet(_, setID, weight, reps): session.completeSet(id: setID, weight: weight, reps: reps, now: at)
+                case .skipRest: session.skipRest(now: at)
+                case let .adjustRest(_, _, seconds): session.adjustRest(by: TimeInterval(seconds), now: at)
+                case let .finish(_, discard): session.finish(discardUnfinished: discard, present: true, now: at)
                 case .requestSnapshot: break
                 }
             }
