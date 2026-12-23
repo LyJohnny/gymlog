@@ -37,6 +37,14 @@ final class RestLiveActivityTests: GymLogUITestCase {
         ["Skip", "Done"].filter { springboard.buttons[$0].exists }.joined(separator: "+")
     }
 
+    /// Reopens the app on the workout, muscle figures hidden (expanded they push the later sets off screen).
+    private func relaunchIntoWorkout() {
+        launch(cleanStart: false)
+        if !app.buttons["check-0-0"].waitForExistence(timeout: 3) { app.buttons["miniBar"].tap() }
+        let toggle = wait(app.buttons["muscleStripToggle"])
+        if toggle.label == "Hide muscle figures" { toggle.tap(); sleep(1) }
+    }
+
     /// Starts a rest (the debug launch ticks set 1 of the newest template), locks and kills the app, as gone as a
     /// suspended one: nothing but the card itself can react from here.
     private func restWithoutApp(seconds: Int) -> Date {
@@ -85,12 +93,60 @@ final class RestLiveActivityTests: GymLogUITestCase {
         let next = springboard.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "(set 3 of")).firstMatch
         XCTAssertFalse(next.exists)
         springboard.buttons["Done"].tap()
-        XCTAssert(next.waitForExistence(timeout: 20), "Done did not move the card on to set 3")
+        XCTAssert(next.waitForExistence(timeout: 60), "Done did not move the card on to set 3")
         XCTAssert(springboard.buttons["Skip"].exists, "no rest running after Done")
+        sleep(3)
         fixShot("lock-done-at-zero")
+        XCTAssert(next.exists, "the card went back")
         springboard.swipeUp()
         sleep(1)
+        relaunchIntoWorkout()
+        XCTAssertEqual(wait(app.buttons["check-0-1"]).label, "Uncheck set", "set 2 not stored")
+        cancelActiveWorkoutViaUI()
     }
+
+    /// Done during a rest, tapped twice: one more set is done, with its planned weight and reps, and it is on disk (the
+    /// app is killed right after). `tap` does the two taps on the button's spot.
+    private func doneTwiceLogsOneSet(_ tap: (XCUICoordinate) -> Void) {
+        launch() // the first launch on a new simulator imports the history the rest below needs
+        launch(cleanStart: false, extra: ["-gymlogDebugRest", "90"])
+        sleep(4)
+        lockAndWake()
+        allowLiveActivities()
+        let planned = springboard.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "(set 2 of")).firstMatch.label // "100 lb x 13 (set 2 of 4)"
+        let words = planned.split(separator: " ")
+        XCTAssertGreaterThan(words.count, 4, "no planned set on the card: \(planned)")
+        let frame = springboard.buttons["Done"].frame
+        let tapped = Date()
+        tap(springboard.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: frame.midX, dy: frame.midY)))
+        // iOS has to wake the app first (seconds on a busy Mac).
+        let moved = springboard.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "(set 3 of")).firstMatch.waitForExistence(timeout: 40)
+        print("RESTLA card moved on: \(moved) after \(Date().timeIntervalSince(tapped)) s")
+        sleep(4) // time for a second set to be logged, if it were
+        let pid = (app.value(forKey: "processID") as? NSNumber)?.int32Value ?? 0
+        XCTAssertGreaterThan(pid, 0)
+        kill(pid, SIGKILL)
+        fixShot("lock-done-twice")
+        springboard.swipeUp()
+        sleep(1)
+
+        relaunchIntoWorkout()
+        let labels = (0..<4).map { i -> String in
+            scrollTo(app.buttons["check-0-\(i)"], maxSwipes: 4)
+            return wait(app.buttons["check-0-\(i)"]).label
+        }
+        print("RESTLA planned=\(planned) after two taps: \(labels) weight=\(value("weight-0-1")) reps=\(value("reps-0-1"))")
+        XCTAssertEqual(labels, ["Uncheck set", "Uncheck set", "Complete set", "Complete set"])
+        XCTAssertEqual(value("weight-0-1"), String(words[0]))
+        XCTAssertEqual(value("reps-0-1"), String(words[3]))
+        cancelActiveWorkoutViaUI()
+    }
+
+    /// Both taps land on the same card.
+    func testDoneDoubleTapDuringRestLogsOneSet() { doneTwiceLogsOneSet { $0.doubleTap() } }
+
+    /// The second tap lands on the updated card, whose Done already stands for the set after.
+    func testDoneTapTapDuringRestLogsOneSet() { doneTwiceLogsOneSet { $0.tap(); $0.tap() } }
 
     /// The permission question is answered while a rest is already running: its notification still comes, once.
     /// Needs an app that was never asked (`simctl uninstall` first); skipped otherwise.

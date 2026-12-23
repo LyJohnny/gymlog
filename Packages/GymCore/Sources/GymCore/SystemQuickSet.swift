@@ -124,6 +124,16 @@ public enum QuickSet {
         return max(0, Int(now.timeIntervalSince(timer.startedAt)))
     }
 
+    /// The lock-screen Done. Each tap carries the set its card showed, so two taps on one card log one set; but a card
+    /// can redraw between two quick taps, and the second then stands for the set after. Nobody does a set that fast, so
+    /// a Done within 2 s of the last completed set changes nothing.
+    public static func completeFromLockScreen(setID: UUID, in context: ModelContext, currentTimer: RestTimerState?,
+                                              now: Date = Date()) throws -> Outcome {
+        let last = activeWorkout(in: context)?.entries.flatMap(\.sets).compactMap(\.completedAt).max()
+        if let last, (0..<2).contains(now.timeIntervalSince(last)) { return .alreadyCompleted }
+        return try complete(setID: setID, in: context, currentTimer: currentTimer, now: now)
+    }
+
     /// Checks the set `setID` of the active workout and saves. Idempotent: an already-checked set is left alone.
     public static func complete(setID: UUID, in context: ModelContext, currentTimer: RestTimerState?,
                                 now: Date = Date()) throws -> Outcome {

@@ -179,7 +179,7 @@ enum LockScreenActions {
     static func completeSet(id: UUID, now: Date = Date()) async {
         let store = RestTimerStore()
         guard let context = try? SharedStoreAccess.writeContext(),
-              case .completed(let timer) = (try? QuickSet.complete(setID: id, in: context, currentTimer: store.load(), now: now))
+              case .completed(let timer) = (try? QuickSet.completeFromLockScreen(setID: id, in: context, currentTimer: store.load(), now: now))
         else { return } // already done / not found: replays are harmless
         store.save(timer)
         RestNotifications.update(for: timer)
