@@ -9,10 +9,8 @@ public enum DataReset {
         // One by one, not `delete(model:)`: on a store file that batch delete fails as soon as there are workouts
         // ("mandatory OTO nullify inverse on SetEntry/workoutExercise"), and nothing was deleted at all.
         do {
-            for workout in try context.fetch(FetchDescriptor<Workout>()) { context.delete(workout) }
-            for template in try context.fetch(FetchDescriptor<WorkoutTemplate>()) { context.delete(template) }
+            try deleteAllButExercises(context: context)
             for exercise in try context.fetch(FetchDescriptor<Exercise>()) { context.delete(exercise) }
-            for measurement in try context.fetch(FetchDescriptor<BodyMeasurement>()) { context.delete(measurement) }
             try context.save()
         } catch {
             context.rollback()
@@ -20,6 +18,20 @@ public enum DataReset {
         }
         ExercisePhotoFiles.removeAll(in: photosDirectory)
         _ = try ExerciseLibrary.seed(into: context)
+    }
+
+    /// Without saving. Also entries and sets that lost their parent, which no cascade reaches.
+    static func deleteAllButExercises(context: ModelContext) throws {
+        func deleteEach<T: PersistentModel>(_: T.Type) throws {
+            for model in try context.fetch(FetchDescriptor<T>()) where !model.isDeleted { context.delete(model) }
+        }
+        try deleteEach(Workout.self)
+        try deleteEach(WorkoutTemplate.self)
+        try deleteEach(WorkoutExercise.self)
+        try deleteEach(TemplateExercise.self)
+        try deleteEach(SetEntry.self)
+        try deleteEach(TemplateSet.self)
+        try deleteEach(BodyMeasurement.self)
     }
 
     /// Deletes one exercise and its photo file (after the store saved).

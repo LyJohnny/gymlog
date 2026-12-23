@@ -10,6 +10,7 @@ enum BackupPlaces {
     /// can take seconds the first time, so it never runs on the main thread.
     static func cloudFolder() async -> URL? {
         #if DEBUG
+        if BackupDebug.mode == "slow" { await Task.detached { try? await Task.sleep(for: .seconds(60)) }.value } // like the real lookup: not cancellable
         if let fake = BackupDebug.fakeCloud { return fake }
         if TestStore.isActive { return nil }
         #endif
@@ -25,9 +26,6 @@ enum BackupPlaces {
         #endif
         return URL.documentsDirectory.appending(path: "Backups")
     }
-
-    /// Copies made right before a restore replaced everything.
-    static var safetyFolder: URL { localFolder.appending(path: "Before Restore") }
 }
 
 /// Finds the backups in the iCloud folder. Right after an install iCloud needs a moment before it even knows which
@@ -72,7 +70,8 @@ enum CloudListing {
 
 #if DEBUG
 /// DEBUG launch arguments for UI tests, only with `-gymlogTestStore` (a simulator has no iCloud account):
-/// - `-gymlogCloud on|off|broken`: a folder in `UITestStore/` plays iCloud / iCloud is off / every write fails. Without
+/// - `-gymlogCloud on|off|broken|slow`: a folder in `UITestStore/` plays iCloud / iCloud is off / every iCloud write
+///   fails / iCloud takes a minute to say whether it is on. Without
 ///   it the test store never backs up by itself and never asks the first-launch question.
 /// - `-gymlogCloudClear YES`: start with no backups. `-gymlogCloudDelay 5`: files show up after 5 s.
 /// - `-gymlogFirstRun YES` (AppStore): empty store, nothing imported yet.
@@ -95,6 +94,11 @@ enum BackupDebug {
 
     static var cloudHasAnswered: Bool {
         Date().timeIntervalSince(launchedAt) >= UserDefaults.standard.double(forKey: "gymlogCloudDelay")
+    }
+
+    /// `-gymlogDieAfterRestore YES`: killed right after the restored data was saved, before anything else is noted.
+    static func dieAfterRestoreIfAsked() {
+        if TestStore.isActive, UserDefaults.standard.bool(forKey: "gymlogDieAfterRestore") { kill(getpid(), SIGKILL) }
     }
 
     static func prepare() {

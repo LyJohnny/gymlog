@@ -33,7 +33,7 @@ struct RootView: View {
             }
         }
         .background(Theme.bg)
-        .overlay(alignment: .top) { VStack(spacing: 8) { BackupBanner(); SaveErrorBanner() } }
+        .overlay(alignment: .top) { SaveErrorBanner() }
         .task {
             #if DEBUG
             MediaDebug.apply(context: context)
@@ -99,6 +99,8 @@ private struct RootTabs: View {
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { pageWidth = max($0, 1) }
         .overlay(alignment: .bottom) {
             VStack(spacing: 8) {
+                // Down here (counted in `barsHeight`) it covers no header button and no last row.
+                BackupBanner()
                 if showsMiniBar {
                     MiniBarSlot(model: pager)
                         .transition(.move(edge: .bottom).combined(with: .opacity))

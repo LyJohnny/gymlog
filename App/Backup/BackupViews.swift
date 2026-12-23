@@ -18,7 +18,7 @@ struct RestoringView: View {
     }
 }
 
-/// "Couldn't back up" (at most once a day) and "Backup restored", at the top of the app until closed.
+/// "Couldn't back up" (at most once a day, until closed) and "Backup restored" (5 s), above the tab bar.
 struct BackupBanner: View {
     @State private var center = BackupCenter.shared
 
@@ -39,7 +39,6 @@ struct BackupBanner: View {
             .background(Theme.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(Theme.stroke, lineWidth: 1))
             .padding(.horizontal, 16)
-            .padding(.top, 8)
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("backupBanner")
             .task(id: banner) {
@@ -89,7 +88,6 @@ struct BackupListView: View {
                     if items.isEmpty { empty }
                     section("iCloud", .cloud, items)
                     section("On this iPhone", .phone, items)
-                    section("Saved before a restore", .beforeRestore, items)
                 } else {
                     HStack(spacing: 12) {
                         ProgressView()
@@ -147,7 +145,7 @@ struct BackupListView: View {
         } label: {
             HStack(spacing: 10) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(Self.date(item)).appFont(16).foregroundStyle(Theme.text)
+                    Text(Self.title(item)).appFont(16).foregroundStyle(Theme.text)
                     Text([Self.workouts(item), devices[item.id]].compactMap { $0 }.joined(separator: " · "))
                         .appFont(13).foregroundStyle(Theme.textDim)
                 }
@@ -169,7 +167,7 @@ struct BackupListView: View {
         guard let picked else { return nil }
         let now = (try? context.fetchCount(FetchDescriptor<Workout>(predicate: #Predicate { $0.endedAt != nil }))) ?? 0
         return AppPrompt(title: "Replace everything?",
-                         message: "Your \(now > 0 ? "\(Self.count(now)), " : "")templates and settings are replaced with the backup from \(Self.date(picked)) (\(Self.workouts(picked))). A copy of what you have now is kept on this iPhone.",
+                         message: "Your \(now > 0 ? "\(Self.count(now)), " : "")templates and settings are replaced with the backup from \(Self.date(picked)) (\(Self.workouts(picked))). A backup of what you have now is saved first.",
                          actions: [.init(title: "Replace and Restore", role: .destructive, identifier: "confirmRestore") { restore(picked) },
                                    .init(title: "Cancel", role: .cancel)])
     }
@@ -179,6 +177,14 @@ struct BackupListView: View {
         Task { error = await center.restore(item) }
     }
 
+    /// "Before delete, Dec 22, 2026 at 2:30 PM" for the pinned ones.
+    static func title(_ item: BackupCenter.Item) -> String {
+        switch item.entry.name.kind {
+        case .regular: date(item)
+        case .beforeDelete: "Before delete, \(date(item))"
+        case .beforeRestore: "Before restore, \(date(item))"
+        }
+    }
     static func date(_ item: BackupCenter.Item) -> String { item.entry.name.createdAt.formatted(date: .abbreviated, time: .shortened) }
     static func workouts(_ item: BackupCenter.Item) -> String { count(item.entry.name.workouts) }
     static func count(_ n: Int) -> String { "\(Fmt.weight(Double(n))) \(n == 1 ? "workout" : "workouts")" }
@@ -192,6 +198,8 @@ struct FirstLaunchView: View {
 
     @State private var center = BackupCenter.shared
     @State private var error: String?
+    /// Which of the two offered backups is chosen (the newest at first).
+    @State private var picksLargest = false
 
     var body: some View {
         NavigationStack {
@@ -218,19 +226,29 @@ struct FirstLaunchView: View {
                     .accessibilityIdentifier("firstRunDontWait")
             }
             .padding(32)
-        } else if let best = importer.best {
+        } else if let offer = importer.offer {
+            let best = picksLargest ? offer.largest ?? offer.newest : offer.newest
             VStack(spacing: 14) {
                 icon("icloud.and.arrow.down", Theme.accent)
                 title("Welcome back")
-                VStack(spacing: 4) {
-                    Text(best.place == .cloud ? "iCloud backup" : "Backup on this iPhone").appFont(13).foregroundStyle(Theme.textDim)
-                    Text(BackupListView.date(best)).appFont(17, .semibold).foregroundStyle(Theme.text)
-                    Text(BackupListView.workouts(best)).appFont(15).foregroundStyle(Theme.textDim)
+                if let largest = offer.largest {
+                    Text("Your newest backup has far fewer workouts than an older one. Pick the one to restore.")
+                        .appFont(15).foregroundStyle(Theme.textDim).multilineTextAlignment(.center)
+                    choice("Newest", offer.newest, chosen: !picksLargest) { picksLargest = false }
+                        .accessibilityIdentifier("firstRunNewest")
+                    choice("Largest", largest, chosen: picksLargest) { picksLargest = true }
+                        .accessibilityIdentifier("firstRunLargest")
+                } else {
+                    VStack(spacing: 4) {
+                        Text(best.place == .cloud ? "iCloud backup" : "Backup on this iPhone").appFont(13).foregroundStyle(Theme.textDim)
+                        Text(BackupListView.date(best)).appFont(17, .semibold).foregroundStyle(Theme.text)
+                        Text(BackupListView.workouts(best)).appFont(15).foregroundStyle(Theme.textDim)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .cardStyle()
+                    .accessibilityElement(children: .combine)
+                    .accessibilityIdentifier("firstRunBackup")
                 }
-                .frame(maxWidth: .infinity)
-                .cardStyle()
-                .accessibilityElement(children: .combine)
-                .accessibilityIdentifier("firstRunBackup")
                 if let error { SettingsNote(text: error, isFailure: true) { self.error = nil } }
                 Button {
                     error = nil
@@ -254,11 +272,11 @@ struct FirstLaunchView: View {
             .disabled(center.preparingID != nil)
         } else {
             VStack(spacing: 14) {
-                icon("icloud.slash", Theme.textDim)
-                title(center.cloudIsOn == true ? "No backup found" : "iCloud is off")
-                Text(center.cloudIsOn == true
-                     ? "If you had GymLog on another iPhone, its backup can take a minute to show up here."
-                     : "To restore a backup, sign in to iCloud and turn on iCloud Drive in the Settings app, then check again.")
+                icon(center.cloudIsOn == false ? "icloud.slash" : "icloud", Theme.textDim)
+                title(noBackupTitle)
+                Text(center.cloudIsOn == false
+                     ? "To restore a backup, sign in to iCloud and turn on iCloud Drive in the Settings app, then check again."
+                     : "If you had GymLog on another iPhone, its backup can take a minute to show up here.")
                     .appFont(15).foregroundStyle(Theme.textDim).multilineTextAlignment(.center)
                     .padding(.bottom, 8)
                 Button("Import Built-in History", action: importHistory)
@@ -271,6 +289,33 @@ struct FirstLaunchView: View {
             }
             .padding(24)
         }
+    }
+
+    /// Only what is known: "Don't Wait" can come before iCloud has answered at all, or before it listed every file.
+    private var noBackupTitle: String {
+        switch center.cloudIsOn {
+        case nil: "Still checking iCloud"
+        case true?: importer.stoppedEarly ? "No backup found yet" : "No backup found"
+        case false?: "iCloud is off"
+        }
+    }
+
+    private func choice(_ label: String, _ item: BackupCenter.Item, chosen: Bool, pick: @escaping () -> Void) -> some View {
+        Button(action: pick) {
+            HStack(spacing: 12) {
+                Image(systemName: chosen ? "checkmark.circle.fill" : "circle")
+                    .font(.system(size: 22)).foregroundStyle(chosen ? Theme.accent : Theme.textDim)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("\(label): \(BackupListView.workouts(item))").appFont(17, .semibold).foregroundStyle(Theme.text)
+                    Text(BackupListView.title(item)).appFont(14).foregroundStyle(Theme.textDim).multilineTextAlignment(.leading)
+                }
+                Spacer(minLength: 0)
+            }
+            .cardStyle()
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.pressable)
+        .accessibilityAddTraits(chosen ? .isSelected : [])
     }
 
     private var emptyButton: some View {

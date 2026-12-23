@@ -48,6 +48,12 @@ public struct BackupCounts: Codable, Equatable, Sendable {
     public init() {}
 }
 
+/// Why a backup was made. The two "before" kinds are pinned: see `BackupRetention`.
+public enum BackupKind: String, Codable, Equatable, Hashable, Sendable {
+    case regular, beforeDelete = "before-delete", beforeRestore = "before-restore"
+    public var isPinned: Bool { self != .regular }
+}
+
 /// Who made the backup and when (the rest of the manifest is filled in by `BackupFile.encode`).
 public struct BackupOrigin: Equatable, Sendable {
     public var createdAt: Date
@@ -55,12 +61,18 @@ public struct BackupOrigin: Equatable, Sendable {
     public var deviceName: String
     /// Random id of this installation; pruning only ever deletes backups with the same id.
     public var installID: String
+    /// Counts up with every backup of this installation: the order of backups even when the clock was wrong.
+    public var sequence: Int
+    public var kind: BackupKind
 
-    public init(createdAt: Date = Date(), appBuild: String, deviceName: String, installID: String) {
+    public init(createdAt: Date = Date(), appBuild: String, deviceName: String, installID: String, sequence: Int,
+                kind: BackupKind = .regular) {
         self.createdAt = createdAt
         self.appBuild = appBuild
         self.deviceName = deviceName
         self.installID = installID
+        self.sequence = sequence
+        self.kind = kind
     }
 }
 
@@ -70,6 +82,8 @@ public struct BackupManifest: Codable, Equatable, Sendable {
     public var appBuild: String
     public var deviceName: String
     public var installID: String
+    public var sequence: Int
+    public var kind: BackupKind
     public var counts: BackupCounts
     public var payloadBytes: Int
     public var payloadSHA256: String
@@ -80,7 +94,7 @@ public enum BackupFile {
                               formatVersion: Int = BackupFormat.version) throws -> Data {
         let body = try (payload.json() as NSData).compressed(using: .zlib) as Data
         let manifest = BackupManifest(formatVersion: formatVersion, createdAt: origin.createdAt, appBuild: origin.appBuild,
-                                      deviceName: origin.deviceName, installID: origin.installID, counts: payload.counts,
+                                      deviceName: origin.deviceName, installID: origin.installID, sequence: origin.sequence, kind: origin.kind, counts: payload.counts,
                                       payloadBytes: body.count, payloadSHA256: sha256(body))
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes] // one line: JSON escapes newlines in strings

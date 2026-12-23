@@ -124,9 +124,7 @@ public enum BackupRestore {
                 try data.write(to: url, options: .atomic)
             }
 
-            for workout in try context.fetch(FetchDescriptor<Workout>()) { context.delete(workout) }
-            for template in try context.fetch(FetchDescriptor<WorkoutTemplate>()) { context.delete(template) }
-            for measurement in try context.fetch(FetchDescriptor<BodyMeasurement>()) { context.delete(measurement) }
+            try DataReset.deleteAllButExercises(context: context)
             progress(0.1)
 
             let exercises = try restoreExercises(payload.exercises, context: context)

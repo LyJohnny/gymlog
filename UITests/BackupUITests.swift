@@ -29,6 +29,19 @@ final class BackupUITests: GymLogUITestCase {
         scrollTo(app.buttons["restoreFromBackup"])
     }
 
+    private func backupRow(_ text: String) -> XCUIElement {
+        app.buttons.matching(identifier: "backupRow").matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
+    }
+
+    private func deleteEverything() {
+        scrollTo(app.buttons["Delete all data"], maxSwipes: 10)
+        app.buttons["Delete all data"].tap()
+        wait(app.alerts.textFields.firstMatch).typeText("DELETE")
+        app.alerts.buttons["Delete everything"].tap()
+        XCTAssert(waitUntil(20) { let l = self.el("dataCount-Workouts").label; return l.contains("0") && !l.contains("1,349") },
+                  "delete all: \(el("dataCount-Workouts").label)")
+    }
+
     private func waitForBackup(_ place: String) {
         XCTAssert(waitUntil(30) { self.el("backupLast").label.contains(place) }, el("backupLast").label)
     }
@@ -85,7 +98,7 @@ final class BackupUITests: GymLogUITestCase {
         XCTAssert(tabButton("start").waitForExistence(timeout: 60))
         wait(el("backupBanner").firstMatch, 5)
         shotE("restored-banner")
-        el("backupBanner").buttons["Dismiss"].firstMatch.tap()
+        // At once, while the banner is up: it covers no control.
         openSettings()
         XCTAssert(workoutsInSettings().contains("1,349"), workoutsInSettings())
         open("keep")
@@ -102,21 +115,18 @@ final class BackupUITests: GymLogUITestCase {
         shotE("after-settings")
         XCTAssert(workoutsInSettings().contains("1,349"), workoutsInSettings())
         shotE("after-settings-end")
-        app.buttons["Delete all data"].tap()
-        let field = wait(app.alerts.textFields.firstMatch)
-        field.typeText("DELETE")
-        app.alerts.buttons["Delete everything"].tap()
-        XCTAssert(waitUntil(20) { self.el("dataCount-Workouts").label.contains("0") && !self.el("dataCount-Workouts").label.contains("1,349") },
-                  "delete all: \(el("dataCount-Workouts").label)")
+        deleteEverything()
 
         for _ in 0..<3 { app.swipeDown(velocity: .slow) }
         scrollTo(app.buttons["restoreFromBackup"])
         sleep(3) // the empty backup after the delete
         app.buttons["restoreFromBackup"].tap()
-        let row = app.buttons.matching(identifier: "backupRow").matching(NSPredicate(format: "label CONTAINS '1,349 workouts'")).firstMatch
+        let row = backupRow("Before delete")
         wait(row, 15)
+        XCTAssert(row.label.contains("1,349 workouts"), row.label)
         XCTAssert(app.buttons.matching(identifier: "backupRow").matching(NSPredicate(format: "label CONTAINS ' 0 workouts'")).firstMatch.waitForExistence(timeout: 5),
                   "no automatic backup after Delete all data")
+        XCTAssert(backupRow("Before delete").waitForExistence(timeout: 5), "no pinned backup from Delete all data")
         shotE("restore-list")
         row.tap()
         wait(app.buttons["confirmRestore"])
@@ -127,7 +137,6 @@ final class BackupUITests: GymLogUITestCase {
         row.tap()
         wait(app.buttons["confirmRestore"]).tap()
         wait(el("backupBanner").firstMatch, 60, "restore finished")
-        el("backupBanner").buttons["Dismiss"].firstMatch.tap()
         // No relaunch: every screen shows the restored data.
         tabButton("history").tap()
         sleep(1)
@@ -188,6 +197,8 @@ final class BackupUITests: GymLogUITestCase {
         XCTAssert(waitGone(el("backupBanner").firstMatch))
         openSettings()
         wait(el("backupFailure").firstMatch)
+        XCTAssert(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'saved on this iPhone only'")).firstMatch.exists)
+        waitForBackup("on this iPhone only")
         shotE("failed-note")
         el("backupFailure").buttons["Dismiss"].firstMatch.tap()
         XCTAssert(waitGone(el("backupFailure").firstMatch))
@@ -196,5 +207,104 @@ final class BackupUITests: GymLogUITestCase {
         app.navigationBars.buttons["Done"].tap()
         sleep(2)
         XCTAssertFalse(el("backupBanner").firstMatch.exists, "a second banner on the same day")
+    }
+
+    /// After "Delete all data" and one new workout, a new phone sees both the newest and the full history.
+    func testFirstLaunchOffersTheLargestToo() {
+        openImported()
+        openSettings()
+        deleteEverything()
+        sleep(4)
+        open("fresh", ["-gymlogFirstRun", "YES"])
+        wait(app.buttons["firstRunRestore"], 20)
+        XCTAssert(el("firstRunBackup").label.contains("1,349 workouts"), "the empty newest one is not the default")
+        // A small history on top.
+        app.buttons["firstRunEmpty"].tap()
+        XCTAssert(tabButton("start").waitForExistence(timeout: 15))
+        app.buttons["startEmpty"].tap()
+        wait(app.buttons["addExercises"], 10).tap()
+        let search = wait(app.searchFields.firstMatch)
+        search.tap()
+        search.typeText("lat")
+        wait(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Lat Pulldown (Cable)'")).firstMatch).tap()
+        wait(app.buttons["pickerAdd"]).tap()
+        wait(app.buttons["check-0-0"], 10).tap()
+        app.buttons["finishButton"].tap()
+        if app.buttons["Discard Unfinished Sets"].waitForExistence(timeout: 2) { app.buttons["Discard Unfinished Sets"].tap() }
+        wait(app.buttons["Done"].firstMatch, 10)
+        sleep(6)
+        open("fresh", ["-gymlogFirstRun", "YES"])
+        wait(el("firstRunNewest"), 20)
+        XCTAssert(el("firstRunNewest").label.contains("Newest: 1 workout"), el("firstRunNewest").label)
+        XCTAssert(el("firstRunLargest").label.contains("Largest: 1,349 workouts"), el("firstRunLargest").label)
+        shotE("first-run-newest-largest")
+        el("firstRunLargest").tap()
+        app.buttons["firstRunRestore"].tap()
+        XCTAssert(tabButton("start").waitForExistence(timeout: 60))
+        openSettings()
+        XCTAssert(workoutsInSettings().contains("1,349"), workoutsInSettings())
+    }
+
+    /// Killed the moment a first-launch restore was saved: the next launch doesn't ask, and imports nothing on top.
+    func testKillRightAfterFirstLaunchRestoreIsSettled() {
+        openImported()
+        openSettings()
+        app.buttons["backUpNow"].tap()
+        waitForBackup("in iCloud")
+        open("fresh", ["-gymlogFirstRun", "YES", "-gymlogDieAfterRestore", "YES"])
+        wait(app.buttons["firstRunRestore"], 20).tap()
+        XCTAssert(app.wait(for: .notRunning, timeout: 60), "the app was meant to die here")
+        open("keep")
+        XCTAssert(tabButton("start").waitForExistence(timeout: 20), "asked again after a saved restore")
+        XCTAssertFalse(app.buttons["firstRunImport"].exists)
+        openSettings()
+        XCTAssert(workoutsInSettings().contains("1,349"), workoutsInSettings())
+    }
+
+    func testDontWaitBeforeICloudAnswered() {
+        openImported()
+        open("fresh", cloud: "slow", ["-gymlogFirstRun", "YES"])
+        wait(app.buttons["firstRunDontWait"], 10).tap()
+        wait(app.staticTexts["Still checking iCloud"], 5)
+        XCTAssertFalse(app.staticTexts["iCloud is off"].exists)
+        shotE("first-run-still-checking")
+    }
+
+    /// An edit without a workout is backed up when the app goes to the background; going there again backs up nothing.
+    func testEditIsBackedUpOnLeavingTheApp() {
+        openImported()
+        sleep(12) // the launch backup
+        tabButton("profile").tap()
+        let rows = app.buttons["bodyMeasurements"]
+        scrollTo(rows, maxSwipes: 15)
+        rows.tap()
+        let weight = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Body Weight'")).firstMatch
+        wait(weight).tap()
+        wait(app.navigationBars.buttons["Add entry"]).tap()
+        let value = wait(app.textFields["Value"])
+        value.tap()
+        value.typeText("181")
+        app.navigationBars.buttons["Save"].tap()
+        sleep(1)
+        func count() -> Int {
+            openSettings()
+            app.buttons["restoreFromBackup"].tap()
+            wait(app.buttons["backupRow"].firstMatch, 15)
+            sleep(2)
+            let n = app.buttons.matching(identifier: "backupRow").count
+            app.navigationBars.buttons.firstMatch.tap()
+            wait(app.navigationBars["Settings"]).buttons["Done"].tap()
+            return n
+        }
+        XCUIDevice.shared.press(.home)
+        sleep(5)
+        app.activate()
+        app.navigationBars.buttons.firstMatch.tap()
+        app.navigationBars.buttons.firstMatch.tap()
+        XCTAssertEqual(count(), 2, "the launch backup and the edit")
+        XCUIDevice.shared.press(.home)
+        sleep(4)
+        app.activate()
+        XCTAssertEqual(count(), 2, "nothing changed, nothing backed up")
     }
 }

@@ -3,13 +3,14 @@ import SwiftData
 import UIKit
 
 /// Automatic backups and restoring one. A backup runs after every finished workout, import, restore and "Delete all
-/// data", one at a time; what is still due after a kill or a failure runs at the next launch.
+/// data", and for other changes at most every 10 minutes and when he leaves the app; one at a time. What is still due
+/// after a kill or a failure runs at the next launch. "Delete all data" and a restore first save a pinned backup.
 @MainActor @Observable
 final class BackupCenter {
     static let shared = BackupCenter()
 
     struct Item: Identifiable, Hashable {
-        enum Place { case cloud, phone, beforeRestore }
+        enum Place { case cloud, phone }
         let entry: BackupEntry
         let place: Place
         var id: URL { entry.url }
@@ -34,7 +35,9 @@ final class BackupCenter {
     private(set) var replaceProgress: Double?
 
     @ObservationIgnored private var container: ModelContainer?
-    @ObservationIgnored private var observer: NSObjectProtocol?
+    @ObservationIgnored private var observers: [NSObjectProtocol] = []
+    @ObservationIgnored private var throttle = ChangeBackupThrottle()
+    @ObservationIgnored private var changeTask: Task<Void, Never>?
     @ObservationIgnored private var requests = 0
     @ObservationIgnored private lazy var runner = BackupRunner { await BackupCenter.shared.backUp() }
     private let defaults = UserDefaults.standard
@@ -59,16 +62,60 @@ final class BackupCenter {
     /// Call each time a store was opened.
     func start(container: ModelContainer) {
         self.container = container
-        guard observer == nil else { return }
-        observer = NotificationCenter.default.addObserver(forName: .gymlogWorkoutFinished, object: nil, queue: .main) { _ in
-            // A little later, so the work stays out of the finish animation.
-            MainActor.assumeIsolated { BackupCenter.shared.request(after: .seconds(3)) }
-        }
+        guard observers.isEmpty else { return }
+        let notifications = NotificationCenter.default
+        observers = [
+            notifications.addObserver(forName: .gymlogWorkoutFinished, object: nil, queue: .main) { _ in
+                // A little later, so the work stays out of the finish animation.
+                MainActor.assumeIsolated { BackupCenter.shared.request(after: .seconds(3)) }
+            },
+            // Every edit ends in a save of the app's main context (imports and restores use their own and ask themselves).
+            notifications.addObserver(forName: ModelContext.didSave, object: nil, queue: nil) { note in
+                guard Thread.isMainThread, let context = note.object as? ModelContext, Self.hasChanges(note) else { return }
+                MainActor.assumeIsolated {
+                    guard context === BackupCenter.shared.container?.mainContext else { return }
+                    BackupCenter.shared.dataChanged()
+                }
+            },
+            notifications.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { _ in
+                MainActor.assumeIsolated { BackupCenter.shared.leftApp() }
+            },
+        ]
         Task {
             try? await Task.sleep(for: .seconds(5))
             await refreshCloudState()
             if BundledImport.isDone(AppStore.importDefaults), status.needsBackupAtLaunch(cloudAvailable: cloudIsOn == true) { request() }
         }
+    }
+
+    nonisolated private static func hasChanges(_ note: Notification) -> Bool {
+        [ModelContext.NotificationKey.insertedIdentifiers, .updatedIdentifiers, .deletedIdentifiers].contains {
+            (note.userInfo?[$0.rawValue] as? [PersistentIdentifier])?.isEmpty == false
+        }
+    }
+
+    private var workoutIsActive: Bool {
+        container.map { QuickSet.activeWorkout(in: $0.mainContext) != nil } ?? false
+    }
+
+    /// History, templates, exercises, measurements, photos. Not during a workout: every tick is a save, and finishing
+    /// makes a backup anyway.
+    private func dataChanged() {
+        guard isAutomatic, BundledImport.isDone(AppStore.importDefaults), let when = throttle.changed() else { return }
+        update { $0.markDue() }
+        changeTask?.cancel()
+        changeTask = Task {
+            try? await Task.sleep(for: .seconds(max(0, when.timeIntervalSinceNow)))
+            // Until the workout is finished (its own backup cancels this), cancelled or paused.
+            while !Task.isCancelled, workoutIsActive { try? await Task.sleep(for: .seconds(60)) }
+            guard !Task.isCancelled, throttle.isPending else { return }
+            request()
+        }
+    }
+
+    private func leftApp() {
+        guard throttle.isPending, !workoutIsActive else { return }
+        request()
     }
 
     func request(after delay: Duration = .zero) {
@@ -109,49 +156,75 @@ final class BackupCenter {
         isBackingUp = true
         defer { isBackingUp = false }
         let covered = requests
-        let cloud = await BackupPlaces.cloudFolder()
-        cloudIsOn = cloud != nil
-        let result = await Self.write(container, to: cloud ?? BackupPlaces.localFolder, origin: origin, inCloud: cloud != nil)
-        switch result {
-        case .success(let success):
-            update {
-                $0.succeeded(success)
-                if requests != covered { $0.markDue() } // changed meanwhile: another run follows
-            }
-            NSLog("[backup] \(success.fileName), \(success.bytes) bytes, iCloud: \(success.inCloud)")
-        case .failure(let error):
-            NSLog("[backup] failed: \(error)")
-            var showBanner = false
-            update { showBanner = $0.failed(error.localizedDescription) }
-            if showBanner {
-                banner = Banner(title: "Couldn't back up", detail: "Your workouts are safe on this iPhone. GymLog tries again after your next workout.", isFailure: true)
-            }
-        }
+        changeTask?.cancel()
+        throttle.started()
+        if case .success = await write(container, kind: .regular), requests != covered { update { $0.markDue() } } // another run follows
         await refreshCloudState()
     }
 
-    private var origin: BackupOrigin {
-        BackupOrigin(appBuild: Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "?",
-                     deviceName: UIDevice.current.name, installID: status.installID)
+    /// One backup, to iCloud or (iCloud off, or refusing the file) to this phone, noted in `status`. Fails only when
+    /// neither worked.
+    private func write(_ container: ModelContainer, kind: BackupKind) async -> Result<Void, Error> {
+        let cloud = await BackupPlaces.cloudFolder()
+        cloudIsOn = cloud != nil
+        var sequence = 0
+        update { sequence = $0.takeSequence() }
+        let origin = BackupOrigin(appBuild: Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "?",
+                                  deviceName: UIDevice.current.name, installID: status.installID, sequence: sequence, kind: kind)
+        let outcome = await Self.write(container, cloud: cloud, origin: origin)
+        var showBanner = false
+        update {
+            if let success = outcome.success { $0.succeeded(success) }
+            if let failure = outcome.failure { showBanner = $0.failed(failure.localizedDescription, savedOnPhone: outcome.success != nil) }
+        }
+        if let success = outcome.success { NSLog("[backup] \(success.fileName), \(success.bytes) bytes, iCloud: \(success.inCloud)") }
+        guard let failure = outcome.failure else { return .success(()) }
+        NSLog("[backup] failed (saved on phone: \(outcome.success != nil)): \(failure)")
+        if showBanner {
+            banner = outcome.success != nil
+                ? Banner(title: "Couldn't back up to iCloud", detail: "The backup is only on this iPhone for now. GymLog tries again later.", isFailure: true)
+                : Banner(title: "Couldn't back up", detail: "Your workouts are safe in GymLog. It tries again after your next workout.", isFailure: true)
+        }
+        return outcome.success != nil ? .success(()) : .failure(failure)
+    }
+
+    /// The pinned backup made before everything is deleted or replaced; nothing to do when there is nothing to lose.
+    private func writePinned(_ kind: BackupKind, _ container: ModelContainer) async throws {
+        let context = container.mainContext
+        try context.save()
+        let rows = try context.fetchCount(FetchDescriptor<Workout>()) + context.fetchCount(FetchDescriptor<WorkoutTemplate>())
+            + context.fetchCount(FetchDescriptor<BodyMeasurement>())
+            + context.fetchCount(FetchDescriptor<Exercise>(predicate: #Predicate { $0.isCustom || $0.photoFileName != nil || $0.pinnedNote != nil }))
+        if rows > 0 { try await write(container, kind: kind).get() }
+    }
+
+    /// Before "Delete all data". Returns why it failed (then nothing may be deleted).
+    func backUpBeforeDelete() async -> String? {
+        guard let container else { return "GymLog's data isn't open." }
+        do { try await writePinned(.beforeDelete, container); return nil } catch { return error.localizedDescription }
     }
 
     nonisolated private static var surroundings: BackupSurroundings { BackupSurroundings(photosDirectory: MediaLibrary.photosDirectory) }
 
-    nonisolated private static func write(_ container: ModelContainer, to folder: URL, origin: BackupOrigin, inCloud: Bool,
-                                          keep: Int = BackupRetention.newest, skipIfEmpty: Bool = false) async -> Result<BackupStatus.Success, Error> {
+    nonisolated private static func write(_ container: ModelContainer, cloud: URL?,
+                                          origin: BackupOrigin) async -> (success: BackupStatus.Success?, failure: Error?) {
         await Task.detached(priority: .utility) {
-            Result {
+            do {
                 let payload = try BackupExport.payload(of: container, surroundings: surroundings)
-                let counts = payload.counts
-                let name = BackupName(createdAt: origin.createdAt, workouts: counts.workouts, installID: origin.installID)
-                let isEmpty = counts.workouts + counts.unfinishedWorkouts + counts.templates + counts.measurements == 0
-                var bytes = 0
-                if !(skipIfEmpty && isEmpty) {
-                    let data = try BackupFile.encode(payload, origin: origin)
-                    try BackupFolder(folder).write(data, name: name, keep: keep)
-                    bytes = data.count
+                let data = try BackupFile.encode(payload, origin: origin)
+                let name = BackupName(origin: origin, workouts: payload.counts.workouts)
+                func save(_ folder: URL, inCloud: Bool) throws -> BackupStatus.Success {
+                    try BackupFolder(folder).write(data, name: name)
+                    return .init(date: origin.createdAt, bytes: data.count, workouts: name.workouts, inCloud: inCloud, fileName: name.fileName)
                 }
-                return BackupStatus.Success(date: origin.createdAt, bytes: bytes, workouts: counts.workouts, inCloud: inCloud, fileName: name.fileName)
+                guard let cloud else { return (try save(BackupPlaces.localFolder, inCloud: false), nil) }
+                do {
+                    return (try save(cloud, inCloud: true), nil)
+                } catch {
+                    return (try? save(BackupPlaces.localFolder, inCloud: false), error)
+                }
+            } catch {
+                return (nil, error)
             }
         }.value
     }
@@ -183,7 +256,6 @@ final class BackupCenter {
         cloudIsOn = cloud != nil
         let phone = await Task.detached {
             BackupFolder(BackupPlaces.localFolder).entries().map { Item(entry: $0, place: .phone) }
-                + BackupFolder(BackupPlaces.safetyFolder).entries().map { Item(entry: $0, place: .beforeRestore) }
         }.value
         guard let cloud else { return phone }
         return await CloudListing.find(in: cloud, patience: patience).map { Item(entry: $0, place: .cloud) } + phone
@@ -195,8 +267,8 @@ final class BackupCenter {
 
     // MARK: Restoring
 
-    /// Replaces everything with a backup. The file is downloaded and checked completely, and the current data copied to
-    /// this phone, before anything changes; the replacement itself is one save. Then the store is opened afresh, so no
+    /// Replaces everything with a backup. The file is downloaded and checked completely, and a pinned backup of the
+    /// current data saved, before anything changes; the replacement itself is one save. Then the store is opened afresh, so no
     /// screen keeps a deleted workout. Returns why it was refused, nil when it went through.
     func restore(_ item: Item) async -> String? {
         guard preparingID == nil, replaceProgress == nil else { return "Another restore is still running." }
@@ -210,8 +282,7 @@ final class BackupCenter {
             payload = try await Task.detached(priority: .userInitiated) {
                 try BackupFile.decode(BackupFolder(item.entry.url.deletingLastPathComponent()).read(item.entry)).payload
             }.value
-            try container.mainContext.save()
-            _ = try await Self.write(container, to: BackupPlaces.safetyFolder, origin: origin, inCloud: false, keep: 3, skipIfEmpty: true).get()
+            try await writePinned(.beforeRestore, container)
         } catch {
             return error.localizedDescription + " Nothing was changed."
         }
@@ -233,6 +304,9 @@ final class BackupCenter {
                 }.value)
             }
         }
+        #if DEBUG
+        if case .success = result { BackupDebug.dieAfterRestoreIfAsked() }
+        #endif
         switch result {
         case .success:
             BundledImport.markDone(AppStore.importDefaults)

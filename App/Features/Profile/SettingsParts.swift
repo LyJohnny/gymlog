@@ -126,7 +126,7 @@ struct BackupSettingsCard: View {
             .accessibilityElement(children: .combine)
             .accessibilityIdentifier("backupLast")
             if let failure = center.status.failure {
-                SettingsNote(text: "The backup on \(failure.date.formatted(date: .abbreviated, time: .shortened)) failed: \(failure.message)", isFailure: true) {
+                SettingsNote(text: Self.text(failure), isFailure: true) {
                     center.dismissFailure()
                 }
                 .padding(.vertical, 8)
@@ -144,6 +144,13 @@ struct BackupSettingsCard: View {
         }
         // Again on return from the Settings app, where iCloud Drive is switched on.
         .task(id: scenePhase) { if scenePhase == .active { await center.refreshCloudState() } }
+    }
+
+    private static func text(_ failure: BackupStatus.Failure) -> String {
+        let when = failure.date.formatted(date: .abbreviated, time: .shortened)
+        return failure.savedOnPhone
+            ? "The iCloud backup on \(when) failed, so it was saved on this iPhone only. \(failure.message)"
+            : "The backup on \(when) failed: \(failure.message)"
     }
 
     private var cloudText: String {

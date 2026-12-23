@@ -19,11 +19,15 @@ final class FirstLaunchImport {
     private(set) var isChecking: Bool
     /// The choice is on screen.
     private(set) var isChoosing = false
+    /// "Don't Wait" was tapped.
+    private(set) var stoppedEarly = false
     private(set) var items: [BackupCenter.Item] = []
-    /// The backup offered first.
-    var best: BackupCenter.Item? {
-        BackupFolder.best(items.map(\.entry)).flatMap { entry in items.first { $0.entry == entry } }
+    /// The backups offered: the newest, and the largest when it holds many more workouts.
+    var offer: (newest: BackupCenter.Item, largest: BackupCenter.Item?)? {
+        guard let offer = BackupFolder.offer(items.map(\.entry)), let newest = item(offer.newest) else { return nil }
+        return (newest, offer.largest.flatMap(item))
     }
+    private func item(_ entry: BackupEntry) -> BackupCenter.Item? { items.first { $0.entry == entry } }
     private var checking: Task<Void, Never>?
     private let defaults: UserDefaults
 
@@ -45,6 +49,7 @@ final class FirstLaunchImport {
         checking?.cancel()
         isChecking = true
         isChoosing = false
+        stoppedEarly = false
         checking = Task {
             let found = await BackupCenter.shared.items(patience: .seconds(15))
             guard !Task.isCancelled else { return }
@@ -56,6 +61,7 @@ final class FirstLaunchImport {
 
     func stopChecking() {
         checking?.cancel()
+        stoppedEarly = true
         isChecking = false
         isChoosing = true
     }
@@ -74,7 +80,15 @@ final class FirstLaunchImport {
             _ = try? ExerciseLibrary.seed(into: container.mainContext)
             return
         }
-        if Self.asks(defaults) { check() } else { await importHistory(container: container) }
+        guard Self.asks(defaults) else { return await importHistory(container: container) }
+        if BundledImport.needsChoice(defaults, context: container.mainContext) {
+            check()
+        } else {
+            // A restore was saved and the app killed right after it: settled.
+            isChecking = false
+            _ = try? ExerciseLibrary.seed(into: container.mainContext)
+            BackupCenter.shared.request()
+        }
     }
 
     func importHistory(container: ModelContainer) async {

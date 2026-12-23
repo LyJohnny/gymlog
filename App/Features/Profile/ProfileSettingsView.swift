@@ -29,6 +29,7 @@ struct ProfileSettingsView: View {
     @State private var deleteText = ""
     @State private var deleted = false
     @State private var deleteError: String?
+    @State private var deleting = false
 
     struct DataCounts { var workouts = 0, templates = 0, exercises = 0, measurements = 0 }
 
@@ -120,11 +121,11 @@ struct ProfileSettingsView: View {
                 TextField("Type DELETE", text: $deleteText)
                     .textInputAutocapitalization(.characters)
                     .autocorrectionDisabled()
-                Button("Delete everything", role: .destructive) { deleteAll() }
+                Button("Delete everything", role: .destructive) { Task { await deleteAll() } }
                     .disabled(deleteText != "DELETE")
                 Button("Cancel", role: .cancel) {}
             } message: {
-                Text("This removes \(Fmt.weight(Double(counts.workouts))) workouts, \(counts.templates) templates and \(counts.measurements) measurements. Backups already in iCloud are kept. Type DELETE to confirm.")
+                Text("This removes \(Fmt.weight(Double(counts.workouts))) workouts, \(counts.templates) templates and \(counts.measurements) measurements. A backup of everything is saved first, so you can still restore it. Type DELETE to confirm.")
             }
             .task { refreshCounts() }
         }
@@ -185,8 +186,9 @@ struct ProfileSettingsView: View {
                 deleteText = ""
                 showDelete = true
             } label: {
-                SettingsActionLabel("Delete all data", systemImage: "trash", color: Theme.danger)
+                SettingsActionLabel(deleting ? "Saving a backup first…" : "Delete all data", systemImage: "trash", color: Theme.danger, busy: deleting)
             }
+            .disabled(deleting)
             .buttonStyle(.pressable)
             if deleted {
                 Label("All data deleted", systemImage: "checkmark.circle.fill").foregroundStyle(Theme.good)
@@ -266,8 +268,16 @@ struct ProfileSettingsView: View {
     }
 
     /// Deletes every workout, template, exercise, measurement and exercise photo, then restores the built-in exercise list.
-    private func deleteAll() {
-        guard deleteText == "DELETE" else { return }
+    /// A pinned backup is saved first; without it nothing is deleted.
+    private func deleteAll() async {
+        guard deleteText == "DELETE", !deleting else { return }
+        deleting = true
+        defer { deleting = false }
+        deleted = false
+        if let problem = await BackupCenter.shared.backUpBeforeDelete() {
+            deleteError = "Nothing was deleted, because the backup before it failed: \(problem)"
+            return
+        }
         if session.activeWorkout != nil { session.cancel() }
         deleteError = nil
         do {

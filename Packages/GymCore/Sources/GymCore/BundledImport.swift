@@ -13,6 +13,17 @@ public enum BundledImport {
     /// The first launch was settled another way (a backup restored, or "Continue Without Importing").
     public static func markDone(_ defaults: UserDefaults) { defaults.set(true, forKey: doneKey) }
 
+    /// Whether the first launch still has a question to ask. A store that already has workouts was set up (a restore
+    /// that was saved, then the app was killed before `markDone`): that is remembered here, and the bundled file is
+    /// never offered on top of it, where it could bring back workouts he deleted. An import that was started is not
+    /// a question: it is completed.
+    public static func needsChoice(_ defaults: UserDefaults, context: ModelContext) -> Bool {
+        guard !isDone(defaults), !isStarted(defaults) else { return false }
+        guard ((try? context.fetchCount(FetchDescriptor<Workout>())) ?? 0) > 0 else { return true }
+        markDone(defaults)
+        return false
+    }
+
     /// The import was chosen but has not finished: the next launch completes it without asking again.
     public static func isStarted(_ defaults: UserDefaults) -> Bool { defaults.bool(forKey: startedKey) }
     public static func markStarted(_ defaults: UserDefaults) { defaults.set(true, forKey: startedKey) }
