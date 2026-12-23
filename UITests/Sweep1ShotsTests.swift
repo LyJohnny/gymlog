@@ -2,10 +2,15 @@ import XCTest
 
 /// Sweep 1, workout screen: walks every state of the active workout with pauses (nothing is queried for 1.5 s after each
 /// tap, so a `simctl io recordVideo` running meanwhile shows the real motion) and saves screenshots.
-/// docs/reference/shots/sweep1fix-C-<SWEEP1C_PREFIX, default "after">-<name>.png.
+/// docs/reference/shots/sweep1fix-C-<SWEEP1C_PREFIX>-<name>.png.
 final class Sweep1ShotsTests: GymLogUITestCase {
     private let prefix = ProcessInfo.processInfo.environment["SWEEP1C_PREFIX"] ?? "after"
     private let template = "Chest Press Machine"
+
+    /// ~6 minutes and ~75 pictures: only when asked for (`TEST_RUNNER_SWEEP1C_PREFIX=after xcodebuild test ...`).
+    override func setUpWithError() throws {
+        try XCTSkipIf(ProcessInfo.processInfo.environment["SWEEP1C_PREFIX"] == nil, "screenshot tour, set SWEEP1C_PREFIX")
+    }
 
     private func snap(_ name: String) {
         try? XCUIScreen.main.screenshot().pngRepresentation
@@ -125,6 +130,8 @@ final class Sweep1ShotsTests: GymLogUITestCase {
         if app.descendants(matching: .any)["toast"].firstMatch.waitForExistence(timeout: 5) { snap("rest-ended") }
         XCTAssert(app.buttons["finishButton"].waitForExistence(timeout: 20))
         sleep(3)
+        // Opened resting: the list has scrolled to the next set, so the title may be above the fold.
+        if !app.buttons["Workout options"].isHittable { app.collectionViews.firstMatch.swipeDown(velocity: .slow); sleep(1) }
         tapQuietly("Workout options", 1)
         app.buttons.matching(NSPredicate(format: "label IN {'Add Note', 'Edit Note'}")).firstMatch.tap()
         sleep(2)
