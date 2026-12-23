@@ -19,6 +19,8 @@ public struct RestTimerState: Codable, Equatable, Sendable {
     /// Active workout name and start (Live Activity shows them; elapsed time = now - workoutStartedAt).
     public var workoutName: String?
     public var workoutStartedAt: Date?
+    /// Seconds rested before "Reset" started the countdown again (nil: never reset).
+    public var restedBeforeReset: TimeInterval?
 
     public init(endsAt: Date, total: TimeInterval, pausedRemaining: TimeInterval? = nil, setID: UUID?,
                 exerciseName: String, nextSetText: String, nextSetNumber: Int? = nil, setCount: Int? = nil,
@@ -47,14 +49,20 @@ public struct RestTimerState: Codable, Equatable, Sendable {
     /// "Reset": back to a full `total`-second rest from `now`, running.
     public func reset(now: Date = Date()) -> RestTimerState {
         var s = self
+        s.restedBeforeReset = rested(at: now)
         s.pausedRemaining = nil
         s.endsAt = now.addingTimeInterval(total)
         return s
     }
 
     public var isPaused: Bool { pausedRemaining != nil }
-    /// When the rest started (end minus total); used for rest-taken stats.
+    /// When the rest started (end minus total). Moves later by the time it was paused; meaningless while paused.
     public var startedAt: Date { endsAt.addingTimeInterval(-total) }
+
+    /// Seconds really rested at `date`: paused time and time after the end don't count, +/- changes and "Reset" do.
+    public func rested(at date: Date = Date()) -> TimeInterval {
+        (restedBeforeReset ?? 0) + min(total, max(0, total - remaining(at: date)))
+    }
 
     /// Seconds left at `date`, never negative.
     public func remaining(at date: Date = Date()) -> TimeInterval {
