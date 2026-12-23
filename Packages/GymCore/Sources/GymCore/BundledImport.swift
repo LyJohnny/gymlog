@@ -7,7 +7,15 @@ import SwiftData
 public enum BundledImport {
     public static let doneKey = "bundledImportDone"
 
+    static let startedKey = "bundledImportStarted"
+
     public static func isDone(_ defaults: UserDefaults) -> Bool { defaults.bool(forKey: doneKey) }
+    /// The first launch was settled another way (a backup restored, or "Continue Without Importing").
+    public static func markDone(_ defaults: UserDefaults) { defaults.set(true, forKey: doneKey) }
+
+    /// The import was chosen but has not finished: the next launch completes it without asking again.
+    public static func isStarted(_ defaults: UserDefaults) -> Bool { defaults.bool(forKey: startedKey) }
+    public static func markStarted(_ defaults: UserDefaults) { defaults.set(true, forKey: startedKey) }
 
     public enum FileError: LocalizedError, Equatable {
         case missing, unreadable

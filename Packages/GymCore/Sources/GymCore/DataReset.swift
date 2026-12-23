@@ -6,15 +6,18 @@ public enum DataReset {
     /// Deletes every workout, template, exercise and measurement and every file in `photosDirectory`, then restores
     /// the built-in exercise list. Files are removed only after the store saved.
     public static func deleteAll(context: ModelContext, photosDirectory: URL) throws {
-        try context.delete(model: SetEntry.self)
-        try context.delete(model: WorkoutExercise.self)
-        try context.delete(model: Workout.self)
-        try context.delete(model: TemplateSet.self)
-        try context.delete(model: TemplateExercise.self)
-        try context.delete(model: WorkoutTemplate.self)
-        try context.delete(model: Exercise.self)
-        try context.delete(model: BodyMeasurement.self)
-        try context.save()
+        // One by one, not `delete(model:)`: on a store file that batch delete fails as soon as there are workouts
+        // ("mandatory OTO nullify inverse on SetEntry/workoutExercise"), and nothing was deleted at all.
+        do {
+            for workout in try context.fetch(FetchDescriptor<Workout>()) { context.delete(workout) }
+            for template in try context.fetch(FetchDescriptor<WorkoutTemplate>()) { context.delete(template) }
+            for exercise in try context.fetch(FetchDescriptor<Exercise>()) { context.delete(exercise) }
+            for measurement in try context.fetch(FetchDescriptor<BodyMeasurement>()) { context.delete(measurement) }
+            try context.save()
+        } catch {
+            context.rollback()
+            throw error
+        }
         ExercisePhotoFiles.removeAll(in: photosDirectory)
         _ = try ExerciseLibrary.seed(into: context)
     }
