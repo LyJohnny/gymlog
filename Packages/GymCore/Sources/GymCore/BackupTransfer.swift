@@ -28,7 +28,7 @@ public enum BackupExport {
         defer { try? FileManager.default.removeItem(at: folder) }
         let copy = folder.appending(path: "copy.store")
         try copyStore(config.url, to: copy)
-        let copied = try ModelContainer(for: GymStore.schema, configurations: ModelConfiguration(schema: GymStore.schema, url: copy))
+        let copied = try ModelContainer(for: GymStore.schema, configurations: GymStore.configuration(url: copy))
         return try payload(context: ModelContext(copied), surroundings: surroundings)
     }
 

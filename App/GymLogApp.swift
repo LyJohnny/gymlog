@@ -4,26 +4,43 @@ import SwiftUI
 
 @main
 struct GymLogApp: App {
-    /// The open store and its session, or why it could not be opened (shown instead of crashing at every launch).
-    @State private var boot = Boot.open()
+    @State private var boot = AppBoot.shared
+    @State private var backups = BackupCenter.shared
 
     var body: some Scene {
         WindowGroup {
             Group {
-                switch boot {
-                case let .ready(container, session):
-                    RootView()
-                        .environment(session)
-                        .task { PhoneWatchBridge.shared.start(session: session) }
-                        .modelContainer(container)
-                case let .failed(message):
-                    StoreErrorView(message: message) { boot = Boot.open() }
+                if let progress = backups.replaceProgress {
+                    RestoringView(progress: progress)
+                } else {
+                    switch boot.state {
+                    case let .ready(container, session):
+                        RootView()
+                            .environment(session)
+                            .task {
+                                PhoneWatchBridge.shared.start(session: session)
+                                backups.start(container: container)
+                            }
+                            .modelContainer(container)
+                    case let .failed(message):
+                        StoreErrorView(message: message) { boot.reopen() }
+                    }
                 }
             }
             .preferredColorScheme(.dark)
             .tint(Theme.accent)
         }
     }
+}
+
+/// The open store and its session, or why it could not be opened (shown instead of crashing at every launch).
+@MainActor @Observable
+final class AppBoot {
+    static let shared = AppBoot()
+    private(set) var state = Boot.open()
+
+    /// After a failed open, and after a restored backup replaced everything: new container, new session, new screens.
+    func reopen() { state = Boot.open() }
 }
 
 enum Boot {

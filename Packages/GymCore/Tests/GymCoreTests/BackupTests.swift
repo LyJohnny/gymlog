@@ -272,6 +272,11 @@ final class BackupTests: XCTestCase {
         var flipped = good
         flipped[flipped.count - 20] ^= 0xFF
         XCTAssertThrowsError(try BackupFile.decode(flipped)) { XCTAssertEqual($0 as? BackupError, .damaged) }
+        // Readable JSON that isn't what was written: only the checksum can tell.
+        let sum = try BackupFile.manifest(in: good).payloadSHA256
+        var wrongSum = good
+        wrongSum.replaceSubrange(try XCTUnwrap(good.range(of: Data(sum.utf8))), with: Data(String(repeating: "0", count: 64).utf8))
+        XCTAssertThrowsError(try BackupFile.decode(wrongSum)) { XCTAssertEqual($0 as? BackupError, .damaged) }
         for junk in [Data(), Data("hello".utf8), Data(repeating: 0, count: 5000)] {
             XCTAssertThrowsError(try BackupFile.decode(junk)) { XCTAssertEqual($0 as? BackupError, .notABackup) }
         }

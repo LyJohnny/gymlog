@@ -29,6 +29,14 @@ final class SafetyTests: XCTestCase {
         XCTAssertEqual(try GymStore.storeURL(groupFolder: tmp), tmp.appending(path: "GymLog.store"))
     }
 
+    /// The app's iCloud entitlement makes SwiftData try CloudKit unless told not to; the store then never opens.
+    func testStoreNeverUsesCloudKit() {
+        let config = GymStore.configuration(url: tmp.appending(path: "x.store"))
+        XCTAssertNil(config.cloudKitContainerIdentifier)
+        XCTAssertEqual(String(describing: config.cloudKitDatabase), String(describing: ModelConfiguration.CloudKitDatabase.none))
+        XCTAssertNotEqual(String(describing: config.cloudKitDatabase), String(describing: ModelConfiguration.CloudKitDatabase.automatic))
+    }
+
     // MARK: S1 backup before a new build opens the store
 
     private func writeStore(_ text: String) throws -> URL {

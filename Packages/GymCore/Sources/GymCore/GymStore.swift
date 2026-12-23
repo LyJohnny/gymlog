@@ -35,14 +35,21 @@ public enum GymStore {
         return groupFolder.appending(path: "GymLog.store")
     }
 
+    /// Every container on a store file must use this. `.none` is essential: the app has an iCloud entitlement (for its
+    /// backup folder), and SwiftData's default then tries to sync the store through CloudKit, which refuses this schema
+    /// (unique names, non-optional relationships), so the store would not open at all.
+    public static func configuration(url: URL, allowsSave: Bool = true) -> ModelConfiguration {
+        ModelConfiguration(schema: schema, url: url, allowsSave: allowsSave, cloudKitDatabase: .none)
+    }
+
     /// The shared container in the App Group folder (throws `OpenError.appGroupMissing` without it). `inMemory` for
     /// tests/previews.
     public static func makeContainer(inMemory: Bool = false) throws -> ModelContainer {
         let config: ModelConfiguration
         if inMemory {
-            config = ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)
+            config = ModelConfiguration(schema: schema, isStoredInMemoryOnly: true, cloudKitDatabase: .none)
         } else {
-            config = ModelConfiguration(schema: schema, url: try storeURL())
+            config = configuration(url: try storeURL())
         }
         return try ModelContainer(for: schema, configurations: config)
     }

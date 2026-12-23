@@ -59,7 +59,7 @@ final class MediaTests: GymLogUITestCase {
         tab("Profile")
         wait(app.buttons["Settings"]).tap()
         let credits = app.buttons["Credits"]
-        scrollTo(credits, in: app.collectionViews.firstMatch, maxSwipes: 10)
+        scrollTo(credits, maxSwipes: 10)
         credits.tap()
         wait(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'CC BY-SA 4.0'")).firstMatch)
         mediaShot("credits")

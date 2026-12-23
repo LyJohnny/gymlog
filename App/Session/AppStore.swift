@@ -74,7 +74,7 @@ enum TestStore {
         prepareOnce()
         // `-gymlogReadOnlyStore YES` (UI test): every save fails, to check failed saves are shown.
         let readOnly = UserDefaults.standard.bool(forKey: "gymlogReadOnlyStore")
-        let config = ModelConfiguration(schema: GymStore.schema, url: storeURL, allowsSave: !readOnly)
+        let config = GymStore.configuration(url: storeURL, allowsSave: !readOnly)
         return try ModelContainer(for: GymStore.schema, configurations: config)
     }
 
@@ -89,7 +89,11 @@ enum TestStore {
         for suffix in ["", "-wal", "-shm"] {
             try? fm.removeItem(at: URL(fileURLWithPath: storeURL.path + suffix))
         }
-        if fm.fileExists(atPath: snapshotURL.path), (try? fm.copyItem(at: snapshotURL, to: storeURL)) != nil {
+        // `-gymlogFirstRun YES`: an empty store that has never been set up.
+        if UserDefaults.standard.bool(forKey: "gymlogFirstRun") {
+            defaults.removeObject(forKey: BundledImport.doneKey)
+            defaults.removeObject(forKey: "bundledImportStarted")
+        } else if fm.fileExists(atPath: snapshotURL.path), (try? fm.copyItem(at: snapshotURL, to: storeURL)) != nil {
             defaults.set(true, forKey: BundledImport.doneKey)
         } else {
             defaults.removeObject(forKey: BundledImport.doneKey)

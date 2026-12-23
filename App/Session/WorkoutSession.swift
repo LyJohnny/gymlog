@@ -455,6 +455,7 @@ final class WorkoutSession {
         let summary = FinishSummary(workout: workout, duration: workout.duration(), volume: Stats.volume(workout),
                                     prCount: Stats.prCount(workout), workoutNumber: number,
                                     wouldUpdateTemplate: wouldUpdate, templateUpdated: autoUpdate)
+        NotificationCenter.default.post(name: .gymlogWorkoutFinished, object: nil) // backup
         if present { presentedSummary = summary; Haptics.success() } else if isActive { isExpanded = false }
         return summary
     }

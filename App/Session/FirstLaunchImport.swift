@@ -2,9 +2,10 @@ import GymCore
 import SwiftData
 import SwiftUI
 
-/// First launch: import the bundled Strong CSV and seed the exercise library (the importer already ran the PR pass).
+/// First launch: look for a backup in iCloud and offer it first (`FirstLaunchView`), else import the bundled Strong CSV and seed the exercise library (the importer already ran the PR pass).
 /// `BundledImport` sets its flag only once the import finished, and re-runs the idempotent import on every launch
-/// until then, so a kill mid-import is completed next launch. Once set, "Delete all data" does not bring it back.
+/// until then, so a kill mid-import is completed next launch (without asking again: `BundledImport.isStarted`). Once
+/// set (also by a restore or "Continue Without Importing"), "Delete all data" does not bring it back.
 @MainActor @Observable
 final class FirstLaunchImport {
     private(set) var isRunning = false
@@ -14,19 +15,72 @@ final class FirstLaunchImport {
     /// The error is about the bundled file itself (retrying can't help): the app can be used without the import.
     private(set) var canSkip = false
 
-    /// "Continue Without Importing" (missing/unreadable bundled file): the app opens with the exercise list only.
-    func skip(container: ModelContainer) {
-        _ = try? ExerciseLibrary.seed(into: container.mainContext)
-        error = nil
+    /// Looking for backups.
+    private(set) var isChecking: Bool
+    /// The choice is on screen.
+    private(set) var isChoosing = false
+    private(set) var items: [BackupCenter.Item] = []
+    /// The backup offered first.
+    var best: BackupCenter.Item? {
+        BackupFolder.best(items.map(\.entry)).flatMap { entry in items.first { $0.entry == entry } }
+    }
+    private var checking: Task<Void, Never>?
+    private let defaults: UserDefaults
+
+    init(defaults: UserDefaults = AppStore.importDefaults) {
+        self.defaults = defaults
+        // From the first frame, so the tabs never flash up before the question.
+        isChecking = Self.asks(defaults)
     }
 
-    func runIfNeeded(container: ModelContainer, defaults: UserDefaults = AppStore.importDefaults) async {
-        let context = container.mainContext
+    private static func asks(_ defaults: UserDefaults) -> Bool {
+        #if DEBUG
+        if TestStore.isActive, BackupDebug.mode == nil { return false }
+        #endif
+        return !BundledImport.isDone(defaults) && !BundledImport.isStarted(defaults)
+    }
+
+    /// Asks iCloud for backups; gives up after 15 s ("Check Again" starts over).
+    func check() {
+        checking?.cancel()
+        isChecking = true
+        isChoosing = false
+        checking = Task {
+            let found = await BackupCenter.shared.items(patience: .seconds(15))
+            guard !Task.isCancelled else { return }
+            items = found
+            isChecking = false
+            isChoosing = true
+        }
+    }
+
+    func stopChecking() {
+        checking?.cancel()
+        isChecking = false
+        isChoosing = true
+    }
+
+    /// "Continue Without Importing": the app opens with the exercise list only, now and on every later launch.
+    func skip(container: ModelContainer) {
+        _ = try? ExerciseLibrary.seed(into: container.mainContext)
+        BundledImport.markDone(defaults)
+        error = nil
+        isChoosing = false
+    }
+
+    func runIfNeeded(container: ModelContainer) async {
         guard !isRunning else { return }
         guard !BundledImport.isDone(defaults) else {
-            _ = try? ExerciseLibrary.seed(into: context)
+            _ = try? ExerciseLibrary.seed(into: container.mainContext)
             return
         }
+        if Self.asks(defaults) { check() } else { await importHistory(container: container) }
+    }
+
+    func importHistory(container: ModelContainer) async {
+        guard !isRunning else { return }
+        let context = container.mainContext
+        isChoosing = false
         // A missing or unreadable bundled file is said out loud (it used to look like an empty app).
         let text: String
         do {
@@ -37,6 +91,7 @@ final class FirstLaunchImport {
             canSkip = true
             return
         }
+        BundledImport.markStarted(defaults)
         isRunning = true
         error = nil
         defer { isRunning = false }
@@ -45,6 +100,7 @@ final class FirstLaunchImport {
                 Task { @MainActor in self.progress = max(self.progress, value) }
             }
             try ExerciseLibrary.seed(into: context)
+            BackupCenter.shared.request()
             #if DEBUG
             try? context.save()
             TestStore.saveSnapshotIfNeeded()

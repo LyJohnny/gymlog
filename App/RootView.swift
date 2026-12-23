@@ -14,11 +14,15 @@ struct RootView: View {
     var body: some View {
         @Bindable var session = session
         Group {
-            if importer.isRunning {
+            if importer.isChecking || importer.isChoosing {
+                FirstLaunchView(importer: importer,
+                                importHistory: { Task { await importer.importHistory(container: context.container) } },
+                                startEmpty: { importer.skip(container: context.container) })
+            } else if importer.isRunning {
                 ImportProgressView(progress: importer.progress)
             } else if let error = importer.error {
                 ImportFailedView(message: error, retry: {
-                    Task { await importer.runIfNeeded(container: context.container) }
+                    Task { await importer.importHistory(container: context.container) }
                 }, skip: importer.canSkip ? { importer.skip(container: context.container) } : nil)
             } else {
                 RootTabs(tab: $tab, showsMiniBar: session.activeWorkout != nil && session.presentedSummary == nil)
@@ -29,7 +33,7 @@ struct RootView: View {
             }
         }
         .background(Theme.bg)
-        .overlay(alignment: .top) { SaveErrorBanner() }
+        .overlay(alignment: .top) { VStack(spacing: 8) { BackupBanner(); SaveErrorBanner() } }
         .task {
             #if DEBUG
             MediaDebug.apply(context: context)

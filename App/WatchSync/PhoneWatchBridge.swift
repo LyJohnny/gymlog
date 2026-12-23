@@ -20,10 +20,11 @@ final class PhoneWatchBridge: NSObject {
         return log
     }()
 
-    /// Call once at launch.
+    /// Call at launch, and again with the new session after a restored backup reopened the store.
     func start(session: WorkoutSession) {
-        guard self.session == nil, WCSession.isSupported() else { return }
+        guard WCSession.isSupported() else { return }
         self.session = session
+        guard observer == nil else { push(); return }
         observer = NotificationCenter.default.addObserver(forName: .gymlogSessionChanged, object: nil, queue: .main) { _ in
             MainActor.assumeIsolated { PhoneWatchBridge.shared.push() }
         }

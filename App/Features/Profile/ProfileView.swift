@@ -11,6 +11,9 @@ final class ProfileDashboardModel {
     private var key: String?
     private var loading = false
 
+    /// Everything was replaced (backup restored): the change check below could miss it.
+    func reset() { key = nil; dashboard = nil }
+
     /// Cheap change check: finished-workout count + newest end time (+ the day, so "this week" rolls over).
     func refresh(container: ModelContainer) async {
         let context = container.mainContext

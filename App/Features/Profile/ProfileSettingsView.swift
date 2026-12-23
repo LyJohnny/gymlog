@@ -28,75 +28,65 @@ struct ProfileSettingsView: View {
     @State private var showDelete = false
     @State private var deleteText = ""
     @State private var deleted = false
+    @State private var deleteError: String?
 
     struct DataCounts { var workouts = 0, templates = 0, exercises = 0, measurements = 0 }
 
     var body: some View {
         NavigationStack {
             ScrollViewReader { proxy in
-            Form {
-                Section("Workouts") {
-                    Picker("Default rest", selection: $defaultRest) {
-                        Text("Off").tag(0)
-                        ForEach(Array(stride(from: 15, through: 300, by: 15)), id: \.self) { Text(Fmt.clock(Double($0))).tag($0) }
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    SettingsCard("Workouts") {
+                        HStack {
+                            Text("Default rest")
+                            Spacer()
+                            Picker("Default rest", selection: $defaultRest) {
+                                Text("Off").tag(0)
+                                ForEach(Array(stride(from: 15, through: 300, by: 15)), id: \.self) { Text(Fmt.clock(Double($0))).tag($0) }
+                            }
+                            .labelsHidden()
+                            .padding(.trailing, -12) // the menu's own inset
+                        }
+                        Stepper("Weekly goal: \(weeklyGoal) gym \(weeklyGoal == 1 ? "day" : "days")", value: $weeklyGoal, in: 1...7)
+                        Toggle("Start templates with one tap", isOn: $oneTapStart)
+                        Toggle("Always update template values", isOn: $alwaysUpdateTemplate)
                     }
-                    Stepper("Weekly goal: \(weeklyGoal) gym \(weeklyGoal == 1 ? "day" : "days")", value: $weeklyGoal, in: 1...7)
-                    Toggle("Start templates with one tap", isOn: $oneTapStart)
-                    Toggle("Always update template values", isOn: $alwaysUpdateTemplate)
-                }
-                .listRowBackground(Theme.card)
-                Section("Rest timer") {
-                    Toggle("Sound", isOn: $sound)
-                    Toggle("Haptics", isOn: $haptics)
-                }
-                .listRowBackground(Theme.card)
-                Section {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("Video search: add channel name").font(.subheadline).foregroundStyle(Theme.textDim)
-                        TextField("Channel name (optional)", text: $videoChannel)
-                            .autocorrectionDisabled()
-                            .textInputAutocapitalization(.words)
-                            .frame(minHeight: 44)
-                            .accessibilityLabel("Video search: add channel name")
-                            .accessibilityIdentifier("videoChannelField")
+                    SettingsCard("Rest timer") {
+                        Toggle("Sound", isOn: $sound)
+                        Toggle("Haptics", isOn: $haptics)
+                    }
+                    BackupSettingsCard()
+                    SettingsCard("Exercise videos",
+                                 footer: "Watch Video searches YouTube for the exercise name plus this channel. Leave it blank to search all of YouTube.") {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text("Video search: add channel name").appFont(13).foregroundStyle(Theme.textDim)
+                            TextField("Channel name (optional)", text: $videoChannel)
+                                .autocorrectionDisabled()
+                                .textInputAutocapitalization(.words)
+                                .frame(minHeight: 24)
+                                .insetField()
+                                .accessibilityLabel("Video search: add channel name")
+                                .accessibilityIdentifier("videoChannelField")
+                        }
+                        .padding(.vertical, 8)
                     }
                     .id("video")
-                } header: { Text("Exercise videos") } footer: {
-                    Text("Watch Video searches YouTube for the exercise name plus this channel. Leave it blank to search all of YouTube.")
-                }
-                .listRowBackground(Theme.card)
-                Section {
-                    HStack {
-                        Text("Weight")
-                        Spacer()
-                        Text("lb").foregroundStyle(Theme.textDim)
+                    SettingsCard("Import / export", footer: "Import reads a Strong CSV export. Workouts you already have are skipped.") {
+                        importRow
+                        exportRows
                     }
-                    HStack {
-                        Text("kg")
-                        Spacer()
-                        Text("Coming later").font(.footnote)
+                    dataSection
+                    SettingsCard(footer: "Exercise drawings and how-tos: everkinetic (CC BY-SA 4.0) and free-exercise-db.") {
+                        NavigationLink { CreditsView() } label: { SettingsLinkLabel("Credits") }
+                            .buttonStyle(.pressable)
                     }
-                    .foregroundStyle(Theme.textDim)
-                    .accessibilityElement(children: .combine)
-                } header: { Text("Units") }
-                .listRowBackground(Theme.card)
-                Section {
-                    importRow
-                    exportRows
-                } header: { Text("Import / export") } footer: {
-                    Text("Import reads a Strong CSV export. Workouts you already have are skipped.")
                 }
-                .listRowBackground(Theme.card)
-                Section {
-                    Toggle("Apple Health (coming soon)", isOn: .constant(false)).disabled(true)
-                } footer: { Text("Saving workouts to Apple Health is not set up yet.") }
-                .listRowBackground(Theme.card)
-                dataSection
-                Section {
-                    NavigationLink("Credits") { CreditsView() }
-                } footer: { Text("Exercise drawings and how-tos: everkinetic (CC BY-SA 4.0) and free-exercise-db.") }
-                .listRowBackground(Theme.card)
+                .appFont(16)
+                .foregroundStyle(Theme.text)
+                .padding(Theme.margin)
             }
+            .scrollDismissesKeyboard(.interactively)
             #if DEBUG
             .task {
                 guard UserDefaults.standard.string(forKey: "gymlogScreen") == "settingsVideo" else { return }
@@ -114,7 +104,6 @@ struct ProfileSettingsView: View {
             }
             #endif
             }
-            .scrollContentBackground(.hidden)
             .background(Theme.bg)
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
@@ -135,7 +124,7 @@ struct ProfileSettingsView: View {
                     .disabled(deleteText != "DELETE")
                 Button("Cancel", role: .cancel) {}
             } message: {
-                Text("This removes \(Fmt.weight(Double(counts.workouts))) workouts, \(counts.templates) templates and \(counts.measurements) measurements. It can't be undone. Type DELETE to confirm.")
+                Text("This removes \(Fmt.weight(Double(counts.workouts))) workouts, \(counts.templates) templates and \(counts.measurements) measurements. Backups already in iCloud are kept. Type DELETE to confirm.")
             }
             .task { refreshCounts() }
         }
@@ -149,18 +138,19 @@ struct ProfileSettingsView: View {
             importResult = nil
             showImporter = true
         } label: {
-            Label("Import Strong CSV", systemImage: "square.and.arrow.down")
+            SettingsActionLabel("Import Strong CSV", systemImage: "square.and.arrow.down")
         }
+        .buttonStyle(.pressable)
         .disabled(importProgress != nil)
         if let p = importProgress {
             VStack(alignment: .leading, spacing: 6) {
-                Text("Importing… \(Int(p * 100))%").font(.subheadline).foregroundStyle(Theme.textDim).monospacedDigit()
+                Text("Importing… \(Int(p * 100))%").appFont(15).foregroundStyle(Theme.textDim).monospacedDigit()
                 ProgressView(value: p).tint(Theme.accent)
             }
         }
         if let importResult {
             Label(importResult, systemImage: importFailed ? "exclamationmark.triangle.fill" : "checkmark.circle.fill")
-                .font(.subheadline)
+                .appFont(15)
                 .foregroundStyle(importFailed ? Theme.danger : Theme.good)
         }
     }
@@ -168,40 +158,43 @@ struct ProfileSettingsView: View {
     @ViewBuilder private var exportRows: some View {
         if let exportURL {
             ShareLink(item: exportURL) {
-                Label("Share \(exportURL.lastPathComponent)", systemImage: "square.and.arrow.up")
+                SettingsActionLabel("Share \(exportURL.lastPathComponent)", systemImage: "square.and.arrow.up")
             }
+            .buttonStyle(.pressable)
         } else {
             Button {
                 runExport()
             } label: {
-                HStack {
-                    Label("Export CSV", systemImage: "square.and.arrow.up")
-                    if exporting { Spacer(); ProgressView() }
-                }
+                SettingsActionLabel("Export CSV", systemImage: "square.and.arrow.up", busy: exporting)
             }
+            .buttonStyle(.pressable)
             .disabled(exporting)
         }
         if let exportError {
-            Label(exportError, systemImage: "exclamationmark.triangle.fill").font(.subheadline).foregroundStyle(Theme.danger)
+            Label(exportError, systemImage: "exclamationmark.triangle.fill").appFont(15).foregroundStyle(Theme.danger)
         }
     }
 
     private var dataSection: some View {
-        Section {
+        SettingsCard("Data") {
             countRow("Workouts", counts.workouts)
             countRow("Templates", counts.templates)
             countRow("Exercises", counts.exercises)
             countRow("Measurements", counts.measurements)
-            Button("Delete all data", role: .destructive) {
+            Button {
                 deleteText = ""
                 showDelete = true
+            } label: {
+                SettingsActionLabel("Delete all data", systemImage: "trash", color: Theme.danger)
             }
-            .foregroundStyle(Theme.danger)
+            .buttonStyle(.pressable)
             if deleted {
                 Label("All data deleted", systemImage: "checkmark.circle.fill").foregroundStyle(Theme.good)
             }
-        } header: { Text("Data") }
-        .listRowBackground(Theme.card)
+            if let deleteError {
+                Label(deleteError, systemImage: "exclamationmark.triangle.fill").appFont(15).foregroundStyle(Theme.danger)
+            }
+        }
         .id("data")
     }
 
@@ -211,6 +204,8 @@ struct ProfileSettingsView: View {
             Spacer()
             Text(Fmt.weight(Double(n))).foregroundStyle(Theme.textDim).monospacedDigit()
         }
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("dataCount-\(title)")
     }
 
     // MARK: Actions
@@ -239,6 +234,7 @@ struct ProfileSettingsView: View {
                 }
                 importResult = "Added \(Fmt.weight(Double(summary.workouts))) \(summary.workouts == 1 ? "workout" : "workouts"), skipped \(Fmt.weight(Double(summary.skipped))) already imported"
                     + (summary.skippedRows > 0 ? ", ignored \(Fmt.weight(Double(summary.skippedRows))) unreadable \(summary.skippedRows == 1 ? "row" : "rows")" : "")
+                if summary.workouts > 0 { BackupCenter.shared.request() }
             } catch {
                 importResult = error.localizedDescription
                 importFailed = true
@@ -273,12 +269,15 @@ struct ProfileSettingsView: View {
     private func deleteAll() {
         guard deleteText == "DELETE" else { return }
         if session.activeWorkout != nil { session.cancel() }
+        deleteError = nil
         do {
             try DataReset.deleteAll(context: context, photosDirectory: MediaLibrary.photosDirectory)
             deleted = true
             exportURL = nil
+            ProfileDashboardModel.shared.reset()
+            BackupCenter.shared.request()
         } catch {
-            exportError = "Delete failed: \(error.localizedDescription)"
+            deleteError = "Nothing was deleted: \(error.localizedDescription)"
         }
         refreshCounts()
     }
