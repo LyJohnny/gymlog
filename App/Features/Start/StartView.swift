@@ -11,8 +11,8 @@ struct StartView: View {
     /// Paused workouts (`WorkoutPause`), most recently paused first.
     @Query private var paused: [Workout]
     @AppStorage(AppSettings.Key.oneTapStart, store: GymStore.sharedDefaults) private var oneTapStart = true
-    @AppStorage("templateSortV2") private var sortRaw = TemplateSort.recent.rawValue
-    @AppStorage(StartView.groupingKey) private var groupingRaw = TemplateGrouping.bodyPart.rawValue
+    @AppStorage(TemplateOrder.sortKey) private var sortRaw = TemplateOrder.Sort.recent.rawValue
+    @AppStorage(TemplateOrder.groupingKey) private var groupingRaw = TemplateOrder.Grouping.bodyPart.rawValue
     /// Collapsed body-part groups, comma-separated `BodyPart` raw values.
     @AppStorage(StartView.collapsedKey) private var collapsedRaw = ""
 
@@ -34,25 +34,6 @@ struct StartView: View {
     @State private var finishingPaused: Workout?
     @State private var discardingPaused: Workout?
 
-    enum TemplateSort: String, CaseIterable {
-        case recent, custom, name, lastPerformed
-        var title: String {
-            switch self {
-            case .recent: "Recent (Done Today Last)"
-            case .custom: "Default Order"
-            case .name: "Name"
-            case .lastPerformed: "Last Performed"
-            }
-        }
-    }
-
-    /// "By Body Part" sections (default) or the flat grid ("One List"; raw value kept so saved choices survive).
-    enum TemplateGrouping: String, CaseIterable {
-        case bodyPart, recent
-        var title: String { self == .bodyPart ? "By Body Part" : "One List" }
-    }
-
-    static let groupingKey = "templateGrouping"
     static let collapsedKey = "templateCollapsedGroups"
     #if DEBUG
     private static var didResetForTests = false
@@ -88,14 +69,14 @@ struct StartView: View {
         // earlier test left. Once per launch: StartView is re-created on every parent update.
         if WorkoutDebug.screen == "start", !Self.didResetForTests {
             Self.didResetForTests = true
-            UserDefaults.standard.set(TemplateGrouping.bodyPart.rawValue, forKey: Self.groupingKey)
+            UserDefaults.standard.set(TemplateOrder.Grouping.bodyPart.rawValue, forKey: TemplateOrder.groupingKey)
             UserDefaults.standard.set("", forKey: Self.collapsedKey)
-            UserDefaults.standard.set(TemplateSort.recent.rawValue, forKey: "templateSortV2")
+            UserDefaults.standard.set(TemplateOrder.Sort.recent.rawValue, forKey: TemplateOrder.sortKey)
         }
         #endif
     }
 
-    private var grouping: TemplateGrouping { TemplateGrouping(rawValue: groupingRaw) ?? .bodyPart }
+    private var grouping: TemplateOrder.Grouping { TemplateOrder.Grouping(rawValue: groupingRaw) ?? .bodyPart }
 
     private var collapsed: Set<String> { Set(collapsedRaw.split(separator: ",").map(String.init)) }
 
@@ -105,23 +86,11 @@ struct StartView: View {
         withAnimation(.snappy(duration: 0.25)) { collapsedRaw = set.sorted().joined(separator: ",") }
     }
 
-    /// Body-part sections of the current sort order (group = first exercise's body part, `BodyPartGrouping`).
-    private var groups: [BodyPartGrouping.Group<WorkoutTemplate>] {
-        BodyPartGrouping.templates(shown) { $0.sortedExercises.first?.exercise?.bodyPart }
-    }
+    /// Body-part sections of the current sort order.
+    private var groups: [BodyPartGrouping.Group<WorkoutTemplate>] { TemplateOrder.groups(shown) }
 
     private var sorted: [WorkoutTemplate] {
-        let byRecent = templates.sorted { ($0.lastPerformedAt ?? .distantPast) > ($1.lastPerformedAt ?? .distantPast) }
-        switch TemplateSort(rawValue: sortRaw) ?? .recent {
-        case .recent:
-            // Most recently performed first; what he already did today moves to the end (keeps its green check).
-            let done = doneToday
-            let isDone = { (t: WorkoutTemplate) in done.contains(t.id.uuidString) || done.contains(t.name.lowercased()) }
-            return byRecent.filter { !isDone($0) } + byRecent.filter(isDone)
-        case .custom: return templates.sorted { ($0.sortOrder, $0.name) < ($1.sortOrder, $1.name) }
-        case .name: return templates.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
-        case .lastPerformed: return byRecent
-        }
+        TemplateOrder.sort(templates, by: TemplateOrder.Sort(rawValue: sortRaw) ?? .recent, today: today)
     }
 
     private var shown: [WorkoutTemplate] {
@@ -131,10 +100,6 @@ struct StartView: View {
             t.name.localizedCaseInsensitiveContains(q)
                 || t.exercises.contains { $0.exercise?.name.localizedCaseInsensitiveContains(q) == true }
         }
-    }
-
-    private var doneToday: Set<String> {
-        Set(today.flatMap { [$0.templateID?.uuidString, $0.name.lowercased()].compactMap { $0 } })
     }
 
     var body: some View {
@@ -157,9 +122,15 @@ struct StartView: View {
                     } else {
                         // Quiet: he starts nearly every workout from a template.
                         Button { requestStart(nil) } label: {
-                            Label("Start an Empty Workout", systemImage: "play.circle")
+                            // The largest text sizes: two lines without the icon, not a three-line blob.
+                            ViewThatFits(in: .horizontal) {
+                                Label("Start an Empty Workout", systemImage: "play.circle").lineLimit(1)
+                                Text("Start an Empty\nWorkout").multilineTextAlignment(.center).padding(.vertical, 8)
+                            }
                         }
                         .buttonStyle(.primary(.tint))
+                        .dynamicTypeSize(...DynamicTypeSize.accessibility3)
+                        .accessibilityLabel("Start an Empty Workout")
                         .accessibilityIdentifier("startEmpty")
                         if !paused.isEmpty { pausedSection }
                         if !today.isEmpty { todayStrip }
@@ -195,6 +166,8 @@ struct StartView: View {
             preview = templates.first { $0.name == name } ?? templates.first
         }
         #endif
+        // The watch lists the templates in this order.
+        .onChange(of: [sortRaw, groupingRaw]) { PhoneWatchBridge.shared.push() }
         .sheet(item: $preview) { template in
             TemplatePreviewSheet(template: template, onStart: { preview = nil; requestStart(template) },
                                  onEdit: { preview = nil; editing = EditorTarget(template: template) })
@@ -386,13 +359,13 @@ struct StartView: View {
             Toggle("Start with One Tap", isOn: $oneTapStart)
             Section("Show") {
                 Picker("Show", selection: $groupingRaw) {
-                    ForEach(TemplateGrouping.allCases, id: \.self) { Text($0.title).tag($0.rawValue) }
+                    ForEach(TemplateOrder.Grouping.allCases, id: \.self) { Text($0.title).tag($0.rawValue) }
                 }
                 .pickerStyle(.inline)
             }
             Section("Sort By") {
                 Picker("Sort By", selection: $sortRaw) {
-                    ForEach(TemplateSort.allCases, id: \.self) { Text($0.title).tag($0.rawValue) }
+                    ForEach(TemplateOrder.Sort.allCases, id: \.self) { Text($0.title).tag($0.rawValue) }
                 }
                 .pickerStyle(.inline)
             }
@@ -403,7 +376,7 @@ struct StartView: View {
     // MARK: Starting
 
     private func isDoneToday(_ template: WorkoutTemplate) -> Bool {
-        doneToday.contains(template.id.uuidString) || doneToday.contains(template.name.lowercased())
+        TemplateOrder.isDone(template, TemplateOrder.doneToday(today))
     }
 
     private func tap(_ template: WorkoutTemplate) {

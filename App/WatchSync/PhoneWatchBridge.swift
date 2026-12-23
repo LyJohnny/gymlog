@@ -58,8 +58,7 @@ final class PhoneWatchBridge: NSObject {
     func snapshot() -> WatchSnapshot {
         guard let session else { return WatchSnapshot() }
         let context = session.context
-        let templates = ((try? context.fetch(FetchDescriptor<WorkoutTemplate>())) ?? [])
-            .sorted { ($0.sortOrder, $0.name) < ($1.sortOrder, $1.name) }
+        let templates = TemplateOrder.asOnStart(in: context) // the phone's Start tab, top to bottom
             .map { t in
                 WatchSnapshot.Template(id: t.id, name: t.name,
                                        summary: t.sortedExercises.compactMap { $0.exercise?.name }.joined(separator: ", "),

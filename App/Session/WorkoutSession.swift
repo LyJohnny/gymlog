@@ -78,7 +78,7 @@ final class WorkoutSession {
         } else if let saved, saved.isFinished(), !saved.isPaused {
             // The rest ran out while the app was not running: it was taken in full.
             restTimer = saved
-            set(id: saved.setID)?.restTakenSeconds = Int(saved.total)
+            recordRestTaken(now: Date())
             setTimer(nil)
             save()
         } else if let saved {
@@ -581,7 +581,7 @@ final class WorkoutSession {
         if deferred.isPending { save() }
         guard RestTimerStore().load() == state else { reloadRestTimerFromStore(); return }
         let late = -state.endsAt.timeIntervalSinceNow
-        set(id: state.setID)?.restTakenSeconds = Int(state.total)
+        recordRestTaken(now: Date())
         let next = nextSet(after: set(id: state.setID))
         setTimer(nil)
         save()
@@ -644,10 +644,10 @@ final class WorkoutSession {
         return workout.entries.lazy.flatMap(\.sets).first { $0.id == id }
     }
 
-    /// Saves the seconds since the running rest started on the set that owns it.
+    /// Saves the time rested so far on the set that owns the rest (`QuickSet.restTaken`, also what the lock screen uses).
     private func recordRestTaken(now: Date) {
         guard let restTimer, let owner = set(id: restTimer.setID) else { return }
-        owner.restTakenSeconds = max(0, Int(min(now.timeIntervalSince(restTimer.startedAt), restTimer.total + 3600)))
+        owner.restTakenSeconds = QuickSet.restTaken(restTimer, now: now)
     }
 
     func template(for workout: Workout?) -> WorkoutTemplate? {

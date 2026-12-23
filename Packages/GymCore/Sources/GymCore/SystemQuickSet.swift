@@ -117,12 +117,10 @@ public enum QuickSet {
         set.restTakenSeconds = restTaken(timer, now: now)
     }
 
-    /// Seconds of rest taken: the planned total once the timer has run out (same as the relaunch path, so a Done tapped
-    /// long after the rest ended does not count the idle time as rest), otherwise the time since it started.
-    public static func restTaken(_ timer: RestTimerState, now: Date) -> Int {
-        if !timer.isPaused, timer.isFinished(at: now) { return Int(timer.total) }
-        return max(0, Int(now.timeIntervalSince(timer.startedAt)))
-    }
+    /// Whole seconds of rest taken, for every way a rest ends (ran out, skipped, next set ticked, Done from the lock
+    /// screen, a notification or the watch): `RestTimerState.rested`. (Measuring from its start counted the pause when it
+    /// ended while paused.) The small extra keeps "40 s" from being stored as 39 (39.9999...).
+    public static func restTaken(_ timer: RestTimerState, now: Date) -> Int { Int(timer.rested(at: now) + 0.001) }
 
     /// The lock-screen Done. Each tap carries the set its card showed, so two taps on one card log one set; but a card
     /// can redraw between two quick taps, and the second then stands for the set after. Nobody does a set that fast, so

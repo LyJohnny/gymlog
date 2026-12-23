@@ -84,18 +84,25 @@ bottom + 8 pt minus the home-indicator inset, so every tab's last row ends above
 Reduce Motion: no lens glide or shrink animation. Reduce Transparency: opaque `card` capsule with a `cardBorder` edge,
 `field` lens. Buttons: labels "Profile", "History", "Start workout", "Exercises", selected trait, ids `tab-<id>`,
 container `tabBar`; Large Content Viewer on long press at accessibility sizes. Tap = the page changes at once,
-selection haptic. Re-tapping the current tab does nothing.
+selection haptic. Tapping the tab you are on: with a screen pushed it goes back to the tab's first screen (scrolled where
+it was); at the first screen it scrolls to the top (History's calendar: back to this month, at the bottom). The bar comes
+back to full size either way; no haptic.
+Bottom fade (`BottomFade`, RootView.swift): what scrolls behind the bar and the workout row dims into `bg`: starts 40 pt above
+the topmost capsule, 70% at its top, ~95% from just below there to the screen's bottom edge. It follows the bar when it
+shrinks and never takes a touch. Reduce Transparency: solid from the topmost capsule down.
 Workout row (minimised workout): a 48 pt glass capsule as wide as the bar, 8 pt above it (follows the bar's top down
 when it shrinks; opaque `card` with Reduce Transparency); name left, rest countdown in accent (thin progress line) or
 elapsed time in grey right, chevron up. Tap opens the sheet.
 Pages (`TabPager`, `App/UI/TabPager.swift`): the four root screens side by side, one page wide, each in its own
-UIHostingController that is never removed, so each keeps its scroll position and navigation path. A page is built
-when it or a neighbour is shown, and the rest one per main-queue turn shortly after launch (never while the pages
-move); a page's root is set once (pass 9: re-setting it on each tab change re-ran every screen's body right after
+UIHostingController that is never removed, so each keeps its scroll position and navigation path. The selected page is
+built first; the others one per main-queue turn shortly after launch, nearest first (never while the pages move or he
+scrolls), or when a drag begins; a page's root is set once (pass 9: re-setting it on each tab change re-ran every screen's body right after
 release). At rest the other pages are `isHidden` (no drawing, touches, VoiceOver or
 status-bar scroll-to-top); every page but the selected one is `accessibilityElementsHidden`, also while it slides out.
-Pages never disappear, so screens that refresh on showing (Profile stats, Exercises counts) watch `isActiveTab`,
-which flips only once the pages are at rest (so the refresh never lands in a settle).
+Pages never disappear, so screens that refresh on showing (Profile stats, Exercises counts) use `onTabShown`,
+which runs 0.4 s after the pages are at rest (so the refresh never lands in a settle or in the frame of a tab tap).
+Launch: the launch screen is plain `bg`; the app's first frame is Start's title and the bar (`LaunchFrame`), the Start page
+follows a frame later, the other pages after that.
 Swipe sideways (`App/UI/TabSwipe.swift` decides when, `TabPager` moves the pages by frame in UIKit, no SwiftUI update
 per frame): the pages follow the finger 1:1, both neighbours visible; at the first/last tab they rubber-band (iOS curve, at most half a page). Release: position +
 velocity x 0.2 s past half a page commits one tab, otherwise back; the pages spring from where they are with the
@@ -159,7 +166,7 @@ full-swipe Delete). Measure lives in Profile.
 - "+ Add Set (1:40)" (copies last set's weight/reps/rest). Then "Add Exercises" (accentTint) and "Cancel Workout"
   (danger, confirm in the workout prompt below).
 - Workout prompt (refine 3, `App/AppPrompt.swift`): dimmed backdrop, centred card, bold title, one line, stacked
-  full-width buttons; backdrop tap = the safe choice. Used for "Cancel Workout?" (red "Cancel Workout" / "Resume"),
+  full-width buttons; backdrop tap = the safe choice. Used for "Cancel Workout?" (red "Discard Workout" / "Keep Going"),
   "Finish Workout?" (Complete Unfinished Sets / Discard Unfinished Sets / Cancel) and "Discard Workout?" on a paused
   card. Other confirmations (delete template, exercise, entry) stay system dialogs.
 - Muscle strip (pass 5; was refine 3) under the workout title covers the whole DAY, since each workout is one exercise:
@@ -167,7 +174,9 @@ full-swipe Delete). Measure lives in Profile.
   in this workout = accent ("Done now"), trained in another FINISHED workout started the same local day = pale blue
   `heat4` ("Earlier today"), this workout's other muscles = dim blue `muscleSecondary` ("To do"). Primary muscles
   only; warm-ups never count; a muscle already done earlier is not asked for again. Chevron collapses it to one line
-  with small figures (remembered); tap opens the "Muscles Today" checklist sheet. VoiceOver: "Worked today: chest.
+  with small figures (remembered); tap opens the "Muscles Today" checklist sheet. On a small phone the figures fold
+  to that one line by themselves when the keypad or timer panel comes up, so the working set stays visible (for the rest
+  of that workout, unless he opens them again; the remembered choice is untouched). VoiceOver: "Worked today: chest.
   Earlier today: ... To do: triceps." Logic: `GymCore/MuscleCoverage.dayStatus`.
 - Custom keypad (not the system keyboard) when a field is focused: digits, ".", backspace, hide-keyboard,
   -/+ stepper (weight: step by exercise increment, default 5 lb, 2.5 for dumbbells; reps: 1), "Next" (moves lbs ->
@@ -204,7 +213,8 @@ full-swipe Delete). Measure lives in Profile.
   line above the bar in the expanded island; compact/minimal unchanged. While resting = the exercise whose set was
   just ticked, otherwise the next unticked set's, all done = the one ticked last (`WorkoutProgress.currentExercise`). When not resting during a workout, the activity shows
   the workout name and elapsed time. Ends when the workout finishes.
-- Actual rest taken is saved on the set (`restTakenSeconds`) for stats.
+- Actual rest taken is saved on the set (`restTakenSeconds`) for stats, the same way however the rest ends
+  (`QuickSet.restTaken`): time the timer was paused and time after its end don't count, +/-15 s and Reset do.
 
 ### History
 - Inline title "History" (refine 3; the large title and the pull-down search drawer made the header jump). One fixed
@@ -247,6 +257,7 @@ full-swipe Delete). Measure lives in Profile.
 - "Muscles this week" starts with "This week so far": front/back figures coloured by working sets this week (primary
   muscle 1 per set, secondary 0.5; tiers 1-4 / 5-9 / 10+), a legend and "Not hit yet: ...". Same Monday week as the
   rest of Profile, finished workouts only. Logic: `GymCore/MuscleCoverage.weekScores`.
+- "This week" vs last week (gym days, workouts, sets, volume); with no workouts yet this week, one line instead ("No workouts yet. Last week: ...").
 - Workouts-per-week bar chart (last 8 weeks, goal line; goal in settings), totals (workouts, gym days, volume), streak
   in weeks, this-month gym days. Settings gear: units (lb only for now but keep the setting), default rest, timer
   sound/haptics, one-tap start, always update template values, weekly goal, Import Strong CSV (file picker),
@@ -303,7 +314,8 @@ Columns: `Date,Workout Name,Duration,Exercise Name,Set Order,Weight,Reps,Distanc
 
 ## Watch app
 
-- Template list (same order as phone) -> start. Active workout screen: exercise name, set n of m, weight and reps
+- Template list -> start. Same order as the phone's Start tab from top to bottom (its grouping and Sort By, one flat
+  list; `TemplateOrder`), sent again when he changes them. Active workout screen: exercise name, set n of m, weight and reps
   adjustable with the Digital Crown, big "Done" button -> rest countdown ring with haptic at the end, Skip, +15 s.
   Finish button. Heart rate if a HealthKit workout session is running.
 - Phone is the source of truth; WatchConnectivity carries the active workout state and commands both ways. If the

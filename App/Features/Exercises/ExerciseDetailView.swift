@@ -13,7 +13,6 @@ struct ExerciseDetailView: View {
     /// nil until the first load is done (a few hundredths of a second), so no tab flashes its empty state first.
     @State private var summary: HistoryStats.ExerciseSummary?
     @Environment(\.modelContext) private var context
-    @Environment(\.isActiveTab) private var isActiveTab
     @State private var editing = false
 
     init(exercise: Exercise, tab: Tab = .about) {
@@ -59,14 +58,14 @@ struct ExerciseDetailView: View {
         }
         .sheet(isPresented: $editing) { ExerciseEditView(exercise: exercise) }
         // Again when he comes back to this tab: a set edited in History must show here.
-        .task(id: LoadKey(entries: exercise.workoutEntries.count, active: isActiveTab)) {
-            guard isActiveTab || summary == nil else { return }
-            let loaded = await HistoryStats.summary(exerciseID: exercise.id, container: context.container)
-            if !Task.isCancelled { summary = loaded }
-        }
+        .task(id: exercise.workoutEntries.count) { await load() }
+        .onTabShown { await load() }
     }
 
-    private struct LoadKey: Hashable { let entries: Int; let active: Bool }
+    private func load() async {
+        let loaded = await HistoryStats.summary(exerciseID: exercise.id, container: context.container)
+        if !Task.isCancelled { summary = loaded }
+    }
 
     private var about: some View {
         VStack(alignment: .leading, spacing: 12) {
