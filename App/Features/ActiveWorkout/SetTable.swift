@@ -109,7 +109,7 @@ struct ExerciseSection: View {
                                     titleVisibility: .visible) {
                     Button("Remove Exercise", role: .destructive) {
                         screen.focus = nil
-                        session.removeExercise(entry)
+                        Motion.perform(reduceMotion) { session.removeExercise(entry) }
                     }
                     Button("Cancel", role: .cancel) {}
                 }
@@ -128,7 +128,7 @@ struct ExerciseSection: View {
                     .swipeActions(edge: .trailing, allowsFullSwipe: true) {
                         Button("Delete", role: .destructive) {
                             if screen.focus?.setID == set.id { screen.focus = nil }
-                            session.deleteSet(set)
+                            Motion.perform(reduceMotion) { session.deleteSet(set) }
                         }
                     }
             }
@@ -140,6 +140,7 @@ struct ExerciseSection: View {
                 (Text("+ Add Set").foregroundStyle(Theme.text)
                  + Text("  ·  \(Fmt.clock(TimeInterval(sets.last?.restSeconds ?? session.settings.defaultRest)))").foregroundStyle(Theme.textDim))
                     .appFont(15, .semibold, mono: true)
+                    .multilineTextAlignment(.center)
                     .frame(maxWidth: .infinity, minHeight: 36)
                     .background(Theme.field, in: Capsule())
                     // Visually 36 pt; the tap area stays 44 pt.
@@ -198,7 +199,7 @@ struct ExerciseSection: View {
                             .presentationCompactAdaptation(.popover)
                     }
                 Menu {
-                    Button(entry.notes.isEmpty ? "Add Note" : "Edit Note", systemImage: "note.text") { editingNote = true }
+                    Button(entry.notes.isEmpty ? "Add Note" : "Edit Note", systemImage: "note.text") { Motion.perform(reduceMotion) { editingNote = true } }
                     if entry.exercise != nil {
                         Button("How To", systemImage: "questionmark.circle") { screen.focus = nil; showsHowTo = true }
                         Button("Watch Video", systemImage: "play.rectangle") { if let e = entry.exercise { ExerciseVideoLinks.watch(e) } }
@@ -386,7 +387,7 @@ struct SetRow: View {
             }
             Button("Delete Set", systemImage: "trash", role: .destructive) {
                 if screen.focus?.setID == set.id { screen.focus = nil }
-                session.deleteSet(set)
+                Motion.perform(reduceMotion) { session.deleteSet(set) }
             }
         } label: {
             Text(set.type.letter ?? "\(number)")

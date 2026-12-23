@@ -105,6 +105,10 @@ struct ActiveWorkoutView: View {
                 .listStyle(.plain)
                 .scrollContentBackground(.hidden)
                 .environment(\.defaultMinListRowHeight, 0)
+                // Return adds a line to a note, so scrolling is how its keyboard goes away.
+                .scrollDismissesKeyboard(.immediately)
+                // The sheet can come up with a rest already running (expanded from the mini row, relaunch).
+                .onAppear { DispatchQueue.main.async { showWorkingSetOnOpen(proxy) } }
                 .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top > 90 } action: { _, new in
                     scrolled = new
                 }
@@ -176,14 +180,31 @@ struct ActiveWorkoutView: View {
     /// The keypad or timer panel came up, or moved on to another set: fold the figures if the phone is small, then
     /// scroll by the least that shows the whole row (nothing moves when it is already in view).
     private func keepWorkingSetVisible(_ proxy: ScrollViewProxy) {
-        if screenHeight < Self.tightHeight, !screen.figuresFolded, !screen.figuresReopened {
-            withAnimation(Motion.restIn(reduceMotion)) { screen.figuresFolded = true }
+        // The keypad takes its space at once; the timer panel slides in (`Motion.restIn`) and the list only has its final
+        // height at the end of that.
+        let slide = screen.focus == nil ? 0.2 : 0
+        if isTight, !screen.figuresFolded, !screen.figuresReopened {
+            DispatchQueue.main.asyncAfter(deadline: .now() + slide) {
+                withAnimation(reduceMotion ? nil : WorkoutMuscleStrip.fold) { screen.figuresFolded = true }
+                // The rows ride up with the fold, so scroll only once it is done (0.22 s; scrolling from `withAnimation`'s
+                // completion left the row covered).
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.32) { scrollToWorkingSet(proxy) }
+            }
+            return
         }
-        // Next turn: enough when the panel is already up or came up at once (keypad). When it slides in (a tick's
-        // timer panel, `Motion.restIn`), the list only has its final height at the end of the slide.
         DispatchQueue.main.async { scrollToWorkingSet(proxy) }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { scrollToWorkingSet(proxy) }
+        if slide > 0 { DispatchQueue.main.asyncAfter(deadline: .now() + slide) { scrollToWorkingSet(proxy) } }
     }
+
+    /// Same as `keepWorkingSetVisible` when the sheet comes up: the figures are already folded as it slides in; the list
+    /// only scrolls to a row once it has laid out, so that follows a moment later.
+    private func showWorkingSetOnOpen(_ proxy: ScrollViewProxy) {
+        guard timerPanelVisible else { return }
+        if isTight { screen.figuresFolded = true }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { scrollToWorkingSet(proxy) }
+    }
+
+    private var isTight: Bool { screenHeight > 0 && screenHeight < Self.tightHeight }
 
     private func scrollToWorkingSet(_ proxy: ScrollViewProxy) {
         guard screen.focus != nil || timerPanelVisible, let id = workingSetID else { return }
@@ -286,12 +307,12 @@ struct ActiveWorkoutView: View {
     private var titleSection: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 8) {
-                Text(workout.name).appFont(24, .bold).lineLimit(2)
+                Text(workout.name).appFont(24, .bold).lineLimit(3)
                 Menu {
                     Button("Edit Workout Name", systemImage: "pencil") { nameDraft = workout.name; renaming = true }
                     Button("Adjust Start/End Time", systemImage: "clock.arrow.circlepath") { adjustingTimes = true }
                     Button(workout.notes.isEmpty ? "Add Note" : "Edit Note", systemImage: "note.text") {
-                        editingNote = true
+                        Motion.perform(reduceMotion) { editingNote = true }
                         noteFocused = true
                     }
                     Button("Pause Workout", systemImage: "pause.circle") { pause() }

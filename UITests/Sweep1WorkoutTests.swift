@@ -44,6 +44,21 @@ final class Sweep1WorkoutTests: GymLogUITestCase {
         assertClear("check-0-3", above: "timer-hide", "after reopening the timer panel")
     }
 
+    /// The sheet comes up with a rest already running (relaunch, or expanded from the mini row): same promise.
+    func testNextSetVisibleWhenSheetOpensWhileResting() {
+        launch(cleanStart: false, extra: ["-gymlogScreen", "activeResting", "-gymlogResetTemplate", template, "-workoutMusclesCollapsed", "NO"])
+        wait(app.buttons["timer-hide"], 20)
+        sleep(2)
+        assertClear("check-0-2", above: "timer-hide", "when the sheet opens resting")
+        let grip = app.buttons["finishButton"].coordinate(withNormalizedOffset: CGVector(dx: -1.4, dy: 0.5))
+        grip.press(forDuration: 0.1, thenDragTo: grip.withOffset(CGVector(dx: 0, dy: 560)))
+        XCTAssert(waitGone(app.buttons["finishButton"]))
+        wait(app.buttons["miniBar"]).tap()
+        wait(app.buttons["timer-hide"], 5)
+        sleep(2)
+        assertClear("check-0-2", above: "timer-hide", "when expanded from the mini row")
+    }
+
     func testFocusedRowVisibleWhenKeypadOpens() {
         openWorkout()
         for set in [3, 0] {
@@ -159,6 +174,41 @@ final class Sweep1WorkoutTests: GymLogUITestCase {
         if app.buttons["timer-skip"].exists { app.buttons["timer-skip"].tap() }
         app.buttons["finishButton"].coordinate(withNormalizedOffset: CGVector(dx: 0.08, dy: 0.5)).tap()
         XCTAssert(app.buttons["Complete Unfinished Sets"].waitForExistence(timeout: 2), "Finish capsule edge")
+    }
+
+    /// A second tap ~0.8 s after Finish lands on Share. The share sheet can open seconds later, so look late.
+    func testSecondTapOnFinishNeverShares() {
+        launch(cleanStart: false, extra: ["-gymlogScreen", "activeLastSet", "-gymlogResetTemplate", template])
+        wait(app.buttons["finishButton"], 20)
+        sleep(1)
+        scrollTo(app.buttons["check-0-3"], in: app.collectionViews.firstMatch, maxSwipes: 4)
+        app.buttons["check-0-3"].tap()
+        sleep(1)
+        let f = app.buttons["finishButton"].frame
+        let point = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: f.midX, dy: f.midY))
+        point.tap()
+        let first = Date()
+        Thread.sleep(forTimeInterval: 0.2)
+        point.tap()
+        print("SECOND TAP done \(Date().timeIntervalSince(first)) s after the first")
+        sleep(6)
+        XCTAssertFalse(app.otherElements["ActivityListView"].exists, "share sheet opened by the second tap")
+        XCTAssert(app.buttons["summaryDone"].isHittable)
+    }
+
+    /// The summary's top row ignores the second tap of a double tap on Finish, then works.
+    func testSummaryCloseWorksOnceSettled() {
+        launch(cleanStart: false, extra: ["-gymlogScreen", "activeLastSet", "-gymlogResetTemplate", template])
+        wait(app.buttons["finishButton"], 20)
+        sleep(1)
+        scrollTo(app.buttons["check-0-3"], in: app.collectionViews.firstMatch, maxSwipes: 4)
+        app.buttons["check-0-3"].tap()
+        sleep(1)
+        app.buttons["finishButton"].tap()
+        wait(app.buttons["summaryDone"])
+        sleep(3)
+        app.buttons["Close"].firstMatch.tap()
+        XCTAssert(waitGone(app.buttons["summaryDone"]), "Close does nothing after the transition")
     }
 
     func testCancelPromptSaysWhatItDoes() {

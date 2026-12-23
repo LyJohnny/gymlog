@@ -74,9 +74,13 @@ final class Sweep1ShotsTests: GymLogUITestCase {
         reach("cancelWorkout")
         tapQuietly("cancelWorkout")
         snap(tag + "cancel-prompt")
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.12)).tap()
-        sleep(1)
-        minimiseSheet()
+        let keep = app.buttons["Keep Going"].exists ? "Keep Going" : "Resume"
+        if !app.buttons[keep].isHittable { app.swipeUp() } // largest text on a small phone: the card scrolls
+        tapQuietly(keep)
+        // From inside the header (`minimiseSheet` starts above the sheet: on a small phone that is the status bar and
+        // pulls down Notification Center instead).
+        let grip = app.buttons["finishButton"].coordinate(withNormalizedOffset: CGVector(dx: -1.4, dy: 0.5))
+        grip.press(forDuration: 0.1, thenDragTo: grip.withOffset(CGVector(dx: 0, dy: 560)))
         sleep(2)
         snap(tag + "minimised")
         tapQuietly("miniBar")
@@ -101,5 +105,53 @@ final class Sweep1ShotsTests: GymLogUITestCase {
             Thread.sleep(forTimeInterval: max(0, at - Date().timeIntervalSince(start)))
             snap("stars-\(name)s")
         }
+    }
+
+    /// Recording only: first tick, then the keypad, with the figures expanded (they fold on a small phone).
+    func testRecordFold() {
+        for first in ["check-0-0", "weight-0-0"] {
+            launch(cleanStart: false, extra: ["-gymlogResetTemplate", template, "-workoutMusclesCollapsed", "NO", "-gymlogScreen", "active"])
+            XCTAssert(app.buttons["finishButton"].waitForExistence(timeout: 20))
+            sleep(2)
+            tapQuietly(first, 3)
+            app.terminate()
+        }
+    }
+
+    /// Notes, deleting a set, removing an exercise, the rest-ended card, pause.
+    func testTourEdits() {
+        launch(cleanStart: false, extra: ["-gymlogScreen", "restToast", "-gymlogResetTemplate", template, "-workoutMusclesCollapsed", "NO"])
+        // The card is up for 1.5 s about 4 s after launch: a slow launch can miss it (WorkoutFlowTests asserts it).
+        if app.descendants(matching: .any)["toast"].firstMatch.waitForExistence(timeout: 5) { snap("rest-ended") }
+        XCTAssert(app.buttons["finishButton"].waitForExistence(timeout: 20))
+        sleep(3)
+        tapQuietly("Workout options", 1)
+        app.buttons.matching(NSPredicate(format: "label IN {'Add Note', 'Edit Note'}")).firstMatch.tap()
+        sleep(2)
+        app.typeText("Felt good")
+        snap("workout-note")
+        app.typeText("\n")
+        sleep(1)
+        let list = app.collectionViews.firstMatch
+        // Dragging the list (above the keyboard) puts the keyboard away.
+        let from = app.buttons["muscleStripToggle"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 2.5))
+        from.press(forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: 0, dy: -150)))
+        XCTAssert(waitGone(app.keyboards.firstMatch, timeout: 3), "keyboard stayed up while scrolling")
+        scrollTo(app.buttons["setType-0-3"], in: list, maxSwipes: 6)
+        tapQuietly("setType-0-3", 1)
+        app.buttons["Delete Set"].firstMatch.tap()
+        sleep(2)
+        XCTAssertFalse(app.buttons["check-0-3"].exists, "set not deleted")
+        snap("set-deleted")
+        tapQuietly("Exercise options", 1)
+        app.buttons["Remove Exercise"].firstMatch.tap()
+        sleep(1)
+        snap("remove-confirm")
+        app.buttons["Remove Exercise"].firstMatch.tap()
+        sleep(2)
+        XCTAssertFalse(app.buttons["check-0-0"].exists, "exercise not removed")
+        snap("no-exercises")
+        tapQuietly("pauseButton")
+        snap("paused")
     }
 }

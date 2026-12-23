@@ -15,9 +15,13 @@ struct FinishSummaryView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// Flips on appear: the numbers and cards come in one after another (`staggered`).
     @State private var shown = false
-    /// Off for the first 0.5 s: a double tap on Finish must not land its second tap on Share or Close, which sit
-    /// where Finish was (pass 10 verifier). Done, at the bottom, is live at once.
-    @State private var headerArmed = false
+    /// Close and Share sit where Finish was, so a second tap on Finish must not reach them: they answer once the finish
+    /// transition is over (`settled`, set when the entrance animation has really ended, however slow the phone) and at
+    /// least 1 s has passed (`pastSecondTap`; the only guard with Reduce Motion, where there is no transition). 0.5 s
+    /// was too short: a second tap 0.8 s after the first opened the share sheet. Done, at the bottom, is live at once.
+    @State private var settled = false
+    @State private var pastSecondTap = false
+    private var headerArmed: Bool { settled && pastSecondTap }
     /// The name and big numbers on screen: the stars dim behind them.
     @State private var heroFrame = CGRect.zero
 
@@ -49,8 +53,8 @@ struct FinishSummaryView: View {
                 if !headerArmed { Color.clear.contentShape(Rectangle()).onTapGesture {}.accessibilityHidden(true) }
             }
             .task {
-                try? await Task.sleep(for: .milliseconds(500))
-                headerArmed = true
+                try? await Task.sleep(for: .seconds(1))
+                pastSecondTap = true
             }
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
@@ -78,7 +82,7 @@ struct FinishSummaryView: View {
         .background(Theme.bg)
         .onAppear {
             askUpdate = summary.wouldUpdateTemplate && !summary.templateUpdated
-            shown = true
+            withAnimation(reduceMotion ? nil : .cardPop, completionCriteria: .removed) { shown = true } completion: { settled = true }
         }
         .alert("Update Template", isPresented: $askUpdate) {
             Button("Update Values") { session.updateTemplateFromWorkout(workout) }
@@ -173,6 +177,11 @@ struct FinishSummaryView: View {
     }
 }
 
+private extension Animation {
+    /// The history card's pop, the longest part of the finish transition.
+    static let cardPop = Animation.spring(response: 0.3, dampingFraction: 0.62).delay(0.15)
+}
+
 private extension View {
     /// Summary entrance: rises 14 pt and fades in, 50 ms after the item before it; each step 0.28 s.
     /// Reduce Motion: shown at once. Hidden items still sit in the layout, so nothing shifts as they arrive.
@@ -189,7 +198,7 @@ private extension View {
         let visible = shown || reduceMotion
         return self.scaleEffect(visible ? 1 : 0.6)
             .opacity(visible ? 1 : 0)
-            .animation(reduceMotion ? nil : .spring(response: 0.3, dampingFraction: 0.62).delay(0.15), value: shown)
+            .animation(reduceMotion ? nil : .cardPop, value: shown)
     }
 }
 
