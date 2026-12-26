@@ -2,28 +2,37 @@ import GymCore
 import SwiftData
 import SwiftUI
 
-/// Exercises tab: body-part sections (or "Used first" + A-Z), search, a category filter, a jump row of body-part
-/// chips, times performed, new/edit/delete.
+/// Type and sizes of the Exercises list (design spec A and D) in one place, to swap for the shared tokens.
+private extension View {
+    func exerciseRowTitle() -> some View { appFont(17, .medium).foregroundStyle(Theme.text) }
+    func exerciseRowSub() -> some View { appFont(14).foregroundStyle(Theme.textDim) }
+    func exerciseRowValue() -> some View { appFont(15, .semibold, mono: true).foregroundStyle(Theme.textDim) }
+    func exerciseSectionTitle() -> some View { appFont(20, .semibold).tracking(-0.3).foregroundStyle(Theme.text) }
+}
+
+private enum ExerciseListMetrics {
+    static let rowHeight: CGFloat = 64
+    static let headerHeight: CGFloat = 36
+}
+
+/// Exercises tab: A–Z (most used on top, a letter strip on the edge), by body part or by equipment (jump chips),
+/// search, times performed, new/edit/delete.
 struct ExercisesView: View {
     @Environment(\.modelContext) private var context
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.displayScale) private var displayScale
     @Query(sort: \Exercise.name) private var exercises: [Exercise]
     @State private var path: [Exercise] = []
     @State private var search = ""
     @FocusState private var searchFocused: Bool
-    @State private var category: ExerciseCategory?
     @State private var counts: [String: Int] = [:]
     @State private var editing: Exercise?
     @State private var creating = false
     @State private var pendingDelete: Exercise?
     @State private var blockedDelete: Exercise?
-    @AppStorage(ExercisesView.modeKey) private var modeRaw = ListMode.bodyPart.rawValue
+    @State private var sectionCache = ExerciseSectionCache()
+    @AppStorage(ExercisesView.modeKey) private var modeRaw = ExerciseListMode.az.rawValue
     private let debugScreen: String?
-
-    enum ListMode: String, CaseIterable {
-        case bodyPart, usedFirst
-        var title: String { self == .bodyPart ? "By Body Part" : "Used First" }
-    }
 
     static let modeKey = "exerciseListMode"
     #if DEBUG
@@ -34,67 +43,25 @@ struct ExercisesView: View {
         self.debugScreen = debugScreen
         #if DEBUG
         if debugScreen == nil { HistoryDebug.presentIfRequested() }
-        // UI tests launch with `-gymlogScreen start` and expect body-part mode, whatever an earlier test left.
+        // UI tests launch with `-gymlogScreen start` and expect the default order, whatever an earlier test left.
         if HistoryDebug.current == "start", !Self.didResetForTests {
             Self.didResetForTests = true
-            UserDefaults.standard.set(ListMode.bodyPart.rawValue, forKey: Self.modeKey)
+            UserDefaults.standard.removeObject(forKey: Self.modeKey)
         }
         #endif
     }
 
-    private var mode: ListMode { ListMode(rawValue: modeRaw) ?? .bodyPart }
-
-    /// Category filter only (search is applied per mode). Body parts are the sections, reached with the jump chips.
-    private var filteredNoSearch: [Exercise] {
-        exercises.filter { category == nil || $0.category == category }
-    }
-
-    private var filtered: [Exercise] {
-        filteredNoSearch.filter { search.isEmpty || $0.name.localizedStandardContains(search) }
-    }
-
-    /// One list section: `title` nil = no header (search results in body-part mode); `bodyPart` set = jump target.
-    struct ListSection {
-        let id: String
-        let title: String?
-        let bodyPart: BodyPart?
-        let items: [Exercise]
-    }
-
-    private var listSections: [ListSection] {
-        switch mode {
-        case .usedFirst:
-            return ([(letter: "Used (\(used.count))", items: used)].filter { !$0.items.isEmpty } + sections)
-                .map { ListSection(id: $0.letter, title: $0.letter, bodyPart: nil, items: $0.items) }
-        case .bodyPart:
-            return BodyPartGrouping.exerciseSections(filteredNoSearch, search: search, name: \.name,
-                                                     bodyPart: \.bodyPart, uses: { counts[$0.name] ?? 0 })
-                .map { s in
-                    ListSection(id: s.bodyPart?.rawValue ?? "results", title: s.bodyPart.map { "\($0.displayName)  \(s.items.count)" },
-                                bodyPart: s.bodyPart, items: s.items)
-                }
-        }
-    }
-
-    /// Exercises he has actually done, most performed first (137 of the 158 library entries were never used, so A-Z
-    /// alone buries his 21 machines among "-" rows).
-    private var used: [Exercise] {
-        filtered.filter { (counts[$0.name] ?? 0) > 0 }
-            .sorted { (counts[$0.name] ?? 0, $1.name) > (counts[$1.name] ?? 0, $0.name) }
-    }
-
-    private var sections: [(letter: String, items: [Exercise])] {
-        let groups = Dictionary(grouping: filtered.filter { (counts[$0.name] ?? 0) == 0 }) { e -> String in
-            let first = e.name.prefix(1).uppercased()
-            return first.rangeOfCharacter(from: .letters) == nil ? "#" : first
-        }
-        return groups.keys.sorted().map { ($0, groups[$0]!) }
+    private var mode: Binding<ExerciseListMode> {
+        Binding(get: { ExerciseListMode(rawValue: modeRaw) ?? .az }, set: { modeRaw = $0.rawValue })
     }
 
     var body: some View {
         NavigationStack(path: $path) {
             ScrollViewReader { proxy in
-            let sections = listSections
+            let sections = sectionCache.sections(exercises, counts: counts, mode: mode.wrappedValue, search: search)
+            let letters = sections.filter(\.isLetter).map(\.id)
+            // Not at accessibility text sizes: the names need the width.
+            let showIndex = letters.count > 1 && !searchFocused && !typeSize.isAccessibilitySize
             List {
                 VStack(spacing: 4) {
                     ScreenHeader(title: "Exercises") {
@@ -105,33 +72,31 @@ struct ExercisesView: View {
                 .listRowBackground(Theme.bg)
                 .listRowSeparator(.hidden)
                 .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 4, trailing: 16))
-                filterBar
+                PillPicker(selection: mode, items: ExerciseListMode.allCases.map { ($0, $0.title) })
                     .listRowBackground(Theme.bg)
                     .listRowSeparator(.hidden)
-                let jumps = sections.compactMap(\.bodyPart)
-                if jumps.count > 1 {
-                    jumpRow(jumps, proxy: proxy)
+                if mode.wrappedValue != .az, search.isEmpty, sections.count > 1 {
+                    jumpRow(sections, proxy: proxy)
                         .listRowBackground(Theme.bg)
                         .listRowSeparator(.hidden)
                         .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 4, trailing: 0))
                 }
-                if filtered.isEmpty {
-                    Text(exercises.isEmpty ? "No exercises yet." : "No exercises match these filters.")
+                if sections.isEmpty {
+                    Text(exercises.isEmpty ? "No exercises yet." : "No exercises match \"\(search)\".")
                         .foregroundStyle(Theme.textDim)
                         .listRowBackground(Theme.bg)
                 }
                 ForEach(sections, id: \.id) { section in
                     if let title = section.title {
                         Section {
-                            rows(section.items, inBodyPartSection: section.bodyPart != nil)
+                            rows(section.items, showIndex: showIndex)
                         } header: {
-                            Overline(title)
-                                .accessibilityAddTraits(.isHeader)
+                            header(title, count: mode.wrappedValue == .az ? nil : section.items.count)
                                 .accessibilityIdentifier("section-\(section.id)")
                                 .id("section-\(section.id)")
                         }
                     } else {
-                        Section { rows(section.items, inBodyPartSection: false) }
+                        Section { rows(section.items, showIndex: false) }
                     }
                 }
             }
@@ -140,6 +105,11 @@ struct ExercisesView: View {
             .scrollContentBackground(.hidden)
             .background(Theme.bg)
             .scrollDismissesKeyboard(.immediately)
+            .overlay {
+                if showIndex {
+                    ExerciseIndexStrip(letters: letters) { proxy.scrollTo("section-\($0)", anchor: .top) }
+                }
+            }
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(for: Exercise.self) { ExerciseDetailView(exercise: $0) }
             .sheet(isPresented: $creating) { ExerciseEditView(exercise: nil) }
@@ -160,7 +130,10 @@ struct ExercisesView: View {
             } message: {
                 Text(blockedMessage)
             }
-            .task(id: exercises.count) { await loadCounts() }
+            .task(id: exercises.count) {
+                ExerciseThumb.prepare(exercises, scale: displayScale)
+                await loadCounts()
+            }
             .onTabShown { await loadCounts() }
             .onAppear {
                 Task { await loadCounts() }
@@ -173,11 +146,28 @@ struct ExercisesView: View {
         #endif
     }
 
-    private func rows(_ items: [Exercise], inBodyPartSection: Bool) -> some View {
+    /// "C", or "Legs" with its count at the right. Opaque: iOS 26 draws nothing behind a pinned header.
+    private func header(_ title: String, count: Int?) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text(title).exerciseSectionTitle()
+            Spacer(minLength: 0)
+            if let count { Text("\(count)").exerciseRowValue() }
+        }
+        .padding(.horizontal, 16)
+        .frame(minHeight: ExerciseListMetrics.headerHeight)
+        .background(Theme.bg)
+        .listRowInsets(EdgeInsets())
+        .accessibilityElement()
+        .accessibilityLabel(count.map { "\(title), \(HistoryFmt.plural($0, "exercise"))" } ?? title)
+        .accessibilityAddTraits(.isHeader)
+    }
+
+    private func rows(_ items: [Exercise], showIndex: Bool) -> some View {
         ForEach(items) { exercise in
-            NavigationLink(value: exercise) { row(exercise, inBodyPartSection: inBodyPartSection) }
+            NavigationLink(value: exercise) { row(exercise) }
                 .listRowBackground(Theme.bg)
-                .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 16))
+                .navigationLinkIndicatorVisibility(.hidden)
+                .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: showIndex ? ExerciseIndexStrip.lane : 16))
                 .listRowSeparatorTint(Theme.cardBorder)
                 .swipeActions {
                     Button("Delete", systemImage: "trash") { requestDelete(exercise) }.tint(Theme.danger)
@@ -190,49 +180,25 @@ struct ExercisesView: View {
         }
     }
 
-    /// Body-part chips that scroll to that section.
-    private func jumpRow(_ parts: [BodyPart], proxy: ScrollViewProxy) -> some View {
+    /// Chips that scroll to a body part or a kind of equipment.
+    private func jumpRow(_ sections: [ExerciseListSection], proxy: ScrollViewProxy) -> some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
-                ForEach(parts, id: \.self) { part in
+                ForEach(sections, id: \.id) { section in
+                    let title = section.title ?? ""
                     Button {
-                        withAnimation { proxy.scrollTo("section-\(part.rawValue)", anchor: .top) }
+                        withAnimation { proxy.scrollTo("section-\(section.id)", anchor: .top) }
                     } label: {
-                        JumpChipLabel(text: part.displayName)
+                        JumpChipLabel(text: title)
                     }
                     .buttonStyle(.pressable)
-                    .accessibilityLabel("Jump to \(part.displayName)")
-                    .accessibilityIdentifier("jump-\(part.displayName)")
+                    .accessibilityLabel("Jump to \(title)")
+                    .accessibilityIdentifier("jump-\(title)")
                 }
             }
             .padding(.horizontal, 16)
         }
     }
-
-    private var filterBar: some View {
-        HStack(spacing: 8) {
-            Menu {
-                Button("Any category") { category = nil }
-                ForEach(ExerciseCategory.allCases, id: \.self) { c in Button(c.displayName) { category = c } }
-            } label: {
-                filterChip(category?.displayName ?? "Any Category", active: category != nil)
-            }
-            Spacer()
-            Menu {
-                Picker("Order", selection: $modeRaw) {
-                    ForEach(ListMode.allCases, id: \.self) { Text($0.title).tag($0.rawValue) }
-                }
-                .pickerStyle(.inline)
-            } label: {
-                ChipLabel(systemImage: "arrow.up.arrow.down").frame(width: 44, height: 44).contentShape(Rectangle())
-            }
-            .accessibilityLabel("Order exercises")
-            .accessibilityValue(mode.title)
-            .accessibilityIdentifier("exerciseOrder")
-        }
-    }
-
-    private func filterChip(_ text: String, active: Bool) -> some View { FilterChipLabel(text: text, active: active) }
 
     /// UI tests (`-gymlogThumbIDs YES`) read which kind of thumbnail a row shows; otherwise the thumbnail stays out of
     /// the row's VoiceOver label.
@@ -244,45 +210,56 @@ struct ExercisesView: View {
         #endif
     }()
 
-    /// Under a body-part header the second line names the equipment (the header already says the body part); flat
-    /// lists (search, Used First) keep the body part.
+    /// Body part and equipment, minus the one the section header already says.
+    private func detail(_ e: Exercise) -> String {
+        let both = "\(e.bodyPart.displayName) · \(e.category.displayName)"
+        guard search.isEmpty else { return both }
+        switch mode.wrappedValue {
+        case .az: return both
+        case .bodyPart: return e.category.displayName
+        case .equipment: return e.bodyPart.displayName
+        }
+    }
+
     @ViewBuilder
-    private func row(_ e: Exercise, inBodyPartSection: Bool) -> some View {
-        if typeSize.isAccessibilitySize { stackedRow(e, inBodyPartSection: inBodyPartSection) }
-        else { sideBySideRow(e, inBodyPartSection: inBodyPartSection) }
+    private func row(_ e: Exercise) -> some View {
+        Group {
+            if typeSize.isAccessibilitySize { stackedRow(e) } else { sideBySideRow(e) }
+        }
+        // The separator ends with the row, short of the letter strip.
+        .alignmentGuide(.listRowSeparatorTrailing) { $0[.trailing] }
     }
 
     /// Accessibility text sizes: the name gets the whole width, so no word breaks.
-    private func stackedRow(_ e: Exercise, inBodyPartSection: Bool) -> some View {
+    private func stackedRow(_ e: Exercise) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             ExerciseThumb(exercise: e, identifier: Self.thumbIdentifier)
-            Text(e.name).appFont(16, .semibold).foregroundStyle(Theme.text)
-            Text(inBodyPartSection ? e.category.displayName : e.bodyPart.displayName)
-                .appFont(13).foregroundStyle(Theme.textDim)
+            Text(e.name).exerciseRowTitle()
+            Text(detail(e)).exerciseRowSub()
             let n = counts[e.name] ?? 0
-            if n > 0 { Text(HistoryFmt.plural(n, "time") + " performed").appFont(13).foregroundStyle(Theme.textDim) }
+            if n > 0 { Text(HistoryFmt.plural(n, "time") + " performed").exerciseRowSub() }
         }
-        .padding(.vertical, 2)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.vertical, 6)
     }
 
-    private func sideBySideRow(_ e: Exercise, inBodyPartSection: Bool) -> some View {
+    private func sideBySideRow(_ e: Exercise) -> some View {
         HStack(spacing: 12) {
             ExerciseThumb(exercise: e, identifier: Self.thumbIdentifier)
             VStack(alignment: .leading, spacing: 2) {
-                Text(e.name).appFont(16, .semibold).foregroundStyle(Theme.text)
-                Text(inBodyPartSection ? e.category.displayName : e.bodyPart.displayName)
-                    .appFont(13).foregroundStyle(Theme.textDim)
+                Text(e.name).exerciseRowTitle()
+                Text(detail(e)).exerciseRowSub()
             }
-            // Separator starts under the name whether the thumbnail is a picture or a letter tile.
+            // Separator starts under the name, not under the thumbnail.
             .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
             Spacer()
             let n = counts[e.name] ?? 0
-            Text(n == 0 ? "-" : "\(n)")
-                .appFont(15, .semibold, mono: true)
-                .foregroundStyle(Theme.textDim)
-                .accessibilityLabel(HistoryFmt.plural(n, "time") + " performed")
+            // Nothing for never performed: a column of dashes hid the numbers.
+            if n > 0 {
+                Text("\(n)").exerciseRowValue().accessibilityLabel(HistoryFmt.plural(n, "time") + " performed")
+            }
         }
-        .padding(.vertical, 2)
+        .frame(minHeight: ExerciseListMetrics.rowHeight - 8) // + 4 above and below
     }
 
     private var blockedMessage: String {
@@ -325,7 +302,7 @@ struct ExercisesView: View {
     }
 }
 
-/// Body-part jump chip: a quiet grey pill with a down arrow, so it never reads as a filter menu (those are blue).
+/// Jump chip: a quiet grey pill with a down arrow, so it never reads as a filter menu (those are blue).
 struct JumpChipLabel: View {
     let text: String
 

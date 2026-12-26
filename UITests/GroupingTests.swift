@@ -79,6 +79,7 @@ final class GroupingTests: GymLogUITestCase {
     func testExercisesSectionsJumpAndSearch() {
         launch()
         tab("Exercises")
+        wait(app.buttons["seg-Body Part"], 10).tap() // A–Z is the default since refine 2
         let legs = wait(el("section-legs"), 10, "Legs section header")
         XCTAssert(legs.label.hasPrefix("Legs"), legs.label)
         wait(app.buttons["jump-Chest"])
@@ -122,16 +123,15 @@ final class GroupingTests: GymLogUITestCase {
     func testChipsRowAndOrderSwitch() {
         launch()
         tab("Exercises")
+        wait(app.buttons["seg-Body Part"], 10).tap()
         wait(el("section-legs"), 10)
-        // "Used First" brings back the Used section and A-Z letters.
-        wait(app.buttons["exerciseOrder"]).tap()
-        wait(app.buttons["Used First"].firstMatch, 3).tap()
+        // A–Z (it took over from "Used First") has the most used section and letters, no body parts and no chips.
+        app.buttons["seg-A–Z"].tap()
         XCTAssert(waitGone(el("section-legs"), timeout: 3))
-        XCTAssert(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Used ('")).firstMatch.waitForExistence(timeout: 3))
+        wait(el("section-mostUsed"), 3)
         XCTAssertFalse(app.buttons["jump-Chest"].exists)
         groupShot("exercises-used-first")
-        app.buttons["exerciseOrder"].tap()
-        wait(app.buttons["By Body Part"].firstMatch, 3).tap()
+        app.buttons["seg-Body Part"].tap()
         wait(el("section-legs"), 3)
         // One way to pick a body part: the chips. No body-part filter menu next to them.
         XCTAssertFalse(app.buttons["Any Body Part"].exists, "body-part dropdown overlaps the chips")
@@ -140,17 +140,22 @@ final class GroupingTests: GymLogUITestCase {
         wait(legExt, 5)
         XCTAssert(legExt.label.contains("Machine/Other"), legExt.label)
         XCTAssertFalse(legExt.label.contains("Legs"), "row repeats its section's body part: \(legExt.label)")
-        // The category filter keeps the sections and chips, only fewer rows.
-        wait(app.buttons["Any Category"]).tap()
-        wait(app.buttons["Cable"].firstMatch).tap()
+        // Equipment (it took over from the category filter): the same list by equipment, with its own chips.
+        app.buttons["seg-Equipment"].tap()
+        let cable = app.buttons["jump-Cable"]
+        wait(cable, 3)
+        let barbell = app.buttons["jump-Barbell"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        barbell.withOffset(CGVector(dx: 200, dy: 0)).press(forDuration: 0.05, thenDragTo: barbell.withOffset(CGVector(dx: 50, dy: 0)), withVelocity: .slow, thenHoldForDuration: 0.2)
+        cable.tap()
         let kickback = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Cable Kickback'")).firstMatch
-        XCTAssert(waitUntil(3) { self.el("section-legs").exists && kickback.exists && !legExt.exists }, "Cable filter")
+        XCTAssert(waitUntil(3) { self.el("section-cable").exists && !legExt.exists }, "Cable section")
+        scrollTo(kickback, in: app.collectionViews.firstMatch)
         XCTAssert(kickback.label.contains("Cable"), kickback.label)
-        wait(app.buttons["jump-Arms"])
         groupShot("filter-cable")
-        app.buttons["Cable"].firstMatch.tap()
-        wait(app.buttons["Any category"]).tap()
+        for _ in 0..<8 where !app.buttons["seg-Body Part"].isHittable { app.collectionViews.firstMatch.swipeDown(velocity: XCUIGestureVelocity(4000)) }
+        app.buttons["seg-Body Part"].tap()
         wait(el("section-legs"), 3)
+        wait(app.buttons["jump-Arms"])
         wait(app.buttons["jump-Legs"])
         let row = app.scrollViews.containing(.button, identifier: "jump-Chest").firstMatch
         row.swipeLeft()
@@ -166,6 +171,7 @@ final class GroupingTests: GymLogUITestCase {
         wait(legs, 5)
         groupShot("start-axl")
         tab("Exercises")
+        wait(app.buttons["seg-Body Part"], 10).tap()
         wait(el("section-legs"), 10)
         groupShot("exercises-axl")
     }

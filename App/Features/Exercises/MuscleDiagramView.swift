@@ -29,6 +29,20 @@ private enum BodyArt {
     static let hidden: Set<BodySlug> = [.upperChest, .lowerChest, .innerQuad, .outerQuad, .hipFlexors, .upperAbs,
                                         .lowerAbs, .frontDeltoid, .rearDeltoid, .upperTrapezius, .lowerTrapezius, .serratus]
 
+    /// Fills and outlines one face; `cg` is already scaled from view-box units by `scale`.
+    static func draw(_ face: BodyFace, fills: [MuscleRegion: Color], scale: CGFloat, in cg: CGContext) {
+        cg.setStrokeColor(UIColor(Theme.bg).cgColor)
+        cg.setLineWidth(min(1.2 / scale, 4))
+        for part in parts(face) {
+            guard let color = MuscleDiagram.color(of: part.slug, fills: fills) else { continue }
+            cg.setFillColor(UIColor(color).cgColor)
+            cg.addPath(part.cgPath)
+            cg.fillPath()
+            cg.addPath(part.cgPath)
+            cg.strokePath()
+        }
+    }
+
     /// The region a drawn part shows (the rotator cuff is cut out of the upper back and takes its colour).
     static func region(_ slug: BodySlug) -> MuscleRegion? {
         MuscleRegion(rawValue: slug == .rotatorCuff ? BodySlug.upperBack.rawValue : slug.rawValue)
@@ -150,20 +164,61 @@ struct MuscleFigureImage: View {
                 cg.saveGState()
                 cg.translateBy(x: (key.size.width - 2 * w - key.spacing) / 2 + CGFloat(i) * (w + key.spacing), y: (key.size.height - h) / 2)
                 cg.scaleBy(x: scale, y: scale)
-                cg.setStrokeColor(UIColor(Theme.bg).cgColor)
-                cg.setLineWidth(min(1.2 / scale, 4))
-                for part in BodyArt.parts(face) {
-                    guard let color = MuscleDiagram.color(of: part.slug, fills: key.fills) else { continue }
-                    cg.setFillColor(UIColor(color).cgColor)
-                    cg.addPath(part.cgPath)
-                    cg.fillPath()
-                    cg.addPath(part.cgPath)
-                    cg.strokePath()
-                }
+                BodyArt.draw(face, fills: key.fills, scale: scale, in: cg)
                 cg.restoreGState()
             }
         }
         cache.setObject(image, forKey: cacheKey)
+        return image
+    }
+}
+
+/// The square picture in `ExerciseThumb`: one face of the body, always at the same zoom, moved up or down to centre the
+/// main muscles. Drawn once per set of muscles and kept.
+enum MuscleThumbImage {
+    /// View-box units shown across the tile (the whole body is 727 x 1280).
+    private static let window: CGFloat = 640
+
+    private final class Key: NSObject {
+        let muscles: ExerciseMuscles, side: CGFloat, scale: CGFloat
+        init(_ muscles: ExerciseMuscles, _ side: CGFloat, _ scale: CGFloat) {
+            (self.muscles, self.side, self.scale) = (muscles, side, scale)
+        }
+        override var hash: Int {
+            var h = Hasher()
+            h.combine(muscles.primary); h.combine(muscles.secondary); h.combine(side); h.combine(scale)
+            return h.finalize()
+        }
+        override func isEqual(_ object: Any?) -> Bool {
+            guard let o = object as? Key else { return false }
+            return o.muscles == muscles && o.side == side && o.scale == scale
+        }
+    }
+
+    nonisolated(unsafe) private static let cache = NSCache<Key, UIImage>()
+
+    /// Safe on any thread.
+    static func image(_ muscles: ExerciseMuscles, side: CGFloat, scale: CGFloat) -> UIImage {
+        let key = Key(muscles, side, scale)
+        if let hit = cache.object(forKey: key) { return hit }
+        let face = MuscleDiagram.bestFace(primary: muscles.primary, secondary: muscles.secondary)
+        let fills = MuscleDiagram(primary: muscles.primary, secondary: muscles.secondary).fills
+        let main = BodyArt.parts(face)
+            .filter { !BodyArt.hidden.contains($0.slug) && BodyArt.region($0.slug).map(muscles.primary.contains) == true }
+            .reduce(CGRect.null) { $0.union($1.cgPath.boundingBoxOfPath) }
+        let half = window / 2
+        let centreY = main.isNull ? half : min(max(main.midY, half), BodyArt.size.height - half)
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = scale
+        format.opaque = false
+        let zoom = side / window
+        let image = UIGraphicsImageRenderer(size: CGSize(width: side, height: side), format: format).image { renderer in
+            let cg = renderer.cgContext
+            cg.scaleBy(x: zoom, y: zoom)
+            cg.translateBy(x: half - BodyArt.size.width / 2, y: half - centreY)
+            BodyArt.draw(face, fills: fills, scale: zoom, in: cg)
+        }
+        cache.setObject(image, forKey: key)
         return image
     }
 }
