@@ -18,7 +18,7 @@ struct PersonalSettingsView: View {
         let weight = entries.first { $0.kind == .bodyWeight }
         let height = entries.first { $0.kind == .height }
         SettingsPage("Personal") {
-            SettingsCard("Profile", footer: "Your name and photo stay on this iPhone. They are not in backups.") {
+            SettingsCard("Profile", footer: "Your name and photo stay on this iPhone. They are not in backups, and Delete all data keeps them.") {
                 Button { editingProfile = true } label: { SettingsLinkLabel("Name and photo", value: name.isEmpty ? "Add" : name) }
                     .buttonStyle(.pressable)
             }

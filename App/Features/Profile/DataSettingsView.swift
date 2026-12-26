@@ -22,10 +22,13 @@ struct DataSettingsView: View {
 
     struct DataCounts { var workouts = 0, templates = 0, exercises = 0, measurements = 0 }
 
+    private var isBusy: Bool { importProgress != nil || deleting }
+
     var body: some View {
         ScrollViewReader { proxy in
             SettingsPage("Data") {
-                BackupSettingsCard()
+                // One thing at a time: no restore, export or delete while an import (or a delete) runs.
+                BackupSettingsCard().disabled(isBusy)
                 SettingsCard("Import & export", footer: "Import reads a Strong CSV export. Workouts you already have are skipped.") {
                     importRow
                     Button { showExport = true } label: {
@@ -33,6 +36,7 @@ struct DataSettingsView: View {
                     }
                     .buttonStyle(.pressable)
                     .accessibilityIdentifier("exportData")
+                    .disabled(isBusy)
                 }
                 SettingsCard("Stored") {
                     countRow("Workouts", counts.workouts)
@@ -59,9 +63,9 @@ struct DataSettingsView: View {
             #endif
         }
         // Leaving in the middle would let a second import or delete start beside the first.
-        .navigationBarBackButtonHidden(importProgress != nil || deleting)
-        .interactiveDismissDisabled(importProgress != nil || deleting)
-        .sheet(isPresented: $showExport) { ExportDataEntry() }
+        .navigationBarBackButtonHidden(isBusy)
+        .interactiveDismissDisabled(isBusy)
+        .sheet(isPresented: $showExport) { ExportDataView() }
         .fileImporter(isPresented: $showImporter, allowedContentTypes: [.commaSeparatedText, .plainText, .text]) { result in
             switch result {
             case .success(let url): runImport(url)
@@ -76,7 +80,7 @@ struct DataSettingsView: View {
                 .disabled(deleteText != "DELETE")
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("This removes \(Fmt.weight(Double(counts.workouts))) workouts, \(counts.templates) templates and \(counts.measurements) measurements. A backup of everything is saved first, so you can still restore it. Type DELETE to confirm.")
+            Text("This removes \(Fmt.weight(Double(counts.workouts))) workouts, \(counts.templates) templates and \(counts.measurements) measurements. A backup of everything is saved first, so you can still restore it. Your name, photo and settings are kept. Type DELETE to confirm.")
         }
         .task { refreshCounts() }
     }
@@ -91,7 +95,7 @@ struct DataSettingsView: View {
             SettingsActionLabel("Import Strong CSV", systemImage: "square.and.arrow.down")
         }
         .buttonStyle(.pressable)
-        .disabled(importProgress != nil)
+        .disabled(isBusy)
         if let p = importProgress {
             VStack(alignment: .leading, spacing: 6) {
                 Text("Importing… \(Int(p * 100))%").appFont(15).foregroundStyle(Theme.textDim).monospacedDigit()
@@ -107,14 +111,14 @@ struct DataSettingsView: View {
     }
 
     private var deleteCard: some View {
-        SettingsCard(footer: "A backup is saved first.") {
+        SettingsCard(footer: "A backup is saved first. Your name, photo and settings are kept.") {
             Button {
                 deleteText = ""
                 showDelete = true
             } label: {
                 SettingsActionLabel(deleting ? "Saving a backup first…" : "Delete all data", systemImage: "trash.fill", color: Theme.danger, busy: deleting)
             }
-            .disabled(deleting)
+            .disabled(isBusy)
             .buttonStyle(.pressable)
             if deleted {
                 Label("All data deleted", systemImage: "checkmark.circle.fill").appFont(15).foregroundStyle(Theme.good)
@@ -156,8 +160,7 @@ struct DataSettingsView: View {
                 let summary = try await StrongCSVImporter.importCSV(text, into: container) { value in
                     Task { @MainActor in importProgress = max(importProgress ?? 0, value) }
                 }
-                importResult = "Added \(Fmt.weight(Double(summary.workouts))) \(summary.workouts == 1 ? "workout" : "workouts"), skipped \(Fmt.weight(Double(summary.skipped))) already imported"
-                    + (summary.skippedRows > 0 ? ", ignored \(Fmt.weight(Double(summary.skippedRows))) unreadable \(summary.skippedRows == 1 ? "row" : "rows")" : "")
+                importResult = summary.text
                 if summary.workouts > 0 { BackupCenter.shared.request() }
             } catch {
                 importResult = error.localizedDescription

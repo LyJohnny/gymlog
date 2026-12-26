@@ -37,7 +37,7 @@ final class BackupUITests: GymLogUITestCase {
         app.buttons["Delete all data"].tap()
         wait(app.alerts.textFields.firstMatch).typeText("DELETE")
         app.alerts.buttons["Delete everything"].tap()
-        XCTAssert(waitUntil(20) { let l = self.el("dataCount-Workouts").label; return l.contains("0") && !l.contains("1,349") },
+        XCTAssert(waitUntil(20) { let l = self.el("dataCount-Workouts").label; return l.contains("0") && !l.contains("1,358") },
                   "delete all: \(el("dataCount-Workouts").label)")
     }
 
@@ -79,7 +79,7 @@ final class BackupUITests: GymLogUITestCase {
         app.buttons["firstRunImport"].tap()
         XCTAssert(tabButton("start").waitForExistence(timeout: 120))
         openSettings()
-        XCTAssert(workoutsInSettings().contains("1,349"), workoutsInSettings())
+        XCTAssert(workoutsInSettings().contains("1,358"), workoutsInSettings())
     }
 
     func testFirstLaunchRestoresFromICloud() {
@@ -91,7 +91,7 @@ final class BackupUITests: GymLogUITestCase {
         open("fresh", ["-gymlogFirstRun", "YES", "-gymlogCloudDelay", "5"])
         wait(app.buttons["firstRunDontWait"], 10)
         wait(app.buttons["firstRunRestore"], 20)
-        XCTAssert(el("firstRunBackup").label.contains("1,349 workouts"), el("firstRunBackup").label)
+        XCTAssert(el("firstRunBackup").label.contains("1,358 workouts"), el("firstRunBackup").label)
         shotE("first-run-offer")
         app.buttons["firstRunRestore"].tap()
         XCTAssert(tabButton("start").waitForExistence(timeout: 60))
@@ -99,7 +99,7 @@ final class BackupUITests: GymLogUITestCase {
         shotE("restored-banner")
         // At once, while the banner is up: it covers no control.
         openSettings()
-        XCTAssert(workoutsInSettings().contains("1,349"), workoutsInSettings())
+        XCTAssert(workoutsInSettings().contains("1,358"), workoutsInSettings())
         open("keep")
         XCTAssert(tabButton("start").waitForExistence(timeout: 30))
         XCTAssertFalse(app.buttons["firstRunRestore"].exists, "asked again after a restore")
@@ -112,7 +112,7 @@ final class BackupUITests: GymLogUITestCase {
         waitForBackup("in iCloud")
         for _ in 0..<4 { app.swipeDown(velocity: .slow) }
         shotE("after-settings")
-        XCTAssert(workoutsInSettings().contains("1,349"), workoutsInSettings())
+        XCTAssert(workoutsInSettings().contains("1,358"), workoutsInSettings())
         shotE("after-settings-end")
         deleteEverything()
 
@@ -122,7 +122,7 @@ final class BackupUITests: GymLogUITestCase {
         app.buttons["restoreFromBackup"].tap()
         let row = backupRow("Before delete")
         wait(row, 15)
-        XCTAssert(row.label.contains("1,349 workouts"), row.label)
+        XCTAssert(row.label.contains("1,358 workouts"), row.label)
         XCTAssert(app.buttons.matching(identifier: "backupRow").matching(NSPredicate(format: "label CONTAINS ' 0 workouts'")).firstMatch.waitForExistence(timeout: 5),
                   "no automatic backup after Delete all data")
         XCTAssert(backupRow("Before delete").waitForExistence(timeout: 5), "no pinned backup from Delete all data")
@@ -141,7 +141,7 @@ final class BackupUITests: GymLogUITestCase {
         sleep(1)
         tabButton("exercises").tap()
         openSettings()
-        XCTAssert(workoutsInSettings().contains("1,349"), workoutsInSettings())
+        XCTAssert(workoutsInSettings().contains("1,358"), workoutsInSettings())
         closeSettings(from: "Data")
         tabButton("start").tap()
         templateCard("Chest Press Machine").tap()
@@ -174,7 +174,7 @@ final class BackupUITests: GymLogUITestCase {
         sleep(6)
         openSettings()
         app.buttons["restoreFromBackup"].tap()
-        wait(app.buttons.matching(identifier: "backupRow").matching(NSPredicate(format: "label CONTAINS '1,350 workouts'")).firstMatch, 15,
+        wait(app.buttons.matching(identifier: "backupRow").matching(NSPredicate(format: "label CONTAINS '1,359 workouts'")).firstMatch, 15,
              "no backup after finishing a workout")
     }
 
@@ -216,7 +216,7 @@ final class BackupUITests: GymLogUITestCase {
         sleep(4)
         open("fresh", ["-gymlogFirstRun", "YES"])
         wait(app.buttons["firstRunRestore"], 20)
-        XCTAssert(el("firstRunBackup").label.contains("1,349 workouts"), "the empty newest one is not the default")
+        XCTAssert(el("firstRunBackup").label.contains("1,358 workouts"), "the empty newest one is not the default")
         // A small history on top.
         app.buttons["firstRunEmpty"].tap()
         XCTAssert(tabButton("start").waitForExistence(timeout: 15))
@@ -235,13 +235,13 @@ final class BackupUITests: GymLogUITestCase {
         open("fresh", ["-gymlogFirstRun", "YES"])
         wait(el("firstRunNewest"), 20)
         XCTAssert(el("firstRunNewest").label.contains("Newest: 1 workout"), el("firstRunNewest").label)
-        XCTAssert(el("firstRunLargest").label.contains("Largest: 1,349 workouts"), el("firstRunLargest").label)
+        XCTAssert(el("firstRunLargest").label.contains("Largest: 1,358 workouts"), el("firstRunLargest").label)
         shotE("first-run-newest-largest")
         el("firstRunLargest").tap()
         app.buttons["firstRunRestore"].tap()
         XCTAssert(tabButton("start").waitForExistence(timeout: 60))
         openSettings()
-        XCTAssert(workoutsInSettings().contains("1,349"), workoutsInSettings())
+        XCTAssert(workoutsInSettings().contains("1,358"), workoutsInSettings())
     }
 
     /// Killed the moment a first-launch restore was saved: the next launch doesn't ask, and imports nothing on top.
@@ -257,7 +257,7 @@ final class BackupUITests: GymLogUITestCase {
         XCTAssert(tabButton("start").waitForExistence(timeout: 20), "asked again after a saved restore")
         XCTAssertFalse(app.buttons["firstRunImport"].exists)
         openSettings()
-        XCTAssert(workoutsInSettings().contains("1,349"), workoutsInSettings())
+        XCTAssert(workoutsInSettings().contains("1,358"), workoutsInSettings())
     }
 
     func testDontWaitBeforeICloudAnswered() {
@@ -334,10 +334,10 @@ final class BackupUITests: GymLogUITestCase {
         scrollTo(app.buttons["restoreFromBackup"])
         shotE("local-only-settings")
         app.buttons["restoreFromBackup"].tap()
-        wait(backupRow("1,349 workouts"), 10)
+        wait(backupRow("1,358 workouts"), 10)
         noICloud("Restore list")
         shotE("local-only-restore")
-        backupRow("1,349 workouts").tap()
+        backupRow("1,358 workouts").tap()
         wait(app.buttons["confirmRestore"])
         noICloud("Restore prompt")
         app.buttons["confirmRestore"].tap()

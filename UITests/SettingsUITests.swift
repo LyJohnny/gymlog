@@ -52,7 +52,7 @@ final class SettingsUITests: GymLogUITestCase {
         scrollTo(export)
         export.tap()
         wait(app.buttons["Export CSV"])
-        save("export-placeholder")
+        save("export")
         app.navigationBars["Export data"].buttons["Close"].tap()
         XCTAssert(waitGone(app.navigationBars["Export data"]))
         // Delete stays behind its typed confirmation.
@@ -65,6 +65,20 @@ final class SettingsUITests: GymLogUITestCase {
         app.alerts.buttons["Cancel"].tap()
         XCTAssertEqual(el("dataCount-Workouts").label, stored)
         closeSettings(from: "Data")
+    }
+
+    /// The exercise screen over a workout closes with the X next to Edit, back to the workout.
+    func testExerciseSheetOverTheWorkoutCloses() {
+        launch(cleanStart: false, extra: ["-gymlogScreen", "active"])
+        wait(app.buttons["finishButton"], 15)
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Chest Press (Machine)'")).firstMatch.tap()
+        let bar = wait(app.navigationBars["Chest Press (Machine)"])
+        XCTAssert(bar.buttons["Edit"].exists)
+        save("workout-exercise-sheet")
+        bar.buttons["Close"].tap()
+        XCTAssert(waitGone(bar))
+        XCTAssert(app.buttons["finishButton"].exists)
+        cancelActiveWorkoutViaUI()
     }
 
     func testProfileNameChangesOnlyOnSave() {

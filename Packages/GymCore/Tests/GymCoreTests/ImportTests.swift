@@ -53,25 +53,25 @@ let header = "Date,Workout Name,Duration,Exercise Name,Set Order,Weight,Reps,Dis
         let text = try String(contentsOf: realCSVURL, encoding: .utf8)
         let context = try makeContext()
         let summary = try StrongCSVImporter.run(text, context: context, timeZone: newYork)
-        #expect(summary.workouts == 1349)
-        #expect(summary.sets == 5802)
+        #expect(summary.workouts == 1358)
+        #expect(summary.sets == 5841)
         #expect(summary.exercises == 21)
         #expect(summary.templates == 21)
         #expect(summary.skipped == 0)
-        #expect(try count(Workout.self, context) == 1349)
-        #expect(try count(SetEntry.self, context) == 5802)
+        #expect(try count(Workout.self, context) == 1358)
+        #expect(try count(SetEntry.self, context) == 5841)
         #expect(try count(Exercise.self, context) == 21)
         #expect(try count(WorkoutTemplate.self, context) == 21)
 
         // Names are trimmed; rests attach to the set before the "Rest Timer" row.
         let df = StrongColumns.dateFormatter(newYork)
         let last = try #require(try context.fetch(FetchDescriptor<Workout>(sortBy: [SortDescriptor(\.startedAt, order: .reverse)])).first)
-        #expect(last.name == "Hip Adduction")
-        #expect(last.startedAt == df.date(from: "2026-12-09 19:43:47"))
-        #expect(last.duration() == 600)
+        #expect(last.name == "Cable Lateral Raise")
+        #expect(last.startedAt == df.date(from: "2026-12-11 19:33:20"))
+        #expect(last.duration() == 660)
         let lastSets = last.sortedEntries[0].sortedSets
-        #expect(lastSets.map(\.restSeconds).allSatisfy { $0 == 60 })
-        #expect(lastSets.last?.weight == 100 && lastSets.last?.reps == 11)
+        #expect(lastSets.map(\.restSeconds).allSatisfy { $0 == 70 })
+        #expect(lastSets.last?.weight == 10 && lastSets.last?.reps == 7)
 
         let legExt = df.date(from: "2025-05-12 17:20:21")!
         let w = try #require(try context.fetch(FetchDescriptor<Workout>(predicate: #Predicate { $0.startedAt == legExt })).first)
@@ -100,9 +100,9 @@ let header = "Date,Workout Name,Duration,Exercise Name,Set Order,Weight,Reps,Dis
         // Second import adds nothing.
         let again = try StrongCSVImporter.run(text, context: context, timeZone: newYork)
         #expect(again.workouts == 0 && again.sets == 0 && again.exercises == 0 && again.templates == 0)
-        #expect(again.skipped == 1349)
-        #expect(try count(Workout.self, context) == 1349)
-        #expect(try count(SetEntry.self, context) == 5802)
+        #expect(again.skipped == 1358)
+        #expect(try count(Workout.self, context) == 1358)
+        #expect(try count(SetEntry.self, context) == 5841)
         #expect(try count(WorkoutTemplate.self, context) == 21)
 
         // Library seeding is idempotent and keeps imported exercises.
@@ -114,7 +114,7 @@ let header = "Date,Workout Name,Duration,Exercise Name,Set Order,Weight,Reps,Dis
         let exported = try StrongCSVExporter.export(context: context, timeZone: newYork)
         let fresh = try makeContext()
         let rt = try StrongCSVImporter.run(exported, context: fresh, timeZone: newYork)
-        #expect(rt.workouts == 1349 && rt.sets == 5802 && rt.exercises == 21 && rt.templates == 21)
+        #expect(rt.workouts == 1358 && rt.sets == 5841 && rt.exercises == 21 && rt.templates == 21)
         func fingerprint(_ ctx: ModelContext) throws -> [String] {
             try ctx.fetch(FetchDescriptor<Workout>(sortBy: [SortDescriptor(\.startedAt)])).map { w in
                 let sets = w.sortedEntries.flatMap { e in e.sortedSets.map { "\(e.exercise!.name):\($0.typeRaw):\($0.weight ?? -1)x\($0.reps ?? -1)r\($0.restSeconds)" } }

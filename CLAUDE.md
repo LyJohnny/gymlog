@@ -5,7 +5,7 @@ Personal use only, never distributed. Working name "GymLog"; do not use Strong's
 
 - Full spec: `docs/SPEC.md` (read it before building anything).
 - Reference frames from his Strong screen recordings: `docs/reference/*.jpg` (contact sheets, 2 s apart).
-- His real export: `data/strong_workouts.csv` (9,603 data rows, 1,349 workouts, 21 exercises, lbs). Bundled into the app for first-run import.
+- His real export: `data/strong_workouts.csv` (9,681 data rows, 1,358 workouts, 21 exercises, lbs). Bundled into the app for first-run import.
 
 ## Stack
 

@@ -174,7 +174,7 @@ final class BackupTests: XCTestCase {
         _ = try StrongCSVImporter.run(csv, context: context)
         try ExerciseLibrary.seed(into: context)
         let before = try p.payload()
-        XCTAssertEqual(before.counts.workouts, 1349)
+        XCTAssertEqual(before.counts.workouts, 1358)
         XCTAssertGreaterThan(before.counts.sets, 5000)
         let data = try file(before)
         print("[backup] real history: \(data.count) bytes, \(before.counts)")
@@ -188,7 +188,7 @@ final class BackupTests: XCTestCase {
         try p.restore(decoded)
         XCTAssertTrue(try p.payload().json() == before.json(), "second restore differs")
         let c = ModelContext(p.container)
-        XCTAssertEqual(try c.fetchCount(FetchDescriptor<Workout>()), 1349)
+        XCTAssertEqual(try c.fetchCount(FetchDescriptor<Workout>()), 1358)
         XCTAssertEqual(try c.fetchCount(FetchDescriptor<SetEntry>()), before.counts.sets)
         XCTAssertEqual(try ExerciseLibrary.seed(into: c), 0, "seeding after a restore adds nothing")
         // The bundled import after a restore adds nothing either.
@@ -417,6 +417,13 @@ final class BackupTests: XCTestCase {
         let regular = (1...5).map { name(day(2026, 12, $0), 10 + $0) }
         let pinned = (6...10).map { name(day(2026, 12, $0), 5, "aaaa1111", .beforeRestore) }
         XCTAssertEqual(keptAfterWriting(regular + pinned), regular + pinned.suffix(3))
+    }
+
+    func testBackupsBeforeAnUpdateHaveTheirOwnSlot() {
+        let regular = (1...5).map { name(day(2026, 12, $0), 100 + $0) }
+        let deletes = (6...8).map { name(day(2026, 12, $0), 5, "aaaa1111", .beforeDelete) }
+        let imports = (9...12).map { name(day(2026, 12, $0), 6, "aaaa1111", .beforeImport) }
+        XCTAssertEqual(keptAfterWriting(regular + deletes + imports), regular + deletes + imports.suffix(1))
     }
 
     func testAnotherInstallsBackupsAreNeverPruned() {

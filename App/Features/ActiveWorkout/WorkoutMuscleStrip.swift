@@ -247,9 +247,7 @@ private struct WorkoutMusclesSheet: View {
             .background(Theme.bg)
             .navigationTitle("Muscles Today")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
-            }
+            .toolbar { SheetCloseItem { dismiss() } }
         }
         .presentationDetents([.medium, .large])
         .presentationBackground(Theme.bg)

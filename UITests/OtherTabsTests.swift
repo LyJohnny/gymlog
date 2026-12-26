@@ -34,16 +34,19 @@ final class OtherTabsTests: GymLogUITestCase {
         }
         app.navigationBars.buttons.element(boundBy: 0).tap()
 
-        // Filters: category Cable hides Chest Press (Machine), back to any. (Body parts are the sections + jump chips.)
+        // Equipment order: jumping to Cable leaves Chest Press (Machine) behind; then back to A–Z.
         clearSearch(search)
         endSearch()
-        wait(app.buttons["Any Category"]).tap()
-        wait(app.buttons["Cable"]).tap()
-        XCTAssert(waitUntil(3) { self.app.buttons["Cable"].exists && !self.row("Chest Press (Machine)").exists })
+        wait(app.buttons["seg-Equipment"]).tap()
+        wait(app.buttons["jump-Barbell"])
+        let barbell = app.buttons["jump-Barbell"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        barbell.withOffset(CGVector(dx: 200, dy: 0)).press(forDuration: 0.05, thenDragTo: barbell.withOffset(CGVector(dx: 50, dy: 0)), withVelocity: .slow, thenHoldForDuration: 0.2)
+        app.buttons["jump-Cable"].tap()
+        XCTAssert(waitUntil(3) { self.el("section-cable").exists && !self.row("Chest Press (Machine)").exists })
         shot("e", "filter-cable")
-        app.buttons["Cable"].firstMatch.tap()
-        wait(app.buttons["Any category"]).tap()
-        wait(app.buttons["Any Category"])
+        for _ in 0..<8 where !app.buttons["seg-A–Z"].isHittable { app.collectionViews.firstMatch.swipeDown(velocity: XCUIGestureVelocity(4000)) }
+        app.buttons["seg-A–Z"].tap()
+        wait(el("section-mostUsed"))
 
         // New custom exercise, then delete it (no history: allowed, confirmed).
         app.buttons["newExercise"].tap()
@@ -120,10 +123,8 @@ final class OtherTabsTests: GymLogUITestCase {
         exportRow.tap()
         let export = wait(app.buttons["Export CSV"])
         export.tap()
-        let share = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Share '")).firstMatch
-        wait(share, 30, "export finished").tap()
         let sheet = app.otherElements["ActivityListView"]
-        XCTAssert(sheet.waitForExistence(timeout: 5) || app.navigationBars["UIActivityContentView"].waitForExistence(timeout: 2), "no share sheet")
+        XCTAssert(sheet.waitForExistence(timeout: 30) || app.navigationBars["UIActivityContentView"].waitForExistence(timeout: 2), "no share sheet")
         shot("f", "04-share-sheet")
         // The share sheet's own X, not the ones on the sheets under it.
         let shareClose = app.navigationBars["UIActivityContentView"].buttons["Close"]

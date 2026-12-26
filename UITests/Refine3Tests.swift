@@ -189,7 +189,7 @@ final class Refine3Tests: GymLogUITestCase {
         wait(app.navigationBars["Muscles Today"], 3, "muscle sheet")
         sleep(1)
         refineShot("strip-sheet")
-        app.buttons["Done"].tap()
+        app.navigationBars["Muscles Today"].buttons["Close"].tap()
         app.buttons["muscleStripToggle"].tap() // leave it expanded
         cancelActiveWorkoutViaUI()
     }

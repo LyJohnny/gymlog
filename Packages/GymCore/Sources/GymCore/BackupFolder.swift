@@ -209,7 +209,8 @@ public struct BackupFolder: Sendable {
 /// 1. the largest one (most workouts), however old: a small history can never push out a big one;
 /// 2. the newest 5 regular ones;
 /// 3. the largest of each month, this one and the 6 before it;
-/// 4. the newest 3 pinned ones (made right before "Delete all data" or a restore).
+/// 4. the newest 3 made right before "Delete all data" or a restore, and the newest one made before an app update added
+///    workouts (its own slot, so it never pushes out one of those).
 /// Only backups of the same installation are ever deleted, so a fresh install that starts over can never push out the
 /// backups of the old phone.
 public enum BackupRetention {
@@ -225,7 +226,8 @@ public enum BackupRetention {
         var kept: Set<BackupName> = [justWritten]
         if let largest = BackupFolder.largest(mine) { kept.insert(largest.name) }
         kept.formUnion(mine.filter { !$0.name.kind.isPinned }.prefix(newest).map(\.name))
-        kept.formUnion(mine.filter(\.name.kind.isPinned).prefix(pinned).map(\.name))
+        kept.formUnion(mine.filter { $0.name.kind.isPinned && $0.name.kind != .beforeImport }.prefix(pinned).map(\.name))
+        kept.formUnion(mine.filter { $0.name.kind == .beforeImport }.prefix(1).map(\.name))
         for back in 0...months {
             guard let day = calendar.date(byAdding: .month, value: -back, to: now) else { continue }
             let month = mine.filter { calendar.isDate(dates[$0.name]!, equalTo: day, toGranularity: .month) }

@@ -88,8 +88,8 @@ import Testing
         ws[11].name = ""
         try ctx.save()
         let again = try StrongCSVImporter.run(text, context: ctx, timeZone: newYork)
-        #expect(again.workouts == 0 && again.skipped == 1349 && again.templates == 0 && again.exercises == 0)
-        #expect(try count(Workout.self, ctx) == 1349)
+        #expect(again.workouts == 0 && again.skipped == 1358 && again.templates == 0 && again.exercises == 0)
+        #expect(try count(Workout.self, ctx) == 1358)
     }
 
     @Test func row5_ownExportOfAppWorkoutReimportsAsSkipped() throws {
@@ -225,10 +225,10 @@ import Testing
 
         // Relaunch: the flag is missing, so the import runs again even though workouts exist.
         let summary = try BundledImport.runIfNeeded(text, context: ctx, defaults: defaults, timeZone: newYork)
-        #expect(summary?.workouts == 749 && summary?.skipped == 600)
+        #expect(summary?.workouts == 758 && summary?.skipped == 600)
         #expect(defaults.bool(forKey: BundledImport.doneKey))
-        #expect(try count(Workout.self, ctx) == 1349)
-        #expect(try count(SetEntry.self, ctx) == 5802)
+        #expect(try count(Workout.self, ctx) == 1358)
+        #expect(try count(SetEntry.self, ctx) == 5841)
         #expect(try count(WorkoutTemplate.self, ctx) == 21)
         #expect(try prFlags(ctx) == prFlags(clean))
 

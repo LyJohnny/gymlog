@@ -36,7 +36,7 @@ final class MediaTests: GymLogUITestCase {
 
     func testTemplatePreviewThumbnailAndHowTo() {
         launch(cleanStart: false, extra: ["-gymlogScreen", "templatePreview", "-gymlogTemplate", "Tricep Machine"])
-        wait(el("previewThumb-picture"), 10, "template preview thumbnail with a drawing")
+        wait(el("previewThumb-diagram"), 10, "template preview thumbnail (muscle figure)")
         let howTo = wait(app.buttons["How to do Triceps Extension (Machine)"])
         howTo.tap()
         wait(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'upper arms and elbows'")).firstMatch)
