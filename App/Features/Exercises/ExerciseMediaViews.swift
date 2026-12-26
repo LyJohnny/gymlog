@@ -34,32 +34,17 @@ enum MediaLibrary {
         (photo(for: exercise).map { [$0] } ?? []) + drawings(for: exercise)
     }
 
-    /// List thumbnails: only an exact drawing. A "Similar" one can show other equipment, so those rows get the muscle
-    /// figure instead (the detail screen still shows the drawing with its "Similar: ..." caption).
-    static func exactDrawing(for exercise: Exercise) -> URL? {
-        entry(for: exercise)?.imageNote == nil ? drawings(for: exercise).first : nil
-    }
-
     static var credits: String {
         folder.flatMap { try? String(contentsOf: $0.appending(path: "CREDITS.md"), encoding: .utf8) } ?? ""
     }
 }
 
-/// Decodes and downsamples pictures off the main thread; keeps the results in memory. `lightOnDark` turns the black
-/// line art on white into white lines on nothing, for the dark thumbnail tile (done once here, so rows need no blending).
+/// Decodes and downsamples pictures off the main thread; keeps the results in memory.
 enum MediaImages {
     nonisolated(unsafe) private static let cache = NSCache<NSString, UIImage>()
 
-    private static func key(_ url: URL, _ maxPixel: Int, _ lightOnDark: Bool) -> NSString {
-        "\(url.path)#\(maxPixel)\(lightOnDark ? "#light" : "")" as NSString
-    }
-
-    static func cached(_ url: URL, maxPixel: Int, lightOnDark: Bool = false) -> UIImage? {
-        cache.object(forKey: key(url, maxPixel, lightOnDark))
-    }
-
-    static func load(_ url: URL, maxPixel: Int, lightOnDark: Bool = false) async -> UIImage? {
-        let key = key(url, maxPixel, lightOnDark)
+    static func load(_ url: URL, maxPixel: Int) async -> UIImage? {
+        let key = "\(url.path)#\(maxPixel)" as NSString
         if let hit = cache.object(forKey: key) { return hit }
         let image = await Task.detached(priority: .userInitiated) { () -> UIImage? in
             guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
@@ -68,31 +53,10 @@ enum MediaImages {
                       kCGImageSourceCreateThumbnailWithTransform: true,
                       kCGImageSourceThumbnailMaxPixelSize: maxPixel,
                   ] as CFDictionary) else { return nil }
-            return (lightOnDark ? whiteLines(cg) : cg).map { UIImage(cgImage: $0) }
+            return UIImage(cgImage: cg)
         }.value
         if let image { cache.setObject(image, forKey: key) }
         return image
-    }
-
-    /// White, as opaque as the drawing is dark.
-    private static func whiteLines(_ cg: CGImage) -> CGImage? {
-        let (w, h) = (cg.width, cg.height)
-        let rect = CGRect(x: 0, y: 0, width: w, height: h)
-        guard let grey = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w,
-                                   space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue),
-              let out = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
-                                  space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
-        else { return nil }
-        grey.setFillColor(gray: 1, alpha: 1)
-        grey.fill(rect)
-        grey.draw(cg, in: rect)
-        guard let from = grey.data?.assumingMemoryBound(to: UInt8.self),
-              let to = out.data?.assumingMemoryBound(to: UInt8.self) else { return nil }
-        for i in 0..<(w * h) {
-            let v = 255 - from[i]
-            for c in 0..<4 { to[i * 4 + c] = v }
-        }
-        return out.makeImage()
     }
 }
 
@@ -119,28 +83,13 @@ private struct MediaPicture: View {
     }
 }
 
-/// A bundled drawing as white lines, for the dark thumbnail tile.
-private struct DrawingThumb: View {
-    let url: URL
-    let maxPixel: Int
-    @State private var image: UIImage?
-
-    var body: some View {
-        ZStack {
-            if let image = image ?? MediaImages.cached(url, maxPixel: maxPixel, lightOnDark: true) {
-                Image(uiImage: image).resizable().scaledToFit().padding(3)
-            }
-        }
-        .task(id: url) { image = await MediaImages.load(url, maxPixel: maxPixel, lightOnDark: true) }
-    }
-}
-
 /// The thumbnail of every exercise row: one dark tile, always the same size, corners and edge. On it: an own photo, else
-/// the exercise's exact drawing as light lines, else the body zoomed in on the muscles it works, else its initial.
+/// the body zoomed in on the muscles the exercise works, else its initial. The bundled drawings stay on the About page:
+/// only 86 of the 158 exercises have an exact one, and line art mixed with figures looked inconsistent.
 struct ExerciseThumb: View {
     let exercise: Exercise?
     var size: CGFloat = Self.listSize
-    /// UI tests: exposes the thumbnail as "<identifier>-picture" (photo or drawing), "-diagram" or "-letter". Hidden from VoiceOver otherwise.
+    /// UI tests: exposes the thumbnail as "<identifier>-picture" (own photo), "-diagram" or "-letter". Hidden from VoiceOver otherwise.
     var identifier: String?
     @Environment(\.displayScale) private var scale
 
@@ -149,10 +98,10 @@ struct ExerciseThumb: View {
     static let tile = Theme.field
 
     private enum Art {
-        case photo(URL), drawing(URL), diagram(ExerciseMuscles), letter(String)
+        case photo(URL), diagram(ExerciseMuscles), letter(String)
         var name: String {
             switch self {
-            case .photo, .drawing: "picture"
+            case .photo: "picture"
             case .diagram: "diagram"
             case .letter: "letter"
         }
@@ -162,7 +111,6 @@ struct ExerciseThumb: View {
     private var art: Art {
         guard let exercise else { return .letter("?") }
         if let photo = MediaLibrary.photo(for: exercise) { return .photo(photo) }
-if let drawing = MediaLibrary.exactDrawing(for: exercise) { return .drawing(drawing) }
         if let muscles = MuscleDiagram.muscles(exercise), !muscles.primary.isEmpty { return .diagram(muscles) }
         return .letter(exercise.name.prefix(1).uppercased())
     }
@@ -174,8 +122,6 @@ if let drawing = MediaLibrary.exactDrawing(for: exercise) { return .drawing(draw
             switch art {
             case .photo(let url):
                 MediaPicture(url: url, isPhoto: true, maxPixel: Int(size * 3))
-            case .drawing(let url):
-                DrawingThumb(url: url, maxPixel: Int(size * 3))
             case .diagram(let muscles):
                 Image(uiImage: MuscleThumbImage.image(muscles, side: size, scale: scale))
             case .letter(let letter):

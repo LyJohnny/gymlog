@@ -59,24 +59,27 @@ final class CoverageTests: GymLogUITestCase {
         coverShot("about-tier4-face-pull")
     }
 
-    /// The list thumbnail: drawing for an exact picture; small diagram when there is none, or when the only drawing is
-    /// a "Similar" one (it can show other equipment).
+    /// The list thumbnail is the muscle figure whatever drawing the About page has: none, a "Similar" one or an exact
+    /// one. An own photo takes its place; an exercise with no known muscles shows its initial.
     func testListThumbnailsPerTier() {
-        launch(extra: ["-gymlogThumbIDs", "YES"])
+        launch(extra: ["-gymlogThumbIDs", "YES", "-gymlogDebugPhoto", "add"]) // photo on Chest Press (Machine)
+        defer {
+            app.terminate()
+            launch(extra: ["-gymlogDebugPhoto", "remove"])
+        }
         tab("Exercises")
         let search = wait(app.textFields["searchField"], 10)
         search.tap()
-        search.typeText("Face Pull")
-        wait(el("exerciseThumb-diagram"), 5, "Face Pull should show the diagram thumbnail")
-        XCTAssertFalse(el("exerciseThumb-letter").exists)
-        app.buttons["Clear search"].firstMatch.tap()
-        search.typeText("Lat Pulldown (Cable)")
-        wait(el("exerciseThumb-diagram"), 5, "Lat Pulldown (Cable) has only a Similar drawing: diagram thumbnail")
-        XCTAssertFalse(el("exerciseThumb-picture").exists)
-        app.buttons["Clear search"].firstMatch.tap()
-        search.typeText("Leg Extension (Machine)")
-        wait(el("exerciseThumb-picture"), 5, "Leg Extension should show its exact drawing")
-        XCTAssertFalse(el("exerciseThumb-diagram").exists)
+        for name in ["Face Pull", "Lat Pulldown (Cable)", "Leg Extension (Machine)"] {
+            search.typeText(name)
+            wait(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", name)).firstMatch, 5)
+            wait(el("exerciseThumb-diagram"), 5, "\(name) should show the muscle figure")
+            XCTAssertFalse(el("exerciseThumb-picture").exists, name)
+            XCTAssertFalse(el("exerciseThumb-letter").exists, name)
+            app.buttons["Clear search"].firstMatch.tap()
+        }
+        search.typeText("Chest Press (Machine)")
+        wait(el("exerciseThumb-picture"), 5, "an own photo should replace the figure")
     }
 
     /// `-gymlogScreen settings` opens Settings even when a restored workout sheet is up at launch.
@@ -122,7 +125,7 @@ final class CoverageTests: GymLogUITestCase {
             list.swipeUp(velocity: .fast)
             sleep(1)
         }
-        // One screen with all three thumbnail kinds: drawings, "similar" drawings and diagrams.
+        // One screen of exercises with an exact, a "similar" and no drawing: all muscle figures.
         let search = app.textFields["searchField"]
         // The search field is the list's first row since pass 4 (it scrolls away): back to the top.
         var up = 0
@@ -130,7 +133,7 @@ final class CoverageTests: GymLogUITestCase {
         search.tap()
         search.typeText("Raise")
         wait(el("exerciseThumb-diagram"))
-        wait(el("exerciseThumb-picture"))
+        XCTAssertFalse(el("exerciseThumb-picture").exists)
         app.keyboards.buttons["search"].firstMatch.tap()
         sleep(1)
         coverShot("list-raise")

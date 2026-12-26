@@ -57,6 +57,25 @@ final class Refine2ExercisesTests: GymLogUITestCase {
         XCTAssertEqual(selectedTab(), "exercises")
     }
 
+    /// The strip owns a drag that starts on it: slanted or sideways, the pages stay put.
+    func testDragFromStripNeverChangesTab() {
+        openExercises()
+        wait(strip, 5)
+        // Rightward is the direction that brings in the neighbouring page (Exercises is the last tab): start at the
+        // strip's inner edge to have room. Fast, so a page change would go through.
+        let inner = strip.coordinate(withNormalizedOffset: CGVector(dx: 0.05, dy: 0.3))
+        for (dx, dy) in [(40, 0), (40, 20), (40, -20), (-250, 0), (-250, 120), (-250, -80)] {
+            inner.press(forDuration: 0, thenDragTo: inner.withOffset(CGVector(dx: dx, dy: dy)), withVelocity: 1500, thenHoldForDuration: 0)
+            sleep(1)
+            XCTAssertEqual(selectedTab(), "exercises", "drag by \(dx), \(dy) from the strip changed tab")
+        }
+        XCTAssertNotEqual(strip.value as? String, "A", "the strip did not take the drags")
+        // The same short, fast drag beside the strip does change the page, so the checks above mean something.
+        let beside = inner.withOffset(CGVector(dx: -60, dy: 0))
+        beside.press(forDuration: 0, thenDragTo: beside.withOffset(CGVector(dx: 40, dy: 0)), withVelocity: 1500, thenHoldForDuration: 0)
+        XCTAssert(waitUntil(3) { self.selectedTab() == "start" }, "control drag did not change tab")
+    }
+
     /// Every letter's own spot lands on that letter: no header may end up under the status bar or half off.
     func testEveryLetterLands() {
         openExercises()
