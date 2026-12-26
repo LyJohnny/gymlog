@@ -237,8 +237,7 @@ struct ProfileSettingsView: View {
                 let summary = try await StrongCSVImporter.importCSV(text, into: container) { value in
                     Task { @MainActor in importProgress = max(importProgress ?? 0, value) }
                 }
-                importResult = "Added \(Fmt.weight(Double(summary.workouts))) \(summary.workouts == 1 ? "workout" : "workouts"), skipped \(Fmt.weight(Double(summary.skipped))) already imported"
-                    + (summary.skippedRows > 0 ? ", ignored \(Fmt.weight(Double(summary.skippedRows))) unreadable \(summary.skippedRows == 1 ? "row" : "rows")" : "")
+                importResult = summary.text
                 if summary.workouts > 0 { BackupCenter.shared.request() }
             } catch {
                 importResult = error.localizedDescription

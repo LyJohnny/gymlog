@@ -124,10 +124,9 @@ final class FirstLaunchImport {
             guard SharedStoreAccess.appContainer === container else { return }
             let saved = await BackupCenter.shared.addWorkouts {
                 do {
-                    let summary = try await Task.detached(priority: .utility) {
-                        try BundledImport.addNew(Self.bundledText(), container: container, defaults: defaults)
-                    }.value
-                    NSLog("[import] update: \(summary?.workouts ?? 0) added, \(summary?.skipped ?? 0) skipped")
+                    let text = try await Task.detached { try Self.bundledText() }.value
+                    let summary = try await BundledImport.addNew(text, container: container, defaults: defaults)
+                    NSLog("[import] update: \(summary?.workouts ?? 0) added, \(summary?.covered ?? 0) already logged in GymLog")
                 } catch {
                     NSLog("[import] update failed: \(error)")
                 }

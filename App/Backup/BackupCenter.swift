@@ -314,6 +314,7 @@ final class BackupCenter {
         // The watch may have started one while the file was downloading.
         guard QuickSet.activeWorkout(in: container.mainContext) == nil else { return "Finish or cancel your current workout first." }
 
+        BundledImport.checkFileAgain(AppStore.importDefaults)
         // From here until `Boot.open`: nothing from the lock screen, a notification or the watch touches the store.
         SharedStoreAccess.isReplacing = true
         PhoneWatchBridge.shared.storeWillBeReplaced()

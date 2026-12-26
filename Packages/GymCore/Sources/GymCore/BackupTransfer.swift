@@ -51,39 +51,11 @@ public enum BackupExport {
     /// Everything `context` can see, in a fixed order so the same data always gives the same bytes.
     public static func payload(context: ModelContext, surroundings: BackupSurroundings) throws -> BackupPayload {
         var out = BackupPayload()
-        let exercises = try context.fetch(FetchDescriptor<Exercise>())
-        out.exercises = exercises.map {
-            .init(id: $0.id, name: $0.name, category: $0.categoryRaw, bodyPart: $0.bodyPartRaw, notes: $0.notes,
-                  isCustom: $0.isCustom, weightIncrement: $0.weightIncrement, defaultRestSeconds: $0.defaultRestSeconds,
-                  photoFileName: $0.photoFileName, pinnedNote: $0.pinnedNote, libraryKey: $0.libraryKey, videoURL: $0.videoURL)
-        }.sorted { $0.name < $1.name }
-
-        out.templates = try context.fetch(FetchDescriptor<WorkoutTemplate>()).map { t in
-            .init(id: t.id, name: t.name, folderName: t.folderName, notes: t.notes, sortOrder: t.sortOrder,
-                  createdAt: t.createdAt, lastPerformedAt: t.lastPerformedAt,
-                  exercises: t.exercises.map { e in
-                      .init(uid: e.uid, order: e.order, exercise: e.exercise?.name, notes: e.notes,
-                            sets: e.sets.map {
-                                .init(uid: $0.uid, order: $0.order, type: $0.typeRaw, weight: $0.weight, reps: $0.reps,
-                                      seconds: $0.seconds, restSeconds: $0.restSeconds)
-                            }.sorted { ($0.order, $0.uid?.uuidString ?? "") < ($1.order, $1.uid?.uuidString ?? "") })
-                  }.sorted { ($0.order, $0.uid?.uuidString ?? "") < ($1.order, $1.uid?.uuidString ?? "") })
-        }.sorted { ($0.sortOrder, $0.id.uuidString) < ($1.sortOrder, $1.id.uuidString) }
-
-        out.workouts = try context.fetch(FetchDescriptor<Workout>()).map { w in
-            .init(id: w.id, name: w.name, startedAt: w.startedAt, endedAt: w.endedAt, notes: w.notes, templateID: w.templateID,
-                  pausedAt: w.pausedAt, pausedSeconds: w.pausedSeconds, pauseSpans: w.pauseSpans, resumedAt: w.resumedAt,
-                  exercises: w.entries.map { e in
-                      .init(order: e.order, exercise: e.exercise?.name, notes: e.notes, templateExerciseID: e.templateExerciseID,
-                            sets: e.sets.map {
-                                .init(id: $0.id, order: $0.order, type: $0.typeRaw, weight: $0.weight, reps: $0.reps,
-                                      distance: $0.distance, seconds: $0.seconds, rpe: $0.rpe, completedAt: $0.completedAt,
-                                      restSeconds: $0.restSeconds, restTakenSeconds: $0.restTakenSeconds,
-                                      isWeightPR: $0.isWeightPR, isOneRMPR: $0.isOneRMPR, isVolumePR: $0.isVolumePR,
-                                      isRepPR: $0.isRepPR, templateSetID: $0.templateSetID)
-                            }.sorted { ($0.order, $0.id.uuidString) < ($1.order, $1.id.uuidString) })
-                  }.sorted { ($0.order, $0.sets.first?.id.uuidString ?? "") < ($1.order, $1.sets.first?.id.uuidString ?? "") })
-        }.sorted { ($0.startedAt, $0.id.uuidString) < ($1.startedAt, $1.id.uuidString) }
+        out.exercises = try context.fetch(FetchDescriptor<Exercise>()).map(item).sorted { $0.name < $1.name }
+        out.templates = try context.fetch(FetchDescriptor<WorkoutTemplate>()).map(item)
+            .sorted { ($0.sortOrder, $0.id.uuidString) < ($1.sortOrder, $1.id.uuidString) }
+        out.workouts = try context.fetch(FetchDescriptor<Workout>()).map(item)
+            .sorted { ($0.startedAt, $0.id.uuidString) < ($1.startedAt, $1.id.uuidString) }
 
         out.measurements = try context.fetch(FetchDescriptor<BodyMeasurement>())
             .map { .init(kind: $0.kindRaw, value: $0.value, date: $0.date) }
@@ -96,6 +68,39 @@ public enum BackupExport {
             if FileManager.default.fileExists(atPath: url.path) { out.photos[name] = try Data(contentsOf: url) }
         }
         return out
+    }
+
+    static func item(_ e: Exercise) -> BackupPayload.ExerciseItem {
+        .init(id: e.id, name: e.name, category: e.categoryRaw, bodyPart: e.bodyPartRaw, notes: e.notes,
+              isCustom: e.isCustom, weightIncrement: e.weightIncrement, defaultRestSeconds: e.defaultRestSeconds,
+              photoFileName: e.photoFileName, pinnedNote: e.pinnedNote, libraryKey: e.libraryKey, videoURL: e.videoURL)
+    }
+
+    static func item(_ t: WorkoutTemplate) -> BackupPayload.TemplateItem {
+        .init(id: t.id, name: t.name, folderName: t.folderName, notes: t.notes, sortOrder: t.sortOrder,
+              createdAt: t.createdAt, lastPerformedAt: t.lastPerformedAt,
+              exercises: t.exercises.map { e in
+                  .init(uid: e.uid, order: e.order, exercise: e.exercise?.name, notes: e.notes,
+                        sets: e.sets.map {
+                            .init(uid: $0.uid, order: $0.order, type: $0.typeRaw, weight: $0.weight, reps: $0.reps,
+                                  seconds: $0.seconds, restSeconds: $0.restSeconds)
+                        }.sorted { ($0.order, $0.uid?.uuidString ?? "") < ($1.order, $1.uid?.uuidString ?? "") })
+              }.sorted { ($0.order, $0.uid?.uuidString ?? "") < ($1.order, $1.uid?.uuidString ?? "") })
+    }
+
+    static func item(_ w: Workout) -> BackupPayload.WorkoutItem {
+        .init(id: w.id, name: w.name, startedAt: w.startedAt, endedAt: w.endedAt, notes: w.notes, templateID: w.templateID,
+              pausedAt: w.pausedAt, pausedSeconds: w.pausedSeconds, pauseSpans: w.pauseSpans, resumedAt: w.resumedAt,
+              exercises: w.entries.map { e in
+                  .init(order: e.order, exercise: e.exercise?.name, notes: e.notes, templateExerciseID: e.templateExerciseID,
+                        sets: e.sets.map {
+                            .init(id: $0.id, order: $0.order, type: $0.typeRaw, weight: $0.weight, reps: $0.reps,
+                                  distance: $0.distance, seconds: $0.seconds, rpe: $0.rpe, completedAt: $0.completedAt,
+                                  restSeconds: $0.restSeconds, restTakenSeconds: $0.restTakenSeconds,
+                                  isWeightPR: $0.isWeightPR, isOneRMPR: $0.isOneRMPR, isVolumePR: $0.isVolumePR,
+                                  isRepPR: $0.isRepPR, templateSetID: $0.templateSetID)
+                        }.sorted { ($0.order, $0.id.uuidString) < ($1.order, $1.id.uuidString) })
+              }.sorted { ($0.order, $0.sets.first?.id.uuidString ?? "") < ($1.order, $1.sets.first?.id.uuidString ?? "") })
     }
 }
 
@@ -168,13 +173,25 @@ public enum BackupRestore {
             context.delete(exercise)
             byName[name] = nil
         }
+        write(items, to: &byName, context: context)
+        return byName
+    }
+
+    /// Every exercise by name, `items` added to those in the store.
+    static func addExercises(_ items: [BackupPayload.ExerciseItem], context: ModelContext) throws -> [String: Exercise] {
+        var byName = Dictionary(try context.fetch(FetchDescriptor<Exercise>()).map { ($0.name, $0) }, uniquingKeysWith: { a, _ in a })
+        write(items, to: &byName, context: context)
+        return byName
+    }
+
+    private static func write(_ items: [BackupPayload.ExerciseItem], to byName: inout [String: Exercise], context: ModelContext) {
         for item in items {
-            let e = byName[item.name] ?? {
-                let new = Exercise(name: item.name, category: .machine, bodyPart: .other)
-                context.insert(new)
-                byName[item.name] = new
-                return new
-            }()
+            let e: Exercise
+            if let known = byName[item.name] { e = known } else {
+                e = Exercise(name: item.name, category: .machine, bodyPart: .other)
+                context.insert(e)
+                byName[item.name] = e
+            }
             e.id = item.id
             e.categoryRaw = item.category
             e.bodyPartRaw = item.bodyPart
@@ -187,10 +204,9 @@ public enum BackupRestore {
             e.libraryKey = item.libraryKey
             e.videoURL = item.videoURL
         }
-        return byName
     }
 
-    private static func restoreTemplates(_ items: [BackupPayload.TemplateItem], exercises: [String: Exercise], context: ModelContext) {
+    static func restoreTemplates(_ items: [BackupPayload.TemplateItem], exercises: [String: Exercise], context: ModelContext) {
         for t in items {
             let template = WorkoutTemplate(name: t.name, folderName: t.folderName, notes: t.notes, sortOrder: t.sortOrder,
                                            createdAt: t.createdAt, lastPerformedAt: t.lastPerformedAt)
@@ -211,7 +227,7 @@ public enum BackupRestore {
         }
     }
 
-    private static func restoreWorkout(_ w: BackupPayload.WorkoutItem, exercises: [String: Exercise], context: ModelContext) {
+    static func restoreWorkout(_ w: BackupPayload.WorkoutItem, exercises: [String: Exercise], context: ModelContext) {
         let workout = Workout(name: w.name, startedAt: w.startedAt, endedAt: w.endedAt, notes: w.notes, templateID: w.templateID)
         workout.id = w.id
         workout.pausedAt = w.pausedAt

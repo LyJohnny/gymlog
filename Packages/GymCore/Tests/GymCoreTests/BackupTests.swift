@@ -419,6 +419,13 @@ final class BackupTests: XCTestCase {
         XCTAssertEqual(keptAfterWriting(regular + pinned), regular + pinned.suffix(3))
     }
 
+    func testBackupsBeforeAnUpdateHaveTheirOwnSlot() {
+        let regular = (1...5).map { name(day(2026, 12, $0), 100 + $0) }
+        let deletes = (6...8).map { name(day(2026, 12, $0), 5, "aaaa1111", .beforeDelete) }
+        let imports = (9...12).map { name(day(2026, 12, $0), 6, "aaaa1111", .beforeImport) }
+        XCTAssertEqual(keptAfterWriting(regular + deletes + imports), regular + deletes + imports.suffix(1))
+    }
+
     func testAnotherInstallsBackupsAreNeverPruned() {
         let old = (1...9).map { name(day(2026, 12, $0), 1400, "01dph0ne") }
         let new = (10...20).map { name(day(2026, 12, $0), $0, "bbbb2222") }

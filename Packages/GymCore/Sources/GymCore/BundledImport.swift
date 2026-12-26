@@ -18,6 +18,8 @@ public enum BundledImport {
 
     /// SHA-256 of the last bundled file that was imported, and the `Date` text of its newest row.
     static let fileKey = "bundledImportFile", newestKey = "bundledImportNewest"
+    /// SHA-256 of the last bundled file that had nothing to do with what is in the store.
+    static let foreignKey = "bundledImportForeign"
     /// Builds before these keys existed all had the same file; this is its newest row.
     static let firstFileNewest = "2026-12-09 19:43:47"
 
@@ -32,38 +34,58 @@ public enum BundledImport {
 
     /// Nothing about the bundled file is remembered (tests that start over).
     public static func forget(_ defaults: UserDefaults) {
-        for key in [doneKey, startedKey, fileKey, newestKey] { defaults.removeObject(forKey: key) }
+        for key in [doneKey, startedKey] { defaults.removeObject(forKey: key) }
+        checkFileAgain(defaults)
+    }
+
+    /// Call before a backup replaces the store: it may hold an earlier history, so the next launch looks again.
+    public static func checkFileAgain(_ defaults: UserDefaults) {
+        for key in [fileKey, newestKey, foreignKey] { defaults.removeObject(forKey: key) }
+    }
+
+    private static func isPending(_ text: String, _ defaults: UserDefaults) -> Bool {
+        guard isDone(defaults) else { return false }
+        let file = fingerprint(text)
+        return defaults.string(forKey: fileKey) != file && defaults.string(forKey: foreignKey) != file
     }
 
     /// How many workouts of a changed bundled file are not in the store yet. 0 when it is the file imported last, when
     /// it brings nothing new, or when nothing from the earlier file is in the store ("Delete all data", or "Continue
     /// Without Importing"): what he removed never comes back by itself. Call off the main thread.
     public static func newWorkouts(_ text: String, container: ModelContainer, defaults: UserDefaults) throws -> Int {
-        guard isDone(defaults), defaults.string(forKey: fileKey) != fingerprint(text) else { return 0 }
-        return try update(text, container: container, defaults: defaults, dryRun: true)?.workouts ?? 0
-    }
-
-    /// Adds them, in one save together with their PR flags. The file is noted as imported only after that, so a kill at
-    /// any point leaves either nothing or everything, and running it again adds nothing. Nil when
-    /// there was nothing to do. Call off the main thread.
-    public static func addNew(_ text: String, container: ModelContainer, defaults: UserDefaults) throws -> ImportSummary? {
-        guard isDone(defaults), defaults.string(forKey: fileKey) != fingerprint(text) else { return nil }
-        return try update(text, container: container, defaults: defaults, dryRun: false)
-    }
-
-    private static func update(_ text: String, container: ModelContainer, defaults: UserDefaults,
-                               dryRun: Bool) throws -> ImportSummary? {
-        let update = StrongCSVImporter.Update(after: defaults.string(forKey: newestKey) ?? firstFileNewest, dryRun: dryRun)
+        guard isPending(text, defaults) else { return 0 }
         do {
-            let summary = try StrongCSVImporter.exclusively(container) { context in
-                guard try context.fetchCount(FetchDescriptor<Workout>()) > 0 else { throw StrongCSVImporter.Update.HistoryGone() }
-                return try StrongCSVImporter.run(text, context: context, timeZone: fileTimeZone, update: update)
-            }
-            if !dryRun || summary.workouts == 0 { markImported(text, newest: summary.newestDate, defaults) }
+            let context = ModelContext(container)
+            guard try context.fetchCount(FetchDescriptor<Workout>()) > 0 else { throw StrongCSVImporter.Update.HistoryGone() }
+            let summary = try StrongCSVImporter.run(text, context: context, timeZone: fileTimeZone, update: pendingUpdate(defaults, dryRun: true))
+            if summary.workouts == 0 { markImported(text, newest: summary.newestDate, defaults) }
+            return summary.workouts
+        } catch is StrongCSVImporter.Update.HistoryGone {
+            defaults.set(fingerprint(text), forKey: foreignKey)
+            return 0
+        }
+    }
+
+    /// Adds them, in one save together with their PR flags, never over an edit made meanwhile (`addSafely`). The file is
+    /// noted as imported only after that, so a kill at any point leaves either nothing or everything, and running it
+    /// again adds nothing. Nil when there was nothing to do.
+    public static func addNew(_ text: String, container: ModelContainer, defaults: UserDefaults) async throws -> ImportSummary? {
+        guard isPending(text, defaults) else { return nil }
+        do {
+            let update = pendingUpdate(defaults)
+            guard let summary = try await StrongCSVImporter.oneAtATime({
+                try await StrongCSVImporter.addSafely(text, into: container, timeZone: fileTimeZone, update: update)
+            }) else { return nil }
+            markImported(text, newest: summary.newestDate, defaults)
             return summary
         } catch is StrongCSVImporter.Update.HistoryGone {
-            return nil // not noted: a restored backup can bring the earlier file's workouts back
+            defaults.set(fingerprint(text), forKey: foreignKey)
+            return nil
         }
+    }
+
+    private static func pendingUpdate(_ defaults: UserDefaults, dryRun: Bool = false) -> StrongCSVImporter.Update {
+        .init(after: defaults.string(forKey: newestKey) ?? firstFileNewest, dryRun: dryRun)
     }
 
     public static func isDone(_ defaults: UserDefaults) -> Bool { defaults.bool(forKey: doneKey) }

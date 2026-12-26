@@ -45,10 +45,12 @@ public enum Stats {
 
     /// Recomputes every set's PR flags in one chronological pass over finished workouts, then saves.
     public static func recomputePRs(in context: ModelContext) throws {
-        let workouts = try context.fetch(FetchDescriptor<Workout>(
-            predicate: #Predicate { $0.endedAt != nil }, sortBy: [SortDescriptor(\.startedAt)]))
-        computePRs(workouts)
+        computePRs(try finishedWorkouts(in: context))
         try context.save()
+    }
+
+    static func finishedWorkouts(in context: ModelContext) throws -> [Workout] {
+        try context.fetch(FetchDescriptor<Workout>(predicate: #Predicate { $0.endedAt != nil }, sortBy: [SortDescriptor(\.startedAt)]))
     }
 
     /// Sets PR flags on `workouts` (must be sorted by start). A set is a PR when it strictly beats every earlier set
@@ -85,15 +87,22 @@ public enum Stats {
     /// Flags each set of one exercise entry against the records so far, then adds it to them.
     private static func flagPRs(in entry: WorkoutExercise, assisted: Bool, records rec: inout ExerciseRecords) {
         for set in entry.sortedSets {
-            set.isWeightPR = false; set.isOneRMPR = false; set.isVolumePR = false; set.isRepPR = false
+            var weight = false, oneRM = false, volume = false, repPR = false
+            defer {
+                // Only what differs: a set that is written to is saved whole, over an edit made meanwhile elsewhere.
+                if set.isWeightPR != weight { set.isWeightPR = weight }
+                if set.isOneRMPR != oneRM { set.isOneRMPR = oneRM }
+                if set.isVolumePR != volume { set.isVolumePR = volume }
+                if set.isRepPR != repPR { set.isRepPR = repPR }
+            }
             guard counts(set), let reps = set.reps else { continue }
             let w = set.weight ?? 0
             if !assisted, w > 0 {
-                if w > (rec.maxWeight ?? 0) { set.isWeightPR = true }
-                if let e = oneRepMax(weight: w, reps: reps), e > (rec.bestOneRM ?? 0) { set.isOneRMPR = true }
-                if set.volume > (rec.maxVolume ?? 0) { set.isVolumePR = true }
+                if w > (rec.maxWeight ?? 0) { weight = true }
+                if let e = oneRepMax(weight: w, reps: reps), e > (rec.bestOneRM ?? 0) { oneRM = true }
+                if set.volume > (rec.maxVolume ?? 0) { volume = true }
             }
-            if reps > (rec.bestRepsByWeight[w] ?? 0) { set.isRepPR = true }
+            if reps > (rec.bestRepsByWeight[w] ?? 0) { repPR = true }
             rec.add(set)
         }
     }

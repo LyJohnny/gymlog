@@ -24,6 +24,17 @@ final class BundledUpdateUITests: GymLogUITestCase {
             .write(to: Self.shotsDir.appendingPathComponent("refine2-A-\(name).png"))
     }
 
+    /// Read when the screen opens, so it is opened again until it shows `text`.
+    private func waitForCount(_ text: String, _ timeout: TimeInterval = 30) {
+        openExport()
+        XCTAssert(waitUntil(timeout) {
+            if self.exportCount.contains(text) { return true }
+            self.app.navigationBars["Export data"].buttons.firstMatch.tap()
+            self.wait(self.app.buttons["exportData"], 10).tap()
+            return self.el("exportCount").waitForExistence(timeout: 5) && self.exportCount.contains(text)
+        }, exportCount)
+    }
+
     private var exportCount: String { (el("exportCount").value as? String ?? "") + el("exportCount").label }
 
     func testUpdateAddsTheNewWorkoutsOnce() {
@@ -35,9 +46,31 @@ final class BundledUpdateUITests: GymLogUITestCase {
             open("keep")
             tabButton("history").tap()
             XCTAssert(app.staticTexts["Cable Lateral Raise"].firstMatch.waitForExistence(timeout: 30))
-            openExport()
-            XCTAssert(waitUntil(20) { self.exportCount.contains("1,358") }, exportCount)
+            waitForCount("1,358")
         }
+    }
+
+    /// Going back to the backup from before the update: the new workouts are added to it again.
+    func testRestoringTheBackupFromBeforeTheUpdateAddsThemAgain() {
+        app = XCUIApplication()
+        let phoneOnly = ["-gymlogCloud", "off"]
+        app.launchArguments = ["-gymlogProvisionalNotifications", "YES", "-gymlogTestStore", "fresh", "-gymlogFirstRun", "YES",
+                               "-gymlogOldBundle", "YES", "-gymlogCloudClear", "YES"] + phoneOnly
+        app.launch()
+        wait(app.buttons["firstRunImport"], 30).tap()
+        XCTAssert(tabButton("start").waitForExistence(timeout: 240))
+        open("keep", phoneOnly)
+        waitForCount("1,358")
+        app.navigationBars["Export data"].buttons.firstMatch.tap()
+        for _ in 0..<8 where !app.buttons["restoreFromBackup"].isHittable { app.swipeDown() }
+        app.buttons["restoreFromBackup"].tap()
+        let row = app.buttons.matching(identifier: "backupRow").matching(NSPredicate(format: "label CONTAINS 'Before import'")).firstMatch
+        wait(row, 15)
+        XCTAssert(row.label.contains("1,349 workouts"), row.label)
+        row.tap()
+        wait(app.buttons["confirmRestore"], 10).tap()
+        wait(el("backupBanner").firstMatch, 60)
+        waitForCount("1,358")
     }
 
     func testDeletedHistoryDoesNotComeBackWithAnUpdate() {

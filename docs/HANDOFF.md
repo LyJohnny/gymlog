@@ -418,7 +418,8 @@ the plus on the Start tab "makes me think its something for like adding a new th
   `GymStore.configuration(url:)`.
 - **Pruning rule**, per folder and only for backups made by this installation. Kept: the one with the most workouts,
   however old; the newest 5 regular ones; the largest of this month and of each of the 6 months before; the newest 3
-  taken before a restore or a delete-all; the one just written. Order is by sequence number, not by the clock.
+  taken before a restore or a delete-all; the newest one taken before an app update added workouts ("Before import",
+  own slot); the one just written. Order is by sequence number, not by the clock.
 - **Restore replaces the whole store while the app runs.** `SharedStoreAccess.isReplacing` stops lock-screen and
   notification buttons, the watch bridge holds watch commands (`storeWillBeReplaced`), then `AppBoot.reopen()` opens a
   new container and session, and the bridge replays what it held. The old `WorkoutSession` stays in memory after a
@@ -469,3 +470,22 @@ Left as is
 - Agent worktrees and branches under `.claude/worktrees/` are merged and can be removed when Johnny says so.
 
 Next: iCloud backup on (when Johnny says "iCloud is on"), then `docs/PLAN-FEATURES-1.md` (gym visits, progression hints, PR moments). Tool: Claude Code.
+
+### Bundled history updates and CSV export (2026-12-26)
+- **New rows in `data/strong_workouts.csv` reach an installed app by themselves**, once, about 2 s after launch: `BundledImport`
+  compares the file's hash, saves a "Before import" backup and adds only workouts newer than the last row of the file imported
+  before. Strong only appends, so older rows are never added. Nothing is added when nothing of the earlier file is in the store.
+- **The CSV has no time zone.** The bundled file is read as US Eastern (`BundledImport.fileTimeZone`). Matching works in any zone:
+  same sets, and starts that differ by whole quarter hours (`StrongCSVImporter.matches`).
+- **Lesson: a SwiftData save writes whole rows.** A background context that read an exercise before he renamed it wrote the old
+  name back. Imports of up to 100 new workouts are now rehearsed in the background and written by the main context in one short
+  save, only if nothing was saved meanwhile (`addSafely`). Do the same for any other background write.
+- **Known edges, left as is**
+  - A manual import of more than 100 new workouts still writes from a background context: an edit saved while it runs can be lost.
+  - A phone that first imported in another zone keeps those starts; the new rows have the true Eastern moment.
+  - Restoring a backup checks the bundled file again, so a December 10-11 workout he had deleted before making that backup is
+    added again.
+  - The same workout logged in both apps with any difference in the sets shows up twice.
+  - A GymLog workout with the same sets whose start is an exact number of quarter hours from a Strong row (to the second, so in
+    practice only after editing its start) counts as that row, which is then not imported.
+  - The CSV cannot hold workouts without sets, templates, measurements or photos.

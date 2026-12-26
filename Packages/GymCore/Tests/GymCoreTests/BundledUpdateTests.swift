@@ -34,13 +34,13 @@ let firstBundledCSV = bundledCSV.split(separator: "\n").filter { $0.hasPrefix("D
     }
 
     @Test(arguments: [newYork, losAngeles, TimeZone(identifier: "Asia/Kolkata")!])
-    func addsExactlyTheNineNewOnesWhateverTheZoneOfTheFirstImport(_ zone: TimeZone) throws {
+    func addsExactlyTheNineNewOnesWhateverTheZoneOfTheFirstImport(_ zone: TimeZone) async throws {
         let (container, defaults) = try phone(zone)
         let before = try workouts(container).map(\.startedAt)
         #expect(before.count == 1349)
         #expect(try BundledImport.newWorkouts(bundledCSV, container: container, defaults: defaults) == 9)
         #expect(try workouts(container).count == 1349) // only counted
-        let summary = try #require(try BundledImport.addNew(bundledCSV, container: container, defaults: defaults))
+        let summary = try #require(try await BundledImport.addNew(bundledCSV, container: container, defaults: defaults))
         #expect(summary.workouts == 9 && summary.sets == 39 && summary.exercises == 0 && summary.templates == 0)
         let after = try workouts(container)
         #expect(after.count == 1358)
@@ -50,15 +50,15 @@ let firstBundledCSV = bundledCSV.split(separator: "\n").filter { $0.hasPrefix("D
         #expect(after.last?.startedAt == df.date(from: "2026-12-11 19:33:20"))
 
         // Again: nothing, also when the note of it is lost.
-        #expect(try BundledImport.addNew(bundledCSV, container: container, defaults: defaults) == nil)
+        #expect(try await BundledImport.addNew(bundledCSV, container: container, defaults: defaults) == nil)
         #expect(try BundledImport.newWorkouts(bundledCSV, container: container, defaults: try done()) == 0)
-        #expect(try BundledImport.addNew(bundledCSV, container: container, defaults: try done())?.workouts == 0)
+        #expect(try await BundledImport.addNew(bundledCSV, container: container, defaults: try done())?.workouts == 0)
         #expect(try workouts(container).count == 1358)
     }
 
-    @Test func prFlagsAndTemplateDatesAreAsAfterACleanImport() throws {
+    @Test func prFlagsAndTemplateDatesAreAsAfterACleanImport() async throws {
         let (container, defaults) = try phone(newYork)
-        _ = try BundledImport.addNew(bundledCSV, container: container, defaults: defaults)
+        _ = try await BundledImport.addNew(bundledCSV, container: container, defaults: defaults)
         let clean = try GymStore.makeContainer(inMemory: true)
         _ = try StrongCSVImporter.run(bundledCSV, context: ModelContext(clean), timeZone: newYork)
         #expect(try flags(workouts(container)) == flags(workouts(clean)))
@@ -86,51 +86,55 @@ let firstBundledCSV = bundledCSV.split(separator: "\n").filter { $0.hasPrefix("D
         #expect(try count(Workout.self, context) == 1358)
     }
 
-    @Test func deletedDataStaysDeleted() throws {
+    @Test func deletedDataStaysDeleted() async throws {
         // Everything deleted.
         let (container, defaults) = try phone(newYork)
         let context = ModelContext(container)
         try DataReset.deleteAll(context: context, photosDirectory: URL.temporaryDirectory.appending(path: "none-\(UUID())"))
         #expect(try BundledImport.newWorkouts(bundledCSV, container: container, defaults: defaults) == 0)
-        #expect(try BundledImport.addNew(bundledCSV, container: container, defaults: defaults) == nil)
+        #expect(try await BundledImport.addNew(bundledCSV, container: container, defaults: defaults) == nil)
         #expect(try count(Workout.self, context) == 0)
 
         // Everything deleted, then he logged something himself.
         let own = Workout(name: "Mine", startedAt: Date(timeIntervalSince1970: 1_797_000_000), endedAt: Date(timeIntervalSince1970: 1_797_000_600))
         context.insert(own)
         try context.save()
-        #expect(try BundledImport.addNew(bundledCSV, container: container, defaults: defaults) == nil)
+        #expect(try await BundledImport.addNew(bundledCSV, container: container, defaults: defaults) == nil)
         #expect(try count(Workout.self, context) == 1)
 
+        // Noted for this file: the next launches do not go through it again.
+        #expect(defaults.string(forKey: BundledImport.foreignKey) == BundledImport.fingerprint(bundledCSV))
+
         // A backup with the earlier history is restored later: now the new ones belong.
+        BundledImport.checkFileAgain(defaults)
         _ = try StrongCSVImporter.run(firstBundledCSV, context: context, timeZone: newYork)
-        #expect(try BundledImport.addNew(bundledCSV, container: container, defaults: defaults)?.workouts == 9)
+        #expect(try await BundledImport.addNew(bundledCSV, container: container, defaults: defaults)?.workouts == 9)
     }
 
-    @Test func singleDeletedWorkoutsDoNotComeBack() throws {
+    @Test func singleDeletedWorkoutsDoNotComeBack() async throws {
         let (container, defaults) = try phone(losAngeles)
         let context = ModelContext(container)
         for w in try context.fetch(FetchDescriptor<Workout>(sortBy: [SortDescriptor(\.startedAt)])).prefix(3) { context.delete(w) }
         try context.save()
-        #expect(try BundledImport.addNew(bundledCSV, container: container, defaults: defaults)?.workouts == 9)
+        #expect(try await BundledImport.addNew(bundledCSV, container: container, defaults: defaults)?.workouts == 9)
         #expect(try count(Workout.self, context) == 1355)
     }
 
-    @Test func neverRunsBeforeTheFirstImportAndNotAfterAFreshOne() throws {
+    @Test func neverRunsBeforeTheFirstImportAndNotAfterAFreshOne() async throws {
         let container = try GymStore.makeContainer(inMemory: true)
         let defaults = try #require(UserDefaults(suiteName: "bundle-\(UUID())"))
-        #expect(try BundledImport.addNew(bundledCSV, container: container, defaults: defaults) == nil)
+        #expect(try await BundledImport.addNew(bundledCSV, container: container, defaults: defaults) == nil)
         #expect(try workouts(container).isEmpty)
         #expect(try BundledImport.runIfNeeded(bundledCSV, context: ModelContext(container), defaults: defaults)?.workouts == 1358)
-        #expect(try BundledImport.addNew(bundledCSV, container: container, defaults: defaults) == nil)
+        #expect(try await BundledImport.addNew(bundledCSV, container: container, defaults: defaults) == nil)
         // The next, longer file: only its new row, though the store never saw the note of builds before.
         let next = bundledCSV + "2026-12-20 10:00:00,\"Legs\",10m,\"Leg Curls\",1,50.0,10.0,0,0.0,\"\",\"\",\n"
-        #expect(try BundledImport.addNew(next, container: container, defaults: defaults)?.workouts == 1)
+        #expect(try await BundledImport.addNew(next, container: container, defaults: defaults)?.workouts == 1)
         #expect(try workouts(container).count == 1359)
     }
 
     /// Killed before the save or right after it: at no point is there half an update, whatever the size.
-    @Test func updateIsOneSave() throws {
+    @Test func updateIsOneSave() async throws {
         let (container, defaults) = try phone(newYork, csv: String(firstBundledCSV.split(separator: "\n").prefix(200).joined(separator: "\n")))
         defaults.set("2024-04-01 00:00:00", forKey: BundledImport.newestKey)
         final class Seen: @unchecked Sendable { var counts: [Int] = [] }
@@ -140,15 +144,15 @@ let firstBundledCSV = bundledCSV.split(separator: "\n").filter { $0.hasPrefix("D
             seen.counts.append((try? ModelContext(container).fetchCount(FetchDescriptor<Workout>())) ?? -1)
         }
         defer { NotificationCenter.default.removeObserver(token) }
-        let added = try #require(try BundledImport.addNew(bundledCSV, container: container, defaults: defaults)).workouts
+        let added = try #require(try await BundledImport.addNew(bundledCSV, container: container, defaults: defaults)).workouts
         #expect(added > 1000)
         #expect(seen.counts == [before + added])
     }
 
-    @Test func badRowChangesNothing() throws {
+    @Test func badRowChangesNothing() async throws {
         let (container, defaults) = try phone(newYork)
-        #expect(throws: StrongCSVError.self) {
-            try BundledImport.addNew(bundledCSV + "someday,A,8m,B,1,10,5,0,0,,,\n", container: container, defaults: defaults)
+        await #expect(throws: StrongCSVError.self) {
+            try await BundledImport.addNew(bundledCSV + "someday,A,8m,B,1,10,5,0,0,,,\n", container: container, defaults: defaults)
         }
         #expect(try workouts(container).count == 1349)
     }
@@ -156,7 +160,7 @@ let firstBundledCSV = bundledCSV.split(separator: "\n").filter { $0.hasPrefix("D
     @Test func twoImportsAtOnceAddOnce() async throws {
         let (container, defaults) = try phone(newYork)
         async let manual = StrongCSVImporter.importCSV(bundledCSV, into: container, timeZone: losAngeles)
-        async let update = Task.detached { try BundledImport.addNew(bundledCSV, container: container, defaults: defaults) }.value
+        async let update = BundledImport.addNew(bundledCSV, container: container, defaults: defaults)
         let added = try await manual.workouts + (update?.workouts ?? 0)
         #expect(added == 9)
         #expect(try workouts(container).count == 1358)
@@ -164,28 +168,110 @@ let firstBundledCSV = bundledCSV.split(separator: "\n").filter { $0.hasPrefix("D
 
     // MARK: Logged in GymLog at the same time
 
-    @Test func workoutLoggedInGymLogAtTheSameTimeIsNotDoubled() throws {
+    /// Only the very same sets count as the same workout. Anything else is added: he can delete a double, but would
+    /// never notice a missing one.
+    @Test func onlyTheSameSetsLoggedInGymLogAreLeftOut() async throws {
         let (container, defaults) = try phone(newYork)
         let context = ModelContext(container)
         let df = StrongColumns.dateFormatter(newYork)
-        func log(_ start: String, _ exercise: String, minutes: Double) throws {
+        let strong = try makeContext()
+        _ = try StrongCSVImporter.run(bundledCSV, context: strong, timeZone: newYork)
+        func log(_ start: String, _ exercise: String, minutes: Double, sets: [(Double, Int)]) throws {
             let e = try #require(try context.fetch(FetchDescriptor<Exercise>()).first { $0.name == exercise })
             let from = try #require(df.date(from: start))
             let w = Workout(name: "In GymLog", startedAt: from, endedAt: from.addingTimeInterval(minutes * 60))
             context.insert(w)
             let entry = WorkoutExercise(order: 0, exercise: e)
             w.entries.append(entry)
-            entry.sets.append(SetEntry(order: 0, weight: 85, reps: 11, completedAt: from.addingTimeInterval(40)))
+            for (i, s) in sets.enumerated() {
+                entry.sets.append(SetEntry(order: i, weight: s.0, reps: s.1, completedAt: from.addingTimeInterval(40 * Double(i + 1))))
+            }
         }
-        try log("2026-12-10 18:55:00", "Seated Row (Cable)", minutes: 10)   // during "Cable Row": skipped
-        try log("2026-12-10 19:10:00", "Leg Extension (Machine)", minutes: 5)             // during another exercise: both stay
-        try log("2026-12-10 21:00:00", "Face Pull (Cable)", minutes: 5)     // same exercise, later: both stay
+        func setsInStrong(_ start: String) throws -> [(Double, Int)] {
+            let date = try #require(df.date(from: start))
+            let w = try #require(try strong.fetch(FetchDescriptor<Workout>(predicate: #Predicate { $0.startedAt == date })).first)
+            return w.sortedEntries[0].sortedSets.map { ($0.weight ?? 0, $0.reps ?? 0) }
+        }
+        // "Cable Row", logged in both apps: the only one left out.
+        try log("2026-12-10 18:55:00", "Seated Row (Cable)", minutes: 10, sets: setsInStrong("2026-12-10 18:53:10"))
+        // The verifier's case: one light set during "Lateral Pulldown".
+        try log("2026-12-10 19:41:00", "Lat Pulldown (Cable)", minutes: 1, sets: [(5, 10)])
+        // All but the last set of "Cable Face Pull".
+        try log("2026-12-10 19:21:00", "Face Pull (Cable)", minutes: 5, sets: setsInStrong("2026-12-10 19:20:25").dropLast())
+        // The same sets as "Preacher Curls", hours later.
+        try log("2026-12-11 23:00:00", "Preacher Curl (Machine)", minutes: 5, sets: setsInStrong("2026-12-11 19:24:58"))
         try context.save()
         #expect(try BundledImport.newWorkouts(bundledCSV, container: container, defaults: defaults) == 8)
-        let summary = try #require(try BundledImport.addNew(bundledCSV, container: container, defaults: defaults))
-        #expect(summary.workouts == 8 && summary.skipped == 1350)
-        #expect(try BundledImport.addNew(bundledCSV, container: container, defaults: try done())?.workouts == 0)
-        #expect(try count(Workout.self, context) == 1349 + 3 + 8)
+        let summary = try #require(try await BundledImport.addNew(bundledCSV, container: container, defaults: defaults))
+        #expect(summary.workouts == 8 && summary.skipped == 1349 && summary.covered == 1)
+        #expect(summary.text == "Added 8 workouts, skipped 1,349 already imported and 1 also logged in GymLog")
+        #expect(try await BundledImport.addNew(bundledCSV, container: container, defaults: done())?.workouts == 0)
+        #expect(try workouts(container).count == 1349 + 4 + 8)
+        let names = try workouts(container).suffix(12).map(\.name)
+        #expect(names.contains("Lateral Pulldown") && names.contains("Cable Face Pull (rear delts)") && !names.contains("Cable Row"))
+    }
+
+    // MARK: Edits while it runs
+
+    /// A real store file and real threads: what he saves on the main context while the import runs stays.
+    @Test(arguments: [0.05, 0.3, 0.8, 1.3], [true, false]) @MainActor
+    func editsDuringTheImportWin(_ delay: Double, _ manual: Bool) async throws {
+        let folder = URL.temporaryDirectory.appending(path: "race-\(UUID())")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let container = try ModelContainer(for: GymStore.schema, configurations: GymStore.configuration(url: folder.appending(path: "a.store")))
+        _ = try StrongCSVImporter.run(firstBundledCSV, context: ModelContext(container), timeZone: newYork)
+        let defaults = try done(), main = container.mainContext
+        let all = try main.fetch(FetchDescriptor<Workout>(sortBy: [SortDescriptor(\.startedAt)]))
+        let exercise = try #require(try main.fetch(FetchDescriptor<Exercise>()).first { $0.name == "Lat Pulldown (Cable)" })
+        // Its first workout, so that every later one gets other PR flags too.
+        let set = try #require(all.first { $0.sortedEntries[0].exercise === exercise }).sortedEntries[0].sortedSets[0]
+        let template = try #require(try main.fetch(FetchDescriptor<WorkoutTemplate>()).first { $0.sortedExercises.first?.exercise === exercise })
+        let job = Task.detached {
+            manual ? try await StrongCSVImporter.importCSV(bundledCSV, into: container, timeZone: newYork).workouts
+                : try await BundledImport.addNew(bundledCSV, container: container, defaults: defaults)?.workouts
+        }
+        try await Task.sleep(for: .seconds(delay))
+        set.weight = 555
+        exercise.name = "Pulldown"
+        exercise.pinnedNote = "Seat 4"
+        template.name = "My pulldown"
+        try main.save()
+        let setID = set.id, exerciseID = exercise.id, templateID = template.id
+        #expect(try await job.value == 9)
+
+        let fresh = ModelContext(container)
+        #expect(try fresh.fetch(FetchDescriptor<SetEntry>(predicate: #Predicate { $0.id == setID })).first?.weight == 555)
+        let stored = try #require(try fresh.fetch(FetchDescriptor<Exercise>(predicate: #Predicate { $0.id == exerciseID })).first)
+        #expect(stored.name == "Pulldown" && stored.pinnedNote == "Seat 4")
+        #expect(try fresh.fetch(FetchDescriptor<WorkoutTemplate>(predicate: #Predicate { $0.id == templateID })).first?.name == "My pulldown")
+        #expect(try count(Workout.self, fresh) == 1358 && count(Exercise.self, fresh) == 21)
+        #expect(stored.workoutEntries.contains { $0.workout?.startedAt == StrongColumns.dateFormatter(newYork).date(from: "2026-12-10 19:32:49") })
+    }
+
+    @Test func recomputingUnchangedFlagsWritesNothing() throws {
+        let (container, _) = try phone(newYork)
+        let context = ModelContext(container)
+        context.autosaveEnabled = false
+        Stats.computePRs(try Stats.finishedWorkouts(in: context))
+        #expect(context.changedModelsArray.isEmpty)
+    }
+
+    // MARK: Restored backup
+
+    @Test func restoringAnEarlierBackupAfterTheUpdateChecksAgain() async throws {
+        let (container, defaults) = try phone(newYork)
+        let name = "bundle-restore-\(UUID())"
+        let around = BackupSurroundings(photosDirectory: URL.temporaryDirectory.appending(path: name),
+                                        sharedDefaults: try #require(UserDefaults(suiteName: name)), appDefaults: try #require(UserDefaults(suiteName: name + "-app")))
+        let earlier = try BackupExport.payload(context: ModelContext(container), surroundings: around)
+        #expect(try await BundledImport.addNew(bundledCSV, container: container, defaults: defaults)?.workouts == 9)
+        BundledImport.checkFileAgain(defaults) // `BackupCenter.restore`
+        try BackupRestore.apply(earlier, to: container, surroundings: around)
+        #expect(try workouts(container).count == 1349)
+        #expect(try BundledImport.newWorkouts(bundledCSV, container: container, defaults: defaults) == 9)
+        #expect(try await BundledImport.addNew(bundledCSV, container: container, defaults: defaults)?.workouts == 9)
+        #expect(try await BundledImport.addNew(bundledCSV, container: container, defaults: defaults) == nil)
+        #expect(try workouts(container).count == 1358)
     }
 
     @Test func onlyPartlyCoveredWorkoutIsKept() throws {
