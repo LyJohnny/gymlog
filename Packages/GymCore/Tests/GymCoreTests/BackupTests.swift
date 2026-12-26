@@ -174,7 +174,7 @@ final class BackupTests: XCTestCase {
         _ = try StrongCSVImporter.run(csv, context: context)
         try ExerciseLibrary.seed(into: context)
         let before = try p.payload()
-        XCTAssertEqual(before.counts.workouts, 1349)
+        XCTAssertEqual(before.counts.workouts, 1358)
         XCTAssertGreaterThan(before.counts.sets, 5000)
         let data = try file(before)
         print("[backup] real history: \(data.count) bytes, \(before.counts)")
@@ -188,7 +188,7 @@ final class BackupTests: XCTestCase {
         try p.restore(decoded)
         XCTAssertTrue(try p.payload().json() == before.json(), "second restore differs")
         let c = ModelContext(p.container)
-        XCTAssertEqual(try c.fetchCount(FetchDescriptor<Workout>()), 1349)
+        XCTAssertEqual(try c.fetchCount(FetchDescriptor<Workout>()), 1358)
         XCTAssertEqual(try c.fetchCount(FetchDescriptor<SetEntry>()), before.counts.sets)
         XCTAssertEqual(try ExerciseLibrary.seed(into: c), 0, "seeding after a restore adds nothing")
         // The bundled import after a restore adds nothing either.

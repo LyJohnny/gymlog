@@ -50,7 +50,7 @@ public struct BackupCounts: Codable, Equatable, Sendable {
 
 /// Why a backup was made. The two "before" kinds are pinned: see `BackupRetention`.
 public enum BackupKind: String, Codable, Equatable, Hashable, Sendable {
-    case regular, beforeDelete = "before-delete", beforeRestore = "before-restore"
+    case regular, beforeDelete = "before-delete", beforeRestore = "before-restore", beforeImport = "before-import"
     public var isPinned: Bool { self != .regular }
 }
 

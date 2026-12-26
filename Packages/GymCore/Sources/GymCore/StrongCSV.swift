@@ -6,10 +6,12 @@ public struct ImportSummary: Equatable, Sendable {
     public var sets = 0
     public var exercises = 0
     public var templates = 0
-    /// Workouts already in the store (matched on start time to the whole second).
+    /// Workouts not added: already in the store, or logged in GymLog at the same time (`StrongCSVImporter`).
     public var skipped = 0
     /// CSV rows dropped because they had no exercise name.
     public var skippedRows = 0
+    /// The newest `Date` text in the file (local time, sorts as text).
+    var newestDate = ""
     public init() {}
 }
 
@@ -46,25 +48,45 @@ extension Workout {
         Date(timeIntervalSince1970: date.timeIntervalSince1970.rounded(.down))
     }
 
-    /// Import match key: the start second. Two real workouts cannot start in the same second, and leaving the name
-    /// out means a renamed workout still matches.
+    /// The start second. Two real workouts cannot start in the same second.
     var importKey: Int64 { Int64(startedAt.timeIntervalSince1970.rounded(.down)) }
 }
 
-/// Imports Strong's classic CSV export (comma separated, lb, columns read by header name). Idempotent: a workout whose
-/// start second is already in the store is skipped.
+/// Imports Strong's classic CSV export (comma separated, lb, columns read by header name). Idempotent: a workout
+/// already in the store is skipped, in whatever time zone it was imported.
 ///
-/// Known limitation: the CSV has local wall-clock times with no zone. Re-importing after the device's time zone
-/// changed shifts every start, so those workouts no longer match and are added again. Not solved on purpose.
+/// The CSV has local wall-clock times with no zone, so the same row gives another instant when the phone's zone
+/// changed in between. A row is the same workout as a stored one (`matches`) when
+/// 1. the sets are the same and the starts are equal, or differ by what two time zones can differ by, to the second;
+/// 2. or the start is equal in the zone its neighbours in the file matched in (a workout edited after the import).
+/// A row is also skipped when GymLog itself logged those exercises during that time (both apps running at once).
 public enum StrongCSVImporter {
     /// Imports on a background ModelContext. `progress` (0...1) is called off the main thread.
     public static func importCSV(_ text: String, into container: ModelContainer, timeZone: TimeZone = .current,
                                  progress: @escaping @Sendable (Double) -> Void = { _ in }) async throws -> ImportSummary {
         try await Task.detached(priority: .userInitiated) {
+            try exclusively(container) { try run(text, context: $0, timeZone: timeZone, progress: progress) }
+        }.value
+    }
+
+    private static let gate = NSLock()
+    /// One import at a time: two at once would each miss what the other is adding.
+    static func exclusively<T>(_ container: ModelContainer, _ work: (ModelContext) throws -> T) throws -> T {
+        try gate.withLock {
             let context = ModelContext(container)
             context.autosaveEnabled = false
-            return try run(text, context: context, timeZone: timeZone, progress: progress)
-        }.value
+            return try work(context)
+        }
+    }
+
+    /// Adding only what is new in a later version of a file imported before (`BundledImport`).
+    struct Update {
+        /// `Date` text of the newest row of the earlier version: rows up to it are matched, never added.
+        let after: String
+        /// Only count what would be added.
+        var dryRun = false
+        /// Nothing of the earlier version is in the store: it was deleted on purpose, or never imported.
+        struct HistoryGone: Error {}
     }
 
     private struct Row {
@@ -82,8 +104,12 @@ public enum StrongCSVImporter {
 
     private struct Group {
         let date: Date
+        let dateText: String
+        /// The written time as if it were UTC, in seconds.
+        let wall: Int64
         let name: String
         var blocks: [Block] = []
+        var second: Int64 { Int64(date.timeIntervalSince1970.rounded(.down)) }
         var key: String { blocks.map(\.name).joined(separator: "\n") }
     }
 
@@ -95,8 +121,8 @@ public enum StrongCSVImporter {
 
     /// `interruptAfter` (tests only) saves and throws `CancellationError` once that many workouts were added,
     /// standing in for the app being killed mid-import.
-    static func run(_ text: String, context: ModelContext, timeZone: TimeZone, interruptAfter: Int?,
-                    progress: (Double) -> Void = { _ in }) throws -> ImportSummary {
+    static func run(_ text: String, context: ModelContext, timeZone: TimeZone, interruptAfter: Int? = nil,
+                    update: Update? = nil, progress: (Double) -> Void = { _ in }) throws -> ImportSummary {
         let rows = CSV.parse(text.hasPrefix("\u{FEFF}") ? String(text.dropFirst()) : text)
         guard let header = rows.first?.map({ $0.trimmingCharacters(in: .whitespaces) }) else {
             throw StrongCSVError.unsupportedLayout("the file is empty")
@@ -118,6 +144,10 @@ public enum StrongCSVImporter {
         }
         func number(_ row: Row, _ column: String) -> Double? { Double(value(row, column)) }
 
+        func duration(_ g: Group) -> TimeInterval {
+            ValueLimits.valid(Fmt.parseStrongDuration(value(g.blocks[0].rows[0], "Duration")), ValueLimits.duration) ?? 0
+        }
+
         var summary = ImportSummary()
 
         // 1. Group rows into workouts (Date + trimmed name) and exercise blocks, preserving order.
@@ -138,7 +168,9 @@ public enum StrongCSVImporter {
             let name = rawName.isEmpty ? "Workout" : rawName
             let key = "\(dateText)|\(name)"
             let gi = groupIndex[key] ?? {
-                groups.append(Group(date: date, name: name))
+                let wall = wallClock.date(from: dateText) ?? date
+                groups.append(Group(date: date, dateText: dateText, wall: Int64(wall.timeIntervalSince1970), name: name))
+                summary.newestDate = max(summary.newestDate, dateText)
                 groupIndex[key] = groups.count - 1
                 return groups.count - 1
             }()
@@ -160,22 +192,36 @@ public enum StrongCSVImporter {
         // 2. Which workouts are new. Matched ones also tell us which stored exercise each CSV name became, so a
         //    renamed exercise keeps being used (by identity) instead of the old name creating a duplicate.
         let stored = try context.fetch(FetchDescriptor<Workout>())
-        let storedByKey = Dictionary(stored.map { ($0.importKey, $0) }, uniquingKeysWith: { a, _ in a })
         let namesBefore = Set(stored.map(\.name))
         var exercises = Dictionary(try context.fetch(FetchDescriptor<Exercise>()).map { ($0.name.lowercased(), $0) },
                                    uniquingKeysWith: { a, _ in a })
-        var newGroups: [Group] = []
-        for g in groups {
-            guard let match = storedByKey[Int64(g.date.timeIntervalSince1970.rounded(.down))] else {
-                newGroups.append(g)
-                continue
-            }
-            summary.skipped += 1
+        let setsOf = groups.map { g in g.blocks.map { parseSets($0.rows, value: value, number: number) } }
+        let matched = matches(groups, sets: setsOf, stored: stored)
+        for (gi, match) in matched {
             let entries = match.sortedEntries
-            guard entries.count == g.blocks.count else { continue }
-            for (block, entry) in zip(g.blocks, entries) {
+            guard entries.count == groups[gi].blocks.count else { continue }
+            for (block, entry) in zip(groups[gi].blocks, entries) {
                 if let e = entry.exercise, exercises[block.name.lowercased()] == nil { exercises[block.name.lowercased()] = e }
             }
+        }
+        if let update, !matched.keys.contains(where: { groups[$0].dateText <= update.after }) { throw Update.HistoryGone() }
+        let claimed = Set(matched.values.map(\.persistentModelID))
+        let loggedHere = stored.filter { !claimed.contains($0.persistentModelID) && wasLoggedHere($0) }
+        var newGroups: [(group: Group, sets: [[ParsedSet]])] = []
+        for (gi, g) in groups.enumerated() {
+            if matched[gi] != nil {
+                summary.skipped += 1
+            } else if let update, g.dateText <= update.after {
+                continue // in the earlier version and no longer in the store: he deleted it
+            } else if isCovered(g, end: g.date.addingTimeInterval(duration(g)), by: loggedHere, exercises: exercises) {
+                summary.skipped += 1
+            } else {
+                newGroups.append((g, setsOf[gi]))
+            }
+        }
+        if update?.dryRun == true {
+            summary.workouts = newGroups.count
+            return summary
         }
 
         // 3. Exercises (existing + created on the fly).
@@ -199,7 +245,7 @@ public enum StrongCSVImporter {
             if templateIDByKey[key] == nil { templateIDByKey[key] = t.id }
         }
         var newestByName: [String: Group] = [:]
-        for g in newGroups where !namesBefore.contains(g.name) {
+        for (g, _) in newGroups where !namesBefore.contains(g.name) {
             if let cur = newestByName[g.name], cur.date >= g.date { continue }
             newestByName[g.name] = g
         }
@@ -227,18 +273,20 @@ public enum StrongCSVImporter {
         }
 
         // 5. New workouts.
-        for (i, g) in newGroups.enumerated() {
-            let first = g.blocks[0].rows[0]
-            let duration = ValueLimits.valid(Fmt.parseStrongDuration(value(first, "Duration")), ValueLimits.duration) ?? 0
+        let templateByID = Dictionary(existingTemplates.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        for (i, (g, sets)) in newGroups.enumerated() {
             let notes = g.blocks.lazy.flatMap(\.rows).map { value($0, "Workout Notes") }.first { !$0.isEmpty } ?? ""
-            let workout = Workout(name: g.name, startedAt: g.date, endedAt: g.date.addingTimeInterval(duration),
+            let workout = Workout(name: g.name, startedAt: g.date, endedAt: g.date.addingTimeInterval(duration(g)),
                                   notes: unescape(notes), templateID: templateIDByKey[g.key])
             context.insert(workout)
+            if let template = workout.templateID.flatMap({ templateByID[$0] }), (template.lastPerformedAt ?? .distantPast) < g.date {
+                template.lastPerformedAt = g.date
+            }
             for (order, block) in g.blocks.enumerated() {
                 let exNotes = block.rows.lazy.map { value($0, "Notes") }.first { !$0.isEmpty } ?? ""
                 let entry = WorkoutExercise(order: order, exercise: exercise(block.name), notes: unescape(exNotes))
                 workout.entries.append(entry)
-                for s in parseSets(block.rows, value: value, number: number) {
+                for s in sets[order] {
                     entry.sets.append(SetEntry(order: entry.sets.count, type: s.type, weight: s.weight, reps: s.reps,
                                                distance: s.distance, seconds: s.seconds, rpe: s.rpe,
                                                completedAt: g.date, restSeconds: s.rest))
@@ -246,7 +294,7 @@ public enum StrongCSVImporter {
                 }
             }
             summary.workouts += 1
-            if summary.workouts % 100 == 0 {
+            if update == nil, summary.workouts % 100 == 0 {
                 try context.save()
                 progress(0.9 * Double(i + 1) / Double(newGroups.count))
             }
@@ -255,13 +303,89 @@ public enum StrongCSVImporter {
                 throw CancellationError()
             }
         }
-        try context.save()
         progress(0.9)
 
-        // 6. PR flags in one chronological pass.
+        // 6. PR flags in one chronological pass. An update saves only here: the new workouts and their flags together,
+        //    or nothing.
+        if update == nil {
+            try context.save()
+        } else if summary.workouts == 0 {
+            return summary
+        }
         try Stats.recomputePRs(in: context)
         progress(1)
         return summary
+    }
+
+    /// What two exports of the same workout have in common whatever it was renamed to: type, weight and reps per set.
+    private struct SetKey: Equatable {
+        let type: SetType, weight: Double?, reps: Int?
+    }
+
+    /// Which stored workout each row group is (by index in `groups`); a stored one is used once.
+    private static func matches(_ groups: [Group], sets: [[[ParsedSet]]], stored: [Workout]) -> [Int: Workout] {
+        let bySecond = Dictionary(grouping: stored, by: \.importKey)
+        var claimed = Set<PersistentIdentifier>()
+        var result: [Int: Workout] = [:]
+        /// Written time minus real time, for each match.
+        var offsets: [(wall: Int64, offset: Int64)] = []
+        var keys: [PersistentIdentifier: [[SetKey]]] = [:]
+        func claim(_ gi: Int, _ workout: Workout) {
+            result[gi] = workout
+            claimed.insert(workout.persistentModelID)
+            offsets.append((groups[gi].wall, groups[gi].wall - workout.importKey))
+        }
+        func same(_ gi: Int, _ workout: Workout) -> Bool {
+            let id = workout.persistentModelID
+            guard !claimed.contains(id) else { return false }
+            let theirs = keys[id] ?? StrongCSVExporter.blocks(of: workout).map { $0.sets.map { SetKey(type: $0.type, weight: $0.weight, reps: $0.reps) } }
+            keys[id] = theirs
+            return theirs == sets[gi].map { $0.map { SetKey(type: $0.type, weight: $0.weight, reps: $0.reps) } }
+        }
+
+        // Same sets, same second.
+        for (gi, g) in groups.enumerated() {
+            if let w = bySecond[g.second]?.first(where: { same(gi, $0) }) { claim(gi, w) }
+        }
+        // Same sets, imported in another zone. Offsets are whole quarters of an hour, -12 h to +14 h.
+        for (gi, g) in groups.enumerated() where result[gi] == nil {
+            for quarter in Int64(-48)...56 {
+                guard let w = bySecond[g.wall - quarter * 900]?.first(where: { same(gi, $0) }) else { continue }
+                claim(gi, w)
+                break
+            }
+        }
+        // Edited since: the start alone, in this zone or the one the rows around it matched in.
+        offsets.sort { $0.wall < $1.wall }
+        for (gi, g) in groups.enumerated() where result[gi] == nil {
+            let next = offsets.partitioningIndex { $0.wall >= g.wall }
+            var seconds = [g.second]
+            if next > 0 { seconds.append(g.wall - offsets[next - 1].offset) }
+            if next < offsets.count { seconds.append(g.wall - offsets[next].offset) }
+            for second in seconds {
+                guard let w = bySecond[second]?.first(where: { !claimed.contains($0.persistentModelID) }) else { continue }
+                result[gi] = w
+                claimed.insert(w.persistentModelID)
+                break
+            }
+        }
+        return result
+    }
+
+    /// Ticked off in GymLog: its sets have their own times (imported ones all carry the workout's start).
+    private static func wasLoggedHere(_ workout: Workout) -> Bool {
+        workout.entries.contains { $0.sets.contains { $0.completedAt != nil && $0.completedAt != workout.startedAt } }
+    }
+
+    /// Whether GymLog workouts that overlap this one in time hold every one of its exercises.
+    private static func isCovered(_ g: Group, end: Date, by loggedHere: [Workout], exercises: [String: Exercise]) -> Bool {
+        let done = loggedHere.filter { $0.startedAt <= end && ($0.endedAt ?? $0.pausedAt ?? Date()) >= g.date }
+            .flatMap(\.entries).filter { $0.sets.contains(where: \.isCompleted) }.compactMap(\.exercise)
+        guard !done.isEmpty else { return false }
+        return g.blocks.allSatisfy { block in
+            let known = exercises[block.name.lowercased()]
+            return done.contains { $0 === known || $0.libraryKey == block.name }
+        }
     }
 
     /// Strong's local time. A time inside a spring-forward gap (it does not exist) becomes the first valid instant
@@ -313,41 +437,14 @@ public enum StrongCSVImporter {
     static func unescape(_ s: String) -> String { s.replacingOccurrences(of: "\\n", with: "\n") }
 }
 
-/// Writes finished workouts in Strong's classic CSV layout (re-importable by `StrongCSVImporter`).
-public enum StrongCSVExporter {
-    public static func export(context: ModelContext, timeZone: TimeZone = .current) throws -> String {
-        let workouts = try context.fetch(FetchDescriptor<Workout>(
-            predicate: #Predicate { $0.endedAt != nil }, sortBy: [SortDescriptor(\.startedAt)]))
-        return export(workouts, timeZone: timeZone)
-    }
-
-    public static func export(_ workouts: [Workout], timeZone: TimeZone = .current) -> String {
-        let df = StrongColumns.dateFormatter(timeZone)
-        func num(_ d: Double?) -> String { d.map { String($0) } ?? "" }
-        func esc(_ s: String) -> String { s.replacingOccurrences(of: "\n", with: "\\n") }
-        var lines = [StrongColumns.all.joined(separator: ",")]
-        for w in workouts {
-            let base = [df.string(from: w.startedAt), CSV.escape(w.name, force: true), Fmt.duration(w.duration())]
-            var workoutNotes = w.notes
-            for entry in w.sortedEntries {
-                let exName = CSV.escape(entry.exercise?.name ?? "Unknown", force: true)
-                var notes = entry.notes
-                var number = 0
-                for set in entry.sortedSets {
-                    let order: String
-                    if let letter = set.type.letter { order = letter } else { number += 1; order = String(number) }
-                    lines.append((base + [exName, order, num(set.weight), num(set.reps.map(Double.init)),
-                                          num(set.distance ?? 0), num(set.seconds ?? 0),
-                                          CSV.escape(esc(notes), force: true), CSV.escape(esc(workoutNotes), force: true),
-                                          num(set.rpe)]).joined(separator: ","))
-                    notes = ""; workoutNotes = ""
-                    if set.restSeconds > 0 {
-                        lines.append((base + [exName, StrongColumns.restTimer, "0", "0.0", "0", num(Double(set.restSeconds)),
-                                              "", "", ""]).joined(separator: ","))
-                    }
-                }
-            }
+private extension Array {
+    /// First index where `predicate` holds, in an array where it is false, then true.
+    func partitioningIndex(_ predicate: (Element) -> Bool) -> Int {
+        var low = 0, high = count
+        while low < high {
+            let mid = (low + high) / 2
+            if predicate(self[mid]) { high = mid } else { low = mid + 1 }
         }
-        return lines.joined(separator: "\n") + "\n"
+        return low
     }
 }
