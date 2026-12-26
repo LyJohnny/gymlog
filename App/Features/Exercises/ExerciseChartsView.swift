@@ -45,10 +45,10 @@ struct ExerciseChartsView: View {
     private func chart(_ title: String, unit: String, _ values: [(Date, Double)], emptyNote: String = "") -> some View {
         VStack(alignment: .leading, spacing: 8) {
             AdaptiveStack {
-                Text(title).appFont(17, .semibold).foregroundStyle(Theme.text).frame(maxWidth: .infinity, alignment: .leading)
+                Text(title).sectionTitle().frame(maxWidth: .infinity, alignment: .leading)
                 if let last = values.last {
                     Text("\(Fmt.weight(last.1.rounded())) \(unit)")
-                        .appFont(15, .semibold, mono: true).foregroundStyle(Theme.accent)
+                        .appFont(15, .semibold, mono: true).foregroundStyle(Theme.text)
                 }
             }
             if values.isEmpty {

@@ -140,7 +140,7 @@ extension View {
         modifier(ScaledFont(size: size, weight: weight, design: design, mono: mono))
     }
 
-    /// Screen titles and headers: regular-width SF Pro Bold, slightly tightened (root screen titles 30).
+    /// Screen titles and headers: regular-width SF Pro Bold, slightly tightened (root screens use `screenTitle`).
     func titleFont(_ size: CGFloat) -> some View {
         appFont(size, .bold).tracking(-0.4)
     }

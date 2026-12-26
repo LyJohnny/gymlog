@@ -63,7 +63,7 @@ struct WorkoutDetailView: View {
             }
         } else {
             ToolbarItem(placement: .topBarTrailing) {
-                Button("Edit") { draft = Draft(workout); editing = true }
+                Button("Edit") { draft = Draft(workout); editing = true }.tint(Theme.text)
             }
         }
     }
@@ -75,8 +75,7 @@ struct WorkoutDetailView: View {
             VStack(alignment: .leading, spacing: 14) {
                 VStack(alignment: .leading, spacing: 6) {
                     Text(workout.name)
-                        .appFont(26, .bold)
-                        .foregroundStyle(Theme.text)
+                        .screenTitle()
                     Label(HistoryFmt.dateTime(workout.startedAt), systemImage: "calendar")
                     AdaptiveStack(spacing: 18) {
                         Label(Fmt.duration(workout.duration()), systemImage: "clock.fill")
@@ -126,7 +125,12 @@ struct WorkoutDetailView: View {
                 NavigationLink {
                     ExerciseDetailView(exercise: exercise)
                 } label: {
-                    Text(exercise.name).appFont(17, .semibold).foregroundStyle(Theme.accent).multilineTextAlignment(.leading)
+                    HStack(spacing: 8) {
+                        Text(exercise.name).appFont(17, .semibold).foregroundStyle(Theme.text).multilineTextAlignment(.leading)
+                        Spacer(minLength: 0)
+                        RowChevron()
+                    }
+                    .contentShape(Rectangle())
                 }
             } else {
                 Text("Deleted exercise").appFont(17, .semibold).foregroundStyle(Theme.textDim)

@@ -7,11 +7,13 @@ import SwiftUI
 struct MeasureView: View {
     @Environment(\.modelContext) private var context
     @Query(sort: \BodyMeasurement.date, order: .reverse) private var entries: [BodyMeasurement]
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         List {
             ForEach(MeasurementKind.allCases.filter { $0 != .height }, id: \.self) { kind in // height: Profile's body card
                 NavigationLink(value: kind) { row(kind) }
+                    .listRowInsets(EdgeInsets(top: 0, leading: Theme.margin, bottom: 0, trailing: Theme.margin))
                     .listRowBackground(Theme.bg)
                     .listRowSeparatorTint(Theme.cardBorder)
             }
@@ -20,7 +22,7 @@ struct MeasureView: View {
         .scrollContentBackground(.hidden)
         .background(Theme.bg)
         .navigationTitle("Body Measurements")
-        .navigationBarTitleDisplayMode(.inline)
+        .navigationBarTitleDisplayMode(typeSize.isAccessibilitySize ? .inline : .large) // a large title is cut off
         .task {
             #if DEBUG
             MeasureDebug.seedIfRequested(context: context)
@@ -30,21 +32,20 @@ struct MeasureView: View {
 
     private func row(_ kind: MeasurementKind) -> some View {
         let latest = entries.first { $0.kindRaw == kind.rawValue }
-        return HStack {
-            Text(kind.displayName)
-            Spacer()
+        return AdaptiveRow {
+            Text(kind.displayName).rowTitle()
+        } value: {
             if let latest {
-                VStack(alignment: .trailing, spacing: 2) {
-                    Text(MeasureFormat.value(latest.value, kind)).font(.subheadline.weight(.semibold)).monospacedDigit()
-                    Text(latest.date.formatted(.dateTime.month(.abbreviated).day().year()))
-                        .font(.caption).foregroundStyle(Theme.textDim)
+                VStack(alignment: typeSize.isAccessibilitySize ? .leading : .trailing, spacing: 2) {
+                    Text(MeasureFormat.value(latest.value, kind)).appFont(17, mono: true)
+                    Text(latest.date.formatted(.dateTime.month(.abbreviated).day().year())).captionText()
                 }
             } else {
-                Text("No entries").font(.subheadline).foregroundStyle(Theme.textDim)
+                Text("No entries").rowSub()
             }
         }
-        .padding(.vertical, 4)
-        .frame(minHeight: 44)
+        .padding(.vertical, 6)
+        .frame(minHeight: Metric.rowHeight)
     }
 }
 
@@ -83,7 +84,7 @@ struct MeasureDetailView: View {
             Section {
                 chart.listRowBackground(Theme.bg).listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
             }
-            Section("Entries") {
+            Section {
                 if entries.isEmpty {
                     Text("No entries yet. Tap + to add one.").foregroundStyle(Theme.textDim).listRowBackground(Theme.bg)
                 }
@@ -103,6 +104,8 @@ struct MeasureDetailView: View {
                         Button("Delete", role: .destructive) { pendingDelete = entry }
                     }
                 }
+            } header: {
+                GroupLabel("Entries")
             }
         }
         .listStyle(.plain)

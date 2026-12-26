@@ -46,7 +46,7 @@ struct TemplateEditorView: View {
                         }
                     } header: {
                         HStack {
-                            Text(ex.exercise.name).appFont(15, .semibold).foregroundStyle(Theme.accent).textCase(nil)
+                            Text(ex.exercise.name).rowTitle().foregroundStyle(Theme.text).textCase(nil)
                             Spacer()
                             Button(role: .destructive) {
                                 exercises.removeAll { $0.id == ex.id }

@@ -32,7 +32,7 @@ enum WorkoutDebug {
     @MainActor
     static func apply(session: WorkoutSession, context: ModelContext, tab: Binding<AppTab>) {
         // Settings is a sheet on Profile: a restored, expanded workout sheet would block it, so minimise the workout.
-        if screen == "settings" || screen == "settingsData" { session.isExpanded = false }
+        if screen?.hasPrefix("settings") == true { session.isExpanded = false }
         guard let screen, ["start", "active", "editing", "activeResting", "minimized", "summary", "restToast", "paused", "activeDone", "activeLastSet"].contains(screen) else { return }
         tab.wrappedValue = .start
         session.cancel()

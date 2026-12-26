@@ -122,9 +122,9 @@ struct ExerciseVideoButtons: View {
         } label: {
             Image(systemName: "ellipsis")
                 .font(.system(size: 16, weight: .bold))
-                .foregroundStyle(Theme.accent)
+                .foregroundStyle(Theme.text)
                 .frame(width: 44, height: 40)
-                .background(Theme.accentTint, in: RoundedRectangle(cornerRadius: Theme.controlRadius, style: .continuous))
+                .background(Theme.field, in: RoundedRectangle(cornerRadius: Theme.controlRadius, style: .continuous))
                 .padding(.vertical, 2)
                 .contentShape(Rectangle())
         }
@@ -198,7 +198,7 @@ struct YouTubePlayerSheet: View {
             .background(Theme.bg)
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+            .toolbar { SheetCloseItem { dismiss() } }
         }
         .presentationBackground(Theme.bg)
         .task {

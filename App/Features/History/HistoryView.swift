@@ -204,9 +204,7 @@ struct HistoryView: View {
                             ForEach(day.workouts) { w in card(w) }
                         }
                     } header: {
-                        Text(HistoryFmt.monthHeader(month.date))
-                            .appFont(13, .semibold).tracking(0.3)
-                            .foregroundStyle(Theme.textDim)
+                        GroupLabel(HistoryFmt.monthHeader(month.date))
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .padding(.vertical, 6)
                             .background(Theme.bg)
@@ -284,7 +282,7 @@ struct HistoryView: View {
                             Button { path.append(HistoryDayRoute(date: day.date)) } label: {
                                 HStack {
                                     DayHeader(workouts: day.workouts, figures: false).padding(.top, -10)
-                                    Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(Theme.textFaint)
+                                    RowChevron()
                                 }
                                 .padding(.leading, 16)
                                 .frame(minHeight: 44)

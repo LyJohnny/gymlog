@@ -24,8 +24,7 @@ final class BackupUITests: GymLogUITestCase {
 
     private func openSettings() {
         tabButton("profile").tap()
-        wait(app.buttons["settingsButton"], 10).tap()
-        wait(app.navigationBars["Settings"], 10)
+        openSettings("Data")
         scrollTo(app.buttons["restoreFromBackup"])
     }
 
@@ -143,7 +142,7 @@ final class BackupUITests: GymLogUITestCase {
         tabButton("exercises").tap()
         openSettings()
         XCTAssert(workoutsInSettings().contains("1,349"), workoutsInSettings())
-        app.navigationBars.buttons["Done"].tap()
+        closeSettings(from: "Data")
         tabButton("start").tap()
         templateCard("Chest Press Machine").tap()
         wait(app.buttons["check-0-0"], 10).tap()
@@ -164,7 +163,7 @@ final class BackupUITests: GymLogUITestCase {
         wait(el("restoreError").firstMatch, 10)
         XCTAssert(app.staticTexts["Finish or cancel your current workout first."].exists)
         app.navigationBars.buttons.firstMatch.tap()
-        wait(app.navigationBars["Settings"]).buttons["Done"].tap()
+        closeSettings(from: "Data")
 
         wait(app.buttons["miniBar"]).tap()
         wait(app.buttons["finishButton"]).tap()
@@ -204,7 +203,7 @@ final class BackupUITests: GymLogUITestCase {
         XCTAssert(waitGone(el("backupFailure").firstMatch))
         app.buttons["backUpNow"].tap()
         wait(el("backupFailure").firstMatch, 20, "second failure noted")
-        app.navigationBars.buttons["Done"].tap()
+        closeSettings(from: "Data")
         sleep(2)
         XCTAssertFalse(el("backupBanner").firstMatch.exists, "a second banner on the same day")
     }
@@ -293,7 +292,7 @@ final class BackupUITests: GymLogUITestCase {
             sleep(2)
             let n = app.buttons.matching(identifier: "backupRow").count
             app.navigationBars.buttons.firstMatch.tap()
-            wait(app.navigationBars["Settings"]).buttons["Done"].tap()
+            closeSettings(from: "Data")
             return n
         }
         XCUIDevice.shared.press(.home)
@@ -323,7 +322,16 @@ final class BackupUITests: GymLogUITestCase {
         XCTAssertEqual(el("backupLocalOnly").label, "On this iPhone only")
         app.buttons["backUpNow"].tap()
         waitForBackup("on this iPhone only")
-        noICloud("Settings")
+        noICloud("Data")
+        backToAccount(from: "Data")
+        noICloud("Account")
+        app.buttons["settings-About"].tap()
+        wait(app.navigationBars["About"])
+        noICloud("About")
+        backToAccount(from: "About")
+        app.buttons["settings-Data"].tap()
+        wait(app.navigationBars["Data"])
+        scrollTo(app.buttons["restoreFromBackup"])
         shotE("local-only-settings")
         app.buttons["restoreFromBackup"].tap()
         wait(backupRow("1,349 workouts"), 10)
@@ -355,7 +363,7 @@ final class BackupUITests: GymLogUITestCase {
         openSettings()
         app.buttons["backUpNow"].tap()
         sleep(4)
-        app.navigationBars.buttons["Done"].tap()
+        closeSettings(from: "Data")
         sleep(1)
         cancelActiveWorkoutViaUI()
         openSettings()

@@ -86,7 +86,7 @@ final class OtherTabsTests: GymLogUITestCase {
         shot("f", "01-profile")
 
         // Weekly goal +1 moves the chart line.
-        app.buttons["settingsButton"].tap()
+        openSettings("Workouts")
         let stepper = wait(app.steppers.firstMatch)
         stepper.buttons["Increment"].tap()
         // Haptics off (persistence check after relaunch).
@@ -95,7 +95,7 @@ final class OtherTabsTests: GymLogUITestCase {
         let hapticsWas = haptics.value as? String
         haptics.switches.firstMatch.tap()
         shot("f", "02-settings")
-        app.navigationBars.buttons["Done"].tap()
+        closeSettings(from: "Workouts")
         XCTAssert(waitUntil(4) { goalText() == "\(goal == 7 ? 7 : goal + 1)" }, "goal line: \(goalText())")
         shot("f", "03-goal-line")
 
@@ -103,7 +103,7 @@ final class OtherTabsTests: GymLogUITestCase {
         app.terminate()
         launch()
         tab("Profile")
-        app.buttons["settingsButton"].tap()
+        openSettings("Workouts")
         XCTAssert(wait(app.steppers.firstMatch).label.contains("\(goal == 7 ? 7 : goal + 1) gym"), app.steppers.firstMatch.label)
         scrollTo(app.switches["Haptics"])
         XCTAssertNotEqual(app.switches["Haptics"].value as? String, hapticsWas, "Haptics toggle did not persist")
@@ -113,17 +113,25 @@ final class OtherTabsTests: GymLogUITestCase {
         if goal < 7 { app.steppers.firstMatch.buttons["Decrement"].tap() }
 
         // Export -> share sheet -> dismiss.
-        let export = app.buttons["Export CSV"]
-        scrollTo(export)
+        backToAccount(from: "Workouts")
+        app.buttons["settings-Data"].tap()
+        let exportRow = wait(app.buttons["exportData"])
+        scrollTo(exportRow)
+        exportRow.tap()
+        let export = wait(app.buttons["Export CSV"])
         export.tap()
         let share = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Share '")).firstMatch
         wait(share, 30, "export finished").tap()
         let sheet = app.otherElements["ActivityListView"]
         XCTAssert(sheet.waitForExistence(timeout: 5) || app.navigationBars["UIActivityContentView"].waitForExistence(timeout: 2), "no share sheet")
         shot("f", "04-share-sheet")
-        if app.buttons["Close"].exists { app.buttons["Close"].firstMatch.tap() } else { app.swipeDown(velocity: .fast) }
+        // The share sheet's own X, not the ones on the sheets under it.
+        let shareClose = app.navigationBars["UIActivityContentView"].buttons["Close"]
+        if shareClose.exists { shareClose.tap() } else { app.swipeDown(velocity: .fast) }
         XCTAssert(waitGone(sheet), "share sheet did not close")
-        app.navigationBars.buttons["Done"].tap()
+        app.navigationBars["Export data"].buttons["Close"].tap()
+        XCTAssert(waitGone(app.navigationBars["Export data"]))
+        closeSettings(from: "Data")
 
         // Body measurements (in Profile): add, edit, delete a body weight entry.
         let measurements = app.buttons["bodyMeasurements"]

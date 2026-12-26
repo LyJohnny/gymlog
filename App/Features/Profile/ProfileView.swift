@@ -63,7 +63,7 @@ struct ProfileView: View {
                                 showSettings = true
                             }
                         }
-                        .padding(.bottom, -12)
+                        .padding(.bottom, -8)
                         BodyCard()
                         if let d = model.dashboard {
                             if d.totals.workouts == 0 {
@@ -114,10 +114,10 @@ struct ProfileView: View {
                     path.append(ProfileRoute.measurements)
                     if screen == "measureDetail" { path.append(MeasurementKind.bodyWeight) }
                 }
-                // `-gymlogScreen settings|settingsData|settingsVideo`: a restored workout sheet is up at launch and
+                // `-gymlogScreen settings...` (`SettingsRoute.debugPath`): a restored workout sheet is up at launch and
                 // SwiftUI drops a second sheet presented over it, so wait until it is minimised (WorkoutDebug does
                 // that) and gone.
-                guard screen == "settings" || screen == "settingsData" || screen == "settingsVideo" else { return }
+                guard screen?.hasPrefix("settings") == true else { return }
                 while session.isExpanded || session.presentedSummary != nil { try? await Task.sleep(for: .milliseconds(200)) }
                 // 1.5 s: since pass 4 the tab is a TabView page built when selected, and a sheet asked for before it
                 // is on screen is dropped.
@@ -137,7 +137,7 @@ struct ProfileView: View {
     private var emptyState: some View {
         VStack(spacing: 8) {
             Image(systemName: "chart.bar.xaxis").font(.system(size: 32)).foregroundStyle(Theme.textDim)
-            Text("No workouts yet").font(.headline)
+            Text("No workouts yet").sectionTitle()
             Text("Finish a workout and your stats show up here.")
                 .font(.subheadline).foregroundStyle(Theme.textDim).multilineTextAlignment(.center)
         }
@@ -154,7 +154,7 @@ struct ProfileView: View {
                                                   : AnyLayout(HStackLayout(alignment: .firstTextBaseline))
         return VStack(alignment: .leading, spacing: 10) {
             header {
-                Text("This week").appFont(17, .semibold)
+                Text("This week").sectionTitle()
                 if !isEmpty {
                     if !typeSize.isAccessibilitySize { Spacer() }
                     Overline("vs last week")
@@ -188,12 +188,12 @@ struct ProfileView: View {
         VStack(alignment: .leading, spacing: 10) {
             ViewThatFits(in: .horizontal) {
                 HStack {
-                    Text("Per week").font(.headline)
+                    Text("Per week").sectionTitle()
                     Spacer()
                     countPicker
                 }
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("Per week").font(.headline)
+                    Text("Per week").sectionTitle()
                     countPicker
                 }
             }
@@ -258,7 +258,7 @@ struct ProfileView: View {
 
     private func recentPRs(_ d: ProfileDashboard) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text("Recent PRs").font(.headline).padding(.bottom, 4)
+            Text("Recent PRs").sectionTitle().padding(.bottom, 4)
             if d.recentPRs.isEmpty {
                 Text("No PRs yet.").foregroundStyle(Theme.textDim).padding(.vertical, 8)
             }
@@ -267,16 +267,19 @@ struct ProfileView: View {
                     HStack(spacing: 10) {
                         Image(systemName: "trophy.fill").font(.system(size: 14)).foregroundStyle(Theme.gold)
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(pr.exerciseName).foregroundStyle(Theme.accent).multilineTextAlignment(.leading)
+                            Text(pr.exerciseName).rowTitle().foregroundStyle(Theme.text).multilineTextAlignment(.leading)
                             Text("\(Fmt.set(weight: pr.weight, reps: pr.reps).timesSign) · \(pr.kinds.joined(separator: ", "))")
                                 .font(.caption).foregroundStyle(Theme.textDim)
+                            // Accessibility text sizes: the date under the name, which then gets the full width.
+                            if typeSize.isAccessibilitySize { Text(Fmt.relative(pr.date)).font(.caption).foregroundStyle(Theme.textDim) }
                         }
+                        .multilineTextAlignment(.leading)
                         Spacer(minLength: 8)
-                        Text(Fmt.relative(pr.date)).font(.caption).foregroundStyle(Theme.textDim)
-                        Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(Theme.textFaint)
+                        if !typeSize.isAccessibilitySize { Text(Fmt.relative(pr.date)).font(.caption).foregroundStyle(Theme.textDim) }
+                        RowChevron()
                     }
                     .frame(minHeight: 44)
-                    .padding(.vertical, 4)
+                    .padding(.vertical, 8)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.pressable)
@@ -294,7 +297,7 @@ struct ProfileView: View {
     private func bodyParts(_ d: ProfileDashboard) -> some View {
         let rows = d.bodyParts[partsRange] ?? []
         return VStack(alignment: .leading, spacing: 10) {
-            Text("Sets per body part").font(.headline)
+            Text("Sets per body part").sectionTitle()
             rangePicker($partsRange)
             Chart(rows) { row in
                 BarMark(x: .value("Sets", row.sets), y: .value("Body part", row.bodyPart.displayName))
@@ -320,7 +323,7 @@ struct ProfileView: View {
     private func topExercises(_ d: ProfileDashboard) -> some View {
         let rows = d.topBySets[topRange] ?? []
         return VStack(alignment: .leading, spacing: 0) {
-            Text("Top exercises").font(.headline).padding(.bottom, 10)
+            Text("Top exercises").sectionTitle().padding(.bottom, 10)
             rangePicker($topRange).padding(.bottom, 6)
             if rows.isEmpty {
                 Text("No sets in this range.").foregroundStyle(Theme.textDim).padding(.vertical, 8)
@@ -332,7 +335,7 @@ struct ProfileView: View {
                     Text("\(i + 1)").font(.subheadline.monospacedDigit()).foregroundStyle(Theme.textDim)
                         .frame(minWidth: 20, alignment: .leading)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(item.name).foregroundStyle(Theme.accent)
+                        Text(item.name).rowTitle().foregroundStyle(Theme.text)
                         Text("\(Fmt.weight(Double(item.sets))) sets · \(HistoryFmt.plural(item.sessions, "session"))")
                             .font(.caption).foregroundStyle(Theme.textDim)
                         if stacked { oneRM(item) }
@@ -374,11 +377,12 @@ struct ProfileView: View {
     private var measurementsRow: some View {
         NavigationLink(value: ProfileRoute.measurements) {
             HStack(spacing: 10) {
-                Image(systemName: "ruler").foregroundStyle(Theme.accent)
-                Text("Body measurements").foregroundStyle(Theme.text)
+                RowIcon(systemImage: "ruler.fill")
+                Text("Body measurements").rowTitle()
                 Spacer()
-                Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(Theme.textFaint)
+                RowChevron()
             }
+            .foregroundStyle(Theme.text)
             .frame(minHeight: 44)
             .contentShape(Rectangle())
             .cardStyle()
@@ -435,7 +439,7 @@ private struct CompareCell: View {
         let delta = value - last
         VStack(alignment: .leading, spacing: 2) {
             Overline(label)
-            Text(format(value)).numberFont(30).foregroundStyle(Theme.text).heroNumber()
+            Text(format(value)).bigNumber()
             HStack(spacing: 3) {
                 if delta != 0 {
                     Image(systemName: delta > 0 ? "arrowtriangle.up.fill" : "arrowtriangle.down.fill").font(.system(size: 8))
@@ -464,7 +468,7 @@ private struct StatTile: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             Image(systemName: icon).appFont(13, .semibold).foregroundStyle(Theme.textDim).frame(height: 16)
-            Text(value).numberFont(30).foregroundStyle(Theme.text).heroNumber()
+            Text(value).bigNumber()
             Overline(label).lineLimit(1).minimumScaleFactor(0.8)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -480,7 +484,7 @@ private struct MusclesSection: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
-                Text("Muscles this week").font(.headline)
+                Text("Muscles this week").sectionTitle()
                 Text("Working sets per body part, warm-ups not counted.").font(.caption).foregroundStyle(Theme.textDim)
             }
             WeekMuscleDiagram(scores: scores)
@@ -627,7 +631,7 @@ private struct BodyCard: View {
             Text(value ?? empty)
                 .font(value == nil ? .body.weight(.semibold) : .title3.bold())
                 .monospacedDigit()
-                .foregroundStyle(value == nil ? Theme.accent : Theme.text)
+                .foregroundStyle(Theme.text)
         }
         .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
         .contentShape(Rectangle())
@@ -636,7 +640,7 @@ private struct BodyCard: View {
 }
 
 /// Feet + inches wheels. Saving updates the one height entry (or adds it).
-private struct HeightSheet: View {
+struct HeightSheet: View {
     let current: BodyMeasurement?
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var context

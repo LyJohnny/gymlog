@@ -1,11 +1,37 @@
 import GymCore
 import SwiftUI
 
-/// One Settings group as an app card: title inside the card like Profile's, 48 pt rows, hairlines between them.
+/// A Settings screen: large title, groups 32 pt apart.
+struct SettingsPage<Content: View>: View {
+    let title: String
+    @ViewBuilder let content: () -> Content
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    init(_ title: String, @ViewBuilder content: @escaping () -> Content) {
+        self.title = title
+        self.content = content
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: Metric.groupGap, content: content)
+                .padding(.horizontal, Theme.margin)
+                .padding(.top, 12)
+                .padding(.bottom, 40)
+        }
+        .background(Theme.bg)
+        .navigationTitle(title)
+        // A large title cannot wrap: "Apple Watch & alerts" would be cut off at accessibility text sizes.
+        .navigationBarTitleDisplayMode(typeSize.isAccessibilitySize ? .inline : .large)
+    }
+}
+
+/// One Settings group: small label, card, footer. 56 pt rows with no lines between them.
 struct SettingsCard<Content: View>: View {
     let title: String?
     let footer: String?
     @ViewBuilder let content: () -> Content
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     init(_ title: String? = nil, footer: String? = nil, @ViewBuilder content: @escaping () -> Content) {
         self.title = title
@@ -14,38 +40,43 @@ struct SettingsCard<Content: View>: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 0) {
+            if let title { GroupLabel(title).padding(.horizontal, 16).padding(.bottom, Metric.labelGap) }
             VStack(alignment: .leading, spacing: 0) {
-                if let title {
-                    Text(title).appFont(17, .semibold).foregroundStyle(Theme.text)
-                        .padding(.top, 14).padding(.bottom, 4)
-                        .accessibilityAddTraits(.isHeader)
-                }
                 Group(subviews: content()) { rows in
                     ForEach(rows) { row in
-                        row.frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
-                        if row.id != rows.last?.id { Divider().overlay(Theme.cardBorder) }
+                        row.frame(maxWidth: .infinity, minHeight: Metric.rowHeight, alignment: .leading)
+                            // Wrapped rows need air between them; one-line rows get it from their height.
+                            .padding(.vertical, typeSize.isAccessibilitySize ? 8 : 0)
                     }
                 }
             }
-            .padding(.vertical, 2)
+            .rowTitle()
+            .foregroundStyle(Theme.text)
+            .padding(.vertical, 4)
             .padding(.horizontal, 16)
             .background(Theme.card, in: RoundedRectangle(cornerRadius: Theme.cornerRadius, style: .continuous))
-            if let footer {
-                Text(footer).appFont(13).foregroundStyle(Theme.textDim).padding(.horizontal, 16)
-            }
+            if let footer { Text(footer).captionText().padding(.horizontal, 16).padding(.top, 8) }
         }
     }
 }
 
-/// Icon + blue (or red) words, the whole row tappable.
+/// The solid one-colour symbol in front of a row.
+struct RowIcon: View {
+    let systemImage: String
+    var body: some View {
+        Image(systemName: systemImage).font(.system(size: 20, weight: .semibold)).frame(width: 28).accessibilityHidden(true)
+    }
+}
+
+/// Icon + words that do something, the whole row tappable. Red when it deletes.
 struct SettingsActionLabel: View {
     let title: String
     let systemImage: String
-    var color = Theme.accent
+    var color = Theme.text
     var busy = false
 
-    init(_ title: String, systemImage: String, color: Color = Theme.accent, busy: Bool = false) {
+    init(_ title: String, systemImage: String, color: Color = Theme.text, busy: Bool = false) {
         self.title = title
         self.systemImage = systemImage
         self.color = color
@@ -53,32 +84,80 @@ struct SettingsActionLabel: View {
     }
 
     var body: some View {
-        HStack(spacing: 10) {
-            Image(systemName: systemImage).frame(width: 24)
+        HStack(spacing: 14) {
+            RowIcon(systemImage: systemImage)
             Text(title).multilineTextAlignment(.leading)
             Spacer(minLength: 0)
             if busy { ProgressView() }
         }
+        .rowTitle()
         .foregroundStyle(color)
-        .frame(minHeight: 48)
+        .frame(minHeight: Metric.rowHeight)
         .contentShape(Rectangle())
     }
 }
 
-/// A row that opens another screen.
+/// A row that opens another screen: optional icon in front, optional value before the arrow.
 struct SettingsLinkLabel: View {
     let title: String
-    init(_ title: String) { self.title = title }
+    var systemImage: String?
+    var value: String?
+    var height = Metric.rowHeight
+
+    init(_ title: String, systemImage: String? = nil, value: String? = nil, height: CGFloat = Metric.rowHeight) {
+        self.height = height
+        self.title = title
+        self.systemImage = systemImage
+        self.value = value
+    }
 
     var body: some View {
-        HStack {
-            Text(title)
-            Spacer()
-            Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(Theme.textFaint)
+        HStack(spacing: 14) {
+            if let systemImage { RowIcon(systemImage: systemImage) }
+            AdaptiveRow {
+                Text(title)
+            } value: {
+                if let value { Text(value).rowValue() }
+            }
+            RowChevron()
         }
+        .rowTitle()
         .foregroundStyle(Theme.text)
-        .frame(minHeight: 48)
+        .frame(minHeight: height)
         .contentShape(Rectangle())
+    }
+}
+
+/// A fact: label and value, nothing to tap.
+struct SettingsValueLabel: View {
+    let title: String
+    let value: String
+    init(_ title: String, value: String) { self.title = title; self.value = value }
+
+    var body: some View {
+        AdaptiveRow { Text(title) } value: { Text(value).rowValue() }
+            .accessibilityElement(children: .combine)
+    }
+}
+
+/// Label left, value right; the value goes under the label at accessibility text sizes or when both don't fit.
+struct AdaptiveRow<Label: View, Value: View>: View {
+    @ViewBuilder let label: () -> Label
+    @ViewBuilder let value: () -> Value
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        if typeSize.isAccessibilitySize {
+            VStack(alignment: .leading, spacing: 4) { label(); value() }
+                .multilineTextAlignment(.leading)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        } else {
+            HStack(spacing: 12) {
+                label().multilineTextAlignment(.leading)
+                Spacer(minLength: 0)
+                value().multilineTextAlignment(.trailing)
+            }
+        }
     }
 }
 
@@ -109,27 +188,27 @@ struct BackupSettingsCard: View {
     var body: some View {
         SettingsCard("Backup", footer: footer) {
             if BackupPlaces.buildHasCloud {
-                HStack(spacing: 10) {
-                    Image(systemName: center.cloudIsOn == false ? "icloud.slash" : "icloud.fill")
-                        .foregroundStyle(center.cloudIsOn == false ? Theme.warmup : Theme.accent)
-                        .frame(width: 24)
-                    Text("iCloud")
-                    Spacer()
-                    Text(cloudText).foregroundStyle(Theme.textDim)
+                HStack(spacing: 14) {
+                    RowIcon(systemImage: center.cloudIsOn == false ? "icloud.slash.fill" : "icloud.fill")
+                        .foregroundStyle(center.cloudIsOn == false ? Theme.warmup : Theme.text)
+                    AdaptiveRow { Text("iCloud") } value: { Text(cloudText).rowValue() }
                 }
                 .accessibilityElement(children: .combine)
                 .accessibilityIdentifier("backupCloud")
             } else {
-                HStack(spacing: 10) {
-                    Image(systemName: "iphone").foregroundStyle(Theme.accent).frame(width: 24)
+                HStack(spacing: 14) {
+                    RowIcon(systemImage: "iphone")
                     Text("On this iPhone only")
                 }
                 .accessibilityElement(children: .combine)
                 .accessibilityIdentifier("backupLocalOnly")
             }
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Last backup")
-                Text(lastText).appFont(14).foregroundStyle(Theme.textDim)
+            HStack(spacing: 14) {
+                RowIcon(systemImage: "clock.fill")
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Last backup")
+                    Text(center.lastBackupText).rowSub()
+                }
             }
             .padding(.vertical, 8)
             .accessibilityElement(children: .combine)
@@ -147,7 +226,7 @@ struct BackupSettingsCard: View {
             .buttonStyle(.pressable)
             .disabled(center.isBackingUp)
             .accessibilityIdentifier("backUpNow")
-            NavigationLink { BackupListView() } label: { SettingsLinkLabel("Restore from Backup…") }
+            NavigationLink { BackupListView() } label: { SettingsLinkLabel("Restore from Backup…", systemImage: "clock.arrow.circlepath") }
                 .buttonStyle(.pressable)
                 .accessibilityIdentifier("restoreFromBackup")
         }
@@ -170,17 +249,55 @@ struct BackupSettingsCard: View {
         }
     }
 
-    private var lastText: String {
-        guard let last = center.status.lastSuccess else { return "None yet" }
-        let place = !last.inCloud ? "on this iPhone only" : center.isUploaded == false ? "waiting to upload" : "in iCloud"
-        return "\(last.date.formatted(date: .abbreviated, time: .shortened)) · \(last.bytes.formatted(.byteCount(style: .file))) · \(place)"
-    }
-
     private var footer: String {
         !BackupPlaces.buildHasCloud
             ? "Everything in GymLog is backed up after each workout, on this iPhone. Deleting the app also deletes its backups."
             : center.cloudIsOn == false
             ? "iCloud is off, so backups stay on this iPhone and are lost with it. Sign in to iCloud and turn on iCloud Drive in the Settings app."
             : "Everything in GymLog is backed up after each workout. Files app: iCloud Drive, GymLog."
+    }
+}
+
+extension BackupCenter {
+    /// "Dec 25, 2026 at 9:41 PM · 1.2 MB · in iCloud"
+    var lastBackupText: String {
+        guard let last = status.lastSuccess else { return "None yet" }
+        let place = !last.inCloud ? "on this iPhone only" : isUploaded == false ? "waiting to upload" : "in iCloud"
+        return "\(last.date.formatted(date: .abbreviated, time: .shortened)) · \(last.bytes.formatted(.byteCount(style: .file))) · \(place)"
+    }
+}
+
+/// Under the profile card: is my data safe? Opens Data.
+struct BackupStatusRow: View {
+    @State private var center = BackupCenter.shared
+
+    var body: some View {
+        let failed = center.status.failure != nil, none = center.status.lastSuccess == nil
+        let warns = failed || none
+        let cloud = BackupPlaces.buildHasCloud
+        NavigationLink(value: SettingsRoute.data) {
+            HStack(spacing: 14) {
+                Image(systemName: cloud ? (failed ? "exclamationmark.icloud.fill" : "icloud.fill") : "iphone")
+                    .font(.system(size: 20, weight: .semibold))
+                    .foregroundStyle(warns ? Theme.warmup : Theme.accent)
+                    .frame(width: 44, height: 44)
+                    .background(warns ? Theme.field : Theme.accentTint, in: Circle())
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(failed ? "Backup failed" : none ? "No backup yet" : "Backed up").rowTitle().foregroundStyle(Theme.text)
+                    Text(none ? "Made after each workout" : center.lastBackupText).rowSub()
+                }
+                .multilineTextAlignment(.leading)
+                Spacer(minLength: 0)
+                RowChevron()
+            }
+            .frame(minHeight: 48)
+            .cardStyle(padding: 12)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.pressable)
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("backupStatus")
+        .task { await center.refreshCloudState() }
     }
 }

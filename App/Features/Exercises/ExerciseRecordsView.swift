@@ -37,7 +37,7 @@ struct ExerciseRecordsView: View {
     private var repTable: some View {
         VStack(alignment: .leading, spacing: 14) {
             VStack(alignment: .leading, spacing: 8) {
-                Text("Best per rep count").appFont(17, .semibold).foregroundStyle(Theme.text)
+                Text("Best per rep count").sectionTitle()
                 let stacked = typeSize.isAccessibilitySize
                 if !stacked {
                     HStack {

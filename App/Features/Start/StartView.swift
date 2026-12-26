@@ -314,8 +314,7 @@ struct StartView: View {
 
     @ViewBuilder private var templatesHeader: some View {
         let title = HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Text("Templates").appFont(20, .bold)
-                .accessibilityAddTraits(.isHeader)
+            Text("Templates").sectionTitle()
             Text("\(templates.count)").appFont(17, .medium, mono: true)
                 .foregroundStyle(Theme.textDim)
                 .accessibilityLabel(HistoryFmt.plural(templates.count, "template"))
@@ -533,7 +532,7 @@ struct TemplatePreviewSheet: View {
                                 ExerciseThumb(exercise: te.exercise, size: 44, identifier: "previewThumb")
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text("\(te.sets.count) × \(te.exercise?.name ?? "Exercise")")
-                                        .appFont(16, .semibold)
+                                        .rowTitle()
                                     // Non-breaking spaces inside each set: a line never ends between "75 lb" and "× 10".
                                     Text(te.sortedSets.map { Fmt.set(weight: $0.weight, reps: $0.reps).timesSign
                                         .replacingOccurrences(of: " ", with: "\u{00A0}") }.joined(separator: ", "))
@@ -555,10 +554,8 @@ struct TemplatePreviewSheet: View {
             .navigationTitle(template.name)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button { dismiss() } label: { Image(systemName: "xmark") }.accessibilityLabel("Close")
-                }
-                ToolbarItem(placement: .primaryAction) { Button("Edit", action: onEdit) }
+                ToolbarItem(placement: .topBarLeading) { Button("Edit", action: onEdit).tint(Theme.text) }
+                SheetCloseItem { dismiss() }
             }
             .sheet(item: $howTo) { ExerciseAboutSheet(exercise: $0) }
         }

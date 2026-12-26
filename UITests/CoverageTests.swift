@@ -85,10 +85,10 @@ final class CoverageTests: GymLogUITestCase {
         wait(app.buttons["finishButton"], 15)
         app.terminate()
         launch(cleanStart: false, extra: ["-gymlogScreen", "settings"])
-        wait(app.navigationBars["Settings"], 15, "Settings sheet")
+        wait(app.navigationBars["Account"], 15, "Settings sheet")
         sleep(1)
         coverShot("settings-shortcut")
-        app.buttons["Done"].firstMatch.tap()
+        app.navigationBars["Account"].buttons["Close"].tap()
         cancelActiveWorkoutViaUI()
     }
 

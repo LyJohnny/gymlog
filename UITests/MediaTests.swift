@@ -41,7 +41,7 @@ final class MediaTests: GymLogUITestCase {
         howTo.tap()
         wait(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'upper arms and elbows'")).firstMatch)
         wait(el("aboutPicture"))
-        app.buttons["Done"].firstMatch.tap()
+        app.navigationBars["Triceps Extension (Machine)"].buttons["Close"].tap()
         XCTAssert(waitGone(el("aboutPicture")))
     }
 
@@ -57,7 +57,7 @@ final class MediaTests: GymLogUITestCase {
         cancelActiveWorkoutViaUI()
 
         tab("Profile")
-        wait(app.buttons["Settings"]).tap()
+        openSettings("About")
         let credits = app.buttons["Credits"]
         scrollTo(credits, maxSwipes: 10)
         credits.tap()
@@ -104,7 +104,7 @@ final class MediaTests: GymLogUITestCase {
         app.buttons["Exercise options"].firstMatch.tap()
         wait(app.buttons["How To"]).tap()
         wait(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'bars at chest height'")).firstMatch)
-        app.buttons["Done"].firstMatch.tap()
+        app.navigationBars["Chest Press (Machine)"].buttons["Close"].tap()
         XCTAssert(waitGone(el("aboutPicture")))
         cancelActiveWorkoutViaUI()
     }

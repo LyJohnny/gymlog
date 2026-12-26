@@ -140,9 +140,9 @@ struct HowToButton: View {
         Button(action: action) {
             Text("?")
                 .appFont(18, .semibold)
-                .foregroundStyle(Theme.accent)
+                .foregroundStyle(Theme.text)
                 .frame(width: 34, height: 30)
-                .background(Theme.accentTint, in: RoundedRectangle(cornerRadius: Theme.fieldRadius, style: .continuous))
+                .background(Theme.field, in: RoundedRectangle(cornerRadius: Theme.fieldRadius, style: .continuous))
                 .frame(width: 44, height: 44)
                 .contentShape(Rectangle())
         }
@@ -162,7 +162,7 @@ struct ExerciseAboutSheet: View {
                 .background(Theme.bg)
                 .navigationTitle(exercise.name)
                 .navigationBarTitleDisplayMode(.inline)
-                .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+                .toolbar { SheetCloseItem { dismiss() } }
         }
         .presentationBackground(Theme.bg)
     }
@@ -200,7 +200,7 @@ struct ExerciseAboutView: View {
                 section("Instructions") {
                     ForEach(Array(entry.steps.enumerated()), id: \.offset) { i, step in
                         HStack(alignment: .firstTextBaseline, spacing: 10) {
-                            Text("\(i + 1)").font(.callout.weight(.bold)).foregroundStyle(Theme.accent)
+                            Text("\(i + 1)").font(.callout.weight(.bold)).foregroundStyle(Theme.textDim)
                                 .frame(minWidth: 16, alignment: .trailing)
                             Text(step).font(.callout).foregroundStyle(Theme.text)
                         }
@@ -339,7 +339,7 @@ struct ExerciseAboutView: View {
 
     private func section<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(title).font(.headline).foregroundStyle(Theme.text)
+            Text(title).sectionTitle()
             content()
         }
     }

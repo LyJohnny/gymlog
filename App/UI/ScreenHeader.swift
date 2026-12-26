@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Root-screen title row (Start, History, Profile, Exercises): an optional overline over a bold title (`titleFont`), with
+/// Root-screen title row (Start, History, Profile, Exercises): an optional overline over a bold title (`screenTitle`), with
 /// trailing buttons. The first item inside the screen's scroll view, so it scrolls away (no sticky bar). Root screens
 /// hide the system navigation bar.
 struct ScreenHeader<Trailing: View>: View {
@@ -13,8 +13,7 @@ struct ScreenHeader<Trailing: View>: View {
             VStack(alignment: .leading, spacing: 2) {
                 if let overline { Overline(overline) }
                 Text(title)
-                    .titleFont(30)
-                    .foregroundStyle(Theme.text)
+                    .screenTitle()
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
                     .accessibilityAddTraits(.isHeader)

@@ -54,7 +54,7 @@ struct ExerciseDetailView: View {
         .navigationTitle(exercise.name)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) { Button("Edit") { editing = true } }
+            ToolbarItem(placement: .topBarTrailing) { Button("Edit") { editing = true }.tint(Theme.text) }
         }
         .sheet(isPresented: $editing) { ExerciseEditView(exercise: exercise) }
         // Again when he comes back to this tab: a set edited in History must show here.
@@ -79,7 +79,7 @@ struct ExerciseDetailView: View {
             }
             .cardStyle()
             VStack(alignment: .leading, spacing: 6) {
-                Text("Notes").appFont(15, .semibold).foregroundStyle(Theme.text)
+                Text("Notes").sectionTitle()
                 Text(exercise.notes.isEmpty ? "No notes yet. Tap Edit to add some."
                                             : exercise.notes)
                     .appFont(15)
