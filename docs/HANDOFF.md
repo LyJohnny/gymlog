@@ -489,6 +489,19 @@ Next: iCloud backup on (when Johnny says "iCloud is on"), then `docs/PLAN-FEATUR
   - A GymLog workout with the same sets whose start is an exact number of quarter hours from a Strong row (to the second, so in
     practice only after editing its start) counts as that row, which is then not imported.
   - The CSV cannot hold workouts without sets, templates, measurements or photos.
+- **Second verifier pass (2026-12-26, on e8463af): SHIP, no P0/P1.** Open items it found, none fixed yet:
+  - **P2, first follow-up: crash if a workout is deleted while the update is counting or rehearsing** (roughly 0.5-0.8 s into
+    `BundledImport.newWorkouts` / `addNew`, so about 2.5 s after a launch that has an update pending). The background context
+    reads the store lazily; a delete saved on the main context invalidates the row: `BackingData.swift:1154 Fatal error: This
+    model instance was invalidated`. Stack: `StrongExport.blocks(of:)` ← `StrongCSV.matches` ← `rehearse`. Expected damage: none
+    (delete already saved, next launch retries), not proven by reopening a store. `editsDuringTheImportWin` edits but never
+    deletes. Likely fix: snapshot plain values up front instead of reading models lazily. Repro: from the verifier's copy,
+    `V4MODE=dry V4MS=600 swift test --package-path Packages/GymCore --filter ProbeV4b` (scratch folder, may be gone).
+  - P3: `isCovered` never uses up a match (one GymLog workout can hide two identical Strong ones 20 min apart); set matching
+    ignores distance and time (no cardio rows in his file); an open GymLog workout overlaps everything up to now (manual import
+    only); a bodyweight set with no weight vs Strong's 0 is added twice.
+  - P3: a restore that fails still clears the "already imported" note (`BackupCenter.swift:317` runs before the replace).
+  - P3: no cancel or timeout on a manual import; a file read that never returns keeps Back off until relaunch.
 
 ### Refine 2: Account sheet and one type scale (2026-12-26)
 - **Settings map.** The gear on Profile opens "Account": profile card (name, photo, count), backup status, then five screens.
