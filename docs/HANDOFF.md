@@ -510,6 +510,13 @@ Next: iCloud backup on (when Johnny says "iCloud is on"), then `docs/PLAN-FEATUR
   - P3: a restore that fails still clears the "already imported" note (`BackupCenter.swift:317` runs before the replace).
   - P3: no cancel or timeout on a manual import; a file read that never returns keeps Back off until relaunch.
 
+- **Verifier on the delete-crash fix (74cfa1d, 2026-12-26): SHIP, nothing above P3.** Parent trapped in its probe, the fix did not
+  in 104 timed runs plus a release build; store copy is one `VACUUM INTO` snapshot (2,000 copies during 37,238 saves: none torn
+  or stale); backup bytes identical before and after. UI: BundledUpdate + Backup + Settings "Executed 20 tests, with 0 failures".
+  Left open (P3): a force-quit mid-copy leaves `backup-copy-*` (about 1 MB) in the temp folder, nothing sweeps old ones; two
+  sets sharing an `id` would get the same PR flags (no known way to create that); when the automatic update gives up after 10
+  rehearsals it only logs, and retries next launch. Not on master or in a build yet.
+
 ### Refine 2: Account sheet and one type scale (2026-12-26)
 - **Settings map.** The gear on Profile opens "Account": profile card (name, photo, count), backup status, then five screens.
   Personal (name and photo, height, weight, measurements, units) · Workouts (default rest, weekly goal, one-tap start, always
