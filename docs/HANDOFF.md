@@ -489,6 +489,7 @@ Next: iCloud backup on (when Johnny says "iCloud is on"), then `docs/PLAN-FEATUR
   - A GymLog workout with the same sets whose start is an exact number of quarter hours from a Strong row (to the second, so in
     practice only after editing its start) counts as that row, which is then not imported.
   - The CSV cannot hold workouts without sets, templates, measurements or photos.
+- **Shipped as build 8** (master b27a2f2, TestFlight VALID 2026-12-26). Checked in the iPhone 17 Pro simulator only: UI "Executed 145 tests, with 18 tests skipped and 0 failures", core "265 tests in 44 suites passed" + "Executed 51 tests, with 0 failures". On the phone still to confirm: the update adds exactly 9 workouts (Dec 10-11) and their times look right next to older ones; letter-strip haptics; profile photo picker.
 - **Second verifier pass (2026-12-26, on e8463af): SHIP, no P0/P1.** Open items it found, none fixed yet:
   - **P2, first follow-up: crash if a workout is deleted while the update is counting or rehearsing** (roughly 0.5-0.8 s into
     `BundledImport.newWorkouts` / `addNew`, so about 2.5 s after a launch that has an update pending). The background context
