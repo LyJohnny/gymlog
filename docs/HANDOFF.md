@@ -515,7 +515,7 @@ Next: iCloud backup on (when Johnny says "iCloud is on"), then `docs/PLAN-FEATUR
   or stale); backup bytes identical before and after. UI: BundledUpdate + Backup + Settings "Executed 20 tests, with 0 failures".
   Left open (P3): a force-quit mid-copy leaves `backup-copy-*` (about 1 MB) in the temp folder, nothing sweeps old ones; two
   sets sharing an `id` would get the same PR flags (no known way to create that); when the automatic update gives up after 10
-  rehearsals it only logs, and retries next launch. Not on master or in a build yet.
+  rehearsals it only logs, and retries next launch. Shipped as build 9 (master, TestFlight VALID 2026-12-26).
 
 ### Refine 2: Account sheet and one type scale (2026-12-26)
 - **Settings map.** The gear on Profile opens "Account": profile card (name, photo, count), backup status, then five screens.
