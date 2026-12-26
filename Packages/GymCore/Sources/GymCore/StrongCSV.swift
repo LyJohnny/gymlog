@@ -150,11 +150,12 @@ public enum StrongCSVImporter {
 
     /// What an import adds and changes, as plain values.
     private struct Plan: Sendable {
-        struct Flags: Sendable { let set: PersistentIdentifier; let weight, oneRM, volume, reps: Bool }
+        struct Flags: Sendable { let weight, oneRM, volume, reps: Bool }
         var summary: ImportSummary
         var added = BackupPayload()
-        var flags: [Flags] = []
-        var templateDates: [PersistentIdentifier: Date] = [:]
+        /// By `id`, not `persistentModelID`: one read from a copy of the store finds nothing in the store.
+        var flags: [UUID: Flags] = [:]
+        var templateDates: [UUID: Date] = [:]
 
         /// One save: everything or nothing.
         func write(to context: ModelContext) throws {
@@ -162,14 +163,18 @@ public enum StrongCSVImporter {
                 let exercises = try BackupRestore.addExercises(added.exercises, context: context)
                 BackupRestore.restoreTemplates(added.templates, exercises: exercises, context: context)
                 for workout in added.workouts { BackupRestore.restoreWorkout(workout, exercises: exercises, context: context) }
-                for f in flags {
-                    guard let set = context.model(for: f.set) as? SetEntry else { continue }
+                // Fetched, not `model(for:)`, which hands out a model that crashes when its row is gone.
+                let sets = Array(flags.keys), templates = Array(templateDates.keys)
+                for set in try context.fetch(FetchDescriptor<SetEntry>(predicate: #Predicate { sets.contains($0.id) })) {
+                    guard let f = flags[set.id] else { continue }
                     set.isWeightPR = f.weight
                     set.isOneRMPR = f.oneRM
                     set.isVolumePR = f.volume
                     set.isRepPR = f.reps
                 }
-                for (id, date) in templateDates { (context.model(for: id) as? WorkoutTemplate)?.lastPerformedAt = date }
+                for template in try context.fetch(FetchDescriptor<WorkoutTemplate>(predicate: #Predicate { templates.contains($0.id) })) {
+                    if let date = templateDates[template.id] { template.lastPerformedAt = date }
+                }
                 try context.save()
             } catch {
                 context.rollback()
@@ -178,28 +183,32 @@ public enum StrongCSVImporter {
         }
     }
 
-    /// The whole import in a context that is thrown away unsaved.
+    /// The whole import in a context that is thrown away unsaved, on a copy of the store: he can delete anything
+    /// meanwhile.
     private static func rehearse(_ text: String, container: ModelContainer, timeZone: TimeZone, update: Update?, limit: Int,
                                  progress: (Double) -> Void) throws -> Plan {
-        let context = ModelContext(container)
-        context.autosaveEnabled = false
-        var plan = Plan(summary: try run(text, context: context, timeZone: timeZone, update: update, rehearsalLimit: limit, progress: progress))
-        guard (1...limit).contains(plan.summary.workouts) else { return plan }
-        for model in context.insertedModelsArray {
-            if let e = model as? Exercise { plan.added.exercises.append(BackupExport.item(e)) }
-            if let t = model as? WorkoutTemplate { plan.added.templates.append(BackupExport.item(t)) }
-            if let w = model as? Workout { plan.added.workouts.append(BackupExport.item(w)) }
-        }
-        plan.added.workouts.sort { $0.startedAt < $1.startedAt }
-        // Not the new ones, which are in here too (they have no store yet).
-        for model in context.changedModelsArray where model.persistentModelID.storeIdentifier != nil {
-            if let s = model as? SetEntry {
-                plan.flags.append(.init(set: s.persistentModelID, weight: s.isWeightPR, oneRM: s.isOneRMPR, volume: s.isVolumePR, reps: s.isRepPR))
+        try BackupExport.withCopy(of: container) { context in
+            context.autosaveEnabled = false
+            var plan = Plan(summary: try run(text, context: context, timeZone: timeZone, update: update, rehearsalLimit: limit, progress: progress))
+            guard (1...limit).contains(plan.summary.workouts) else { return plan }
+            for model in context.insertedModelsArray {
+                if let e = model as? Exercise { plan.added.exercises.append(BackupExport.item(e)) }
+                if let t = model as? WorkoutTemplate { plan.added.templates.append(BackupExport.item(t)) }
+                if let w = model as? Workout { plan.added.workouts.append(BackupExport.item(w)) }
             }
-            if let t = model as? WorkoutTemplate, let date = t.lastPerformedAt { plan.templateDates[t.persistentModelID] = date }
+            plan.added.workouts.sort { $0.startedAt < $1.startedAt }
+            // Not the new ones, which are in here too (they have no store yet).
+            for model in context.changedModelsArray where model.persistentModelID.storeIdentifier != nil {
+                if let s = model as? SetEntry {
+                    plan.flags[s.id] = .init(weight: s.isWeightPR, oneRM: s.isOneRMPR, volume: s.isVolumePR, reps: s.isRepPR)
+                }
+                if let t = model as? WorkoutTemplate, let date = t.lastPerformedAt { plan.templateDates[t.id] = date }
+            }
+            return plan
         }
-        return plan
     }
+
+    @TaskLocal static var afterFetch: (@Sendable () -> Void)?
 
     /// Adding only what is new in a later version of a file imported before (`BundledImport`).
     struct Update {
@@ -207,6 +216,8 @@ public enum StrongCSVImporter {
         let after: String
         /// Only count what would be added.
         var dryRun = false
+        /// Tests only: called after the workouts were fetched, before anything in them is read.
+        let afterFetch = StrongCSVImporter.afterFetch
         /// Nothing of the earlier version is in the store: it was deleted on purpose, or never imported.
         struct HistoryGone: Error {}
     }
@@ -315,6 +326,7 @@ public enum StrongCSVImporter {
         // 2. Which workouts are new. Matched ones also tell us which stored exercise each CSV name became, so a
         //    renamed exercise keeps being used (by identity) instead of the old name creating a duplicate.
         let stored = try context.fetch(FetchDescriptor<Workout>())
+        update?.afterFetch?()
         let namesBefore = Set(stored.map(\.name))
         var exercises = Dictionary(try context.fetch(FetchDescriptor<Exercise>()).map { ($0.name.lowercased(), $0) },
                                    uniquingKeysWith: { a, _ in a })

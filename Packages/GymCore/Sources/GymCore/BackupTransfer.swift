@@ -17,11 +17,16 @@ public struct BackupSurroundings: @unchecked Sendable {
 
 /// Reads the store into a `BackupPayload`.
 public enum BackupExport {
-    /// For a live store: works on a private copy of the file. The app keeps running (and deleting workouts) while a
-    /// backup is made; reading the live store could mix two moments or touch a model deleted halfway.
     public static func payload(of container: ModelContainer, surroundings: BackupSurroundings) throws -> BackupPayload {
+        try withCopy(of: container) { try payload(context: $0, surroundings: surroundings) }
+    }
+
+    /// For a live store: `read` gets a context on a private copy of the file. The app keeps running (and deleting
+    /// workouts) meanwhile; reading the live store could mix two moments, and reading a model deleted since it was
+    /// fetched is a crash that can't be caught. (An in-memory store, tests only, is read as it is.)
+    static func withCopy<T>(of container: ModelContainer, _ read: (ModelContext) throws -> T) throws -> T {
         guard let config = container.configurations.first, !config.isStoredInMemoryOnly else {
-            return try payload(context: ModelContext(container), surroundings: surroundings)
+            return try read(ModelContext(container))
         }
         let folder = FileManager.default.temporaryDirectory.appending(path: "backup-copy-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -29,7 +34,7 @@ public enum BackupExport {
         let copy = folder.appending(path: "copy.store")
         try copyStore(config.url, to: copy)
         let copied = try ModelContainer(for: GymStore.schema, configurations: GymStore.configuration(url: copy))
-        return try payload(context: ModelContext(copied), surroundings: surroundings)
+        return try read(ModelContext(copied))
     }
 
     /// One consistent file, including what is still in the `-wal`, while the app has the store open.

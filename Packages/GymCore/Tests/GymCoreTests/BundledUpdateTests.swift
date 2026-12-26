@@ -33,6 +33,11 @@ let firstBundledCSV = bundledCSV.split(separator: "\n").filter { $0.hasPrefix("D
         workouts.map { $0.sortedEntries.flatMap(\.sortedSets).flatMap { [$0.isWeightPR, $0.isOneRMPR, $0.isVolumePR, $0.isRepPR] } }
     }
 
+    /// When each template was last done, by its first exercise.
+    private func templates(_ c: ModelContainer) throws -> [String: Date?] {
+        Dictionary(try ModelContext(c).fetch(FetchDescriptor<WorkoutTemplate>()).map { ($0.sortedExercises.first?.exercise?.name ?? "", $0.lastPerformedAt) }, uniquingKeysWith: { a, _ in a })
+    }
+
     @Test(arguments: [newYork, losAngeles, TimeZone(identifier: "Asia/Kolkata")!])
     func addsExactlyTheNineNewOnesWhateverTheZoneOfTheFirstImport(_ zone: TimeZone) async throws {
         let (container, defaults) = try phone(zone)
@@ -62,9 +67,6 @@ let firstBundledCSV = bundledCSV.split(separator: "\n").filter { $0.hasPrefix("D
         let clean = try GymStore.makeContainer(inMemory: true)
         _ = try StrongCSVImporter.run(bundledCSV, context: ModelContext(clean), timeZone: newYork)
         #expect(try flags(workouts(container)) == flags(workouts(clean)))
-        func templates(_ c: ModelContainer) throws -> [String: Date?] {
-            Dictionary(try ModelContext(c).fetch(FetchDescriptor<WorkoutTemplate>()).map { ($0.sortedExercises.first?.exercise?.name ?? "", $0.lastPerformedAt) }, uniquingKeysWith: { a, _ in a })
-        }
         #expect(try templates(container) == templates(clean))
     }
 
@@ -246,6 +248,105 @@ let firstBundledCSV = bundledCSV.split(separator: "\n").filter { $0.hasPrefix("D
         #expect(try fresh.fetch(FetchDescriptor<WorkoutTemplate>(predicate: #Predicate { $0.id == templateID })).first?.name == "My pulldown")
         #expect(try count(Workout.self, fresh) == 1358 && count(Exercise.self, fresh) == 21)
         #expect(stored.workoutEntries.contains { $0.workout?.startedAt == StrongColumns.dateFormatter(newYork).date(from: "2026-12-10 19:32:49") })
+    }
+
+    // MARK: Deletes while it runs
+
+    /// A real store file with `csv` imported.
+    private func phoneOnDisk(_ csv: String = firstBundledCSV) throws -> (container: ModelContainer, defaults: UserDefaults) {
+        let folder = URL.temporaryDirectory.appending(path: "delete-\(UUID())")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let container = try ModelContainer(for: GymStore.schema, configurations: GymStore.configuration(url: folder.appending(path: "a.store")))
+        _ = try StrongCSVImporter.run(csv, context: ModelContext(container), timeZone: newYork)
+        return (container, try done())
+    }
+
+    private final class Calls: @unchecked Sendable { var count = 0 }
+
+    /// Runs `work` off the main thread. Each time it has fetched the workouts but not read them yet, up to `times`
+    /// times, `change` runs and is saved on the main context: the moment that crashed the app.
+    private func disturb<T: Sendable>(_ container: ModelContainer, times: Int = 1, _ change: @escaping @MainActor @Sendable (ModelContext) throws -> Void,
+                                      during work: @escaping @Sendable () async throws -> T) async throws -> (result: Result<T, Error>, calls: Int) {
+        let calls = Calls()
+        let hook: @Sendable () -> Void = {
+            calls.count += 1
+            guard calls.count <= times else { return }
+            DispatchQueue.main.sync {
+                MainActor.assumeIsolated {
+                    do {
+                        try change(container.mainContext)
+                        try container.mainContext.save()
+                    } catch { Issue.record(error) }
+                }
+            }
+        }
+        let result = await Task.detached { try await StrongCSVImporter.$afterFetch.withValue(hook) { try await work() } }.result
+        return (result, calls.count)
+    }
+
+    @MainActor private static func deleteOne(_ context: ModelContext) throws {
+        context.delete(try #require(try context.fetch(FetchDescriptor<Workout>(sortBy: [SortDescriptor(\.startedAt)])).dropFirst(20).first))
+    }
+
+    @Test func deletingAWorkoutDuringTheCount() async throws {
+        let (container, defaults) = try phoneOnDisk()
+        let (result, calls) = try await disturb(container, Self.deleteOne) {
+            try BundledImport.newWorkouts(bundledCSV, container: container, defaults: defaults)
+        }
+        #expect(try result.get() == 9 && calls == 1)
+        #expect(try workouts(container).count == 1348)
+    }
+
+    @Test func deletingAWorkoutDuringTheUpdate() async throws {
+        let (container, defaults) = try phoneOnDisk()
+        let gone = try workouts(container)[20].id
+        let (result, calls) = try await disturb(container, Self.deleteOne) {
+            try await BundledImport.addNew(bundledCSV, container: container, defaults: defaults)?.workouts
+        }
+        #expect(try result.get() == 9 && calls == 2) // rehearsed again
+        let after = try workouts(container)
+        #expect(after.count == 1348 + 9 && Set(after.map(\.startedAt)).count == after.count && !after.contains { $0.id == gone })
+
+        // The flags are those of a history without it.
+        let clean = try GymStore.makeContainer(inMemory: true), context = ModelContext(clean)
+        _ = try StrongCSVImporter.run(bundledCSV, context: context, timeZone: newYork)
+        context.delete(try #require(try context.fetch(FetchDescriptor<Workout>(sortBy: [SortDescriptor(\.startedAt)])).dropFirst(20).first))
+        try context.save()
+        Stats.computePRs(try Stats.finishedWorkouts(in: context))
+        try context.save()
+        #expect(try flags(workouts(container)) == flags(workouts(clean)))
+        #expect(try templates(container) == templates(clean))
+
+        #expect(try await BundledImport.addNew(bundledCSV, container: container, defaults: defaults) == nil)
+        #expect(try await BundledImport.addNew(bundledCSV, container: container, defaults: done())?.workouts == 0)
+        #expect(try workouts(container).count == 1348 + 9)
+    }
+
+    @Test func deletingEverythingDuringTheUpdate() async throws {
+        let (container, defaults) = try phoneOnDisk()
+        let (result, calls) = try await disturb(container, {
+            try DataReset.deleteAll(context: $0, photosDirectory: URL.temporaryDirectory.appending(path: "none-\(UUID())"))
+        }) { try await BundledImport.addNew(bundledCSV, container: container, defaults: defaults)?.workouts }
+        #expect(try result.get() == nil && calls == 2)
+        #expect(try workouts(container).isEmpty)
+        #expect(try await BundledImport.addNew(bundledCSV, container: container, defaults: defaults) == nil)
+        #expect(try workouts(container).isEmpty)
+    }
+
+    /// Something is deleted during every rehearsal: it gives up with a message, and the next launch adds them.
+    @Test func deletingDuringEveryRehearsalEnds() async throws {
+        let few = firstBundledCSV.split(separator: "\n").prefix(400).joined(separator: "\n")
+        let new = "\n2026-12-20 10:00:00,\"Legs\",10m,\"Leg Curls\",1,50.0,10.0,0,0.0,\"\",\"\",\n"
+        let (container, defaults) = try phoneOnDisk(few)
+        let before = try workouts(container).count
+        let (result, calls) = try await disturb(container, times: .max, Self.deleteOne) {
+            try await BundledImport.addNew(few + new, container: container, defaults: defaults)?.workouts
+        }
+        #expect(throws: StrongCSVImporter.Busy.self) { try result.get() }
+        #expect(calls == 10)
+        #expect(try workouts(container).count == before - 10)
+        #expect(try await BundledImport.addNew(few + new, container: container, defaults: defaults)?.workouts == 1)
+        #expect(try workouts(container).count == before - 10 + 1)
     }
 
     @Test func recomputingUnchangedFlagsWritesNothing() throws {

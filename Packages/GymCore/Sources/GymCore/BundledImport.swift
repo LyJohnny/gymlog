@@ -55,9 +55,10 @@ public enum BundledImport {
     public static func newWorkouts(_ text: String, container: ModelContainer, defaults: UserDefaults) throws -> Int {
         guard isPending(text, defaults) else { return 0 }
         do {
-            let context = ModelContext(container)
-            guard try context.fetchCount(FetchDescriptor<Workout>()) > 0 else { throw StrongCSVImporter.Update.HistoryGone() }
-            let summary = try StrongCSVImporter.run(text, context: context, timeZone: fileTimeZone, update: pendingUpdate(defaults, dryRun: true))
+            guard try ModelContext(container).fetchCount(FetchDescriptor<Workout>()) > 0 else { throw StrongCSVImporter.Update.HistoryGone() }
+            let summary = try BackupExport.withCopy(of: container) {
+                try StrongCSVImporter.run(text, context: $0, timeZone: fileTimeZone, update: pendingUpdate(defaults, dryRun: true))
+            }
             if summary.workouts == 0 { markImported(text, newest: summary.newestDate, defaults) }
             return summary.workouts
         } catch is StrongCSVImporter.Update.HistoryGone {

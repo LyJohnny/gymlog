@@ -490,14 +490,20 @@ Next: iCloud backup on (when Johnny says "iCloud is on"), then `docs/PLAN-FEATUR
     practice only after editing its start) counts as that row, which is then not imported.
   - The CSV cannot hold workouts without sets, templates, measurements or photos.
 - **Shipped as build 8** (master b27a2f2, TestFlight VALID 2026-12-26). Checked in the iPhone 17 Pro simulator only: UI "Executed 145 tests, with 18 tests skipped and 0 failures", core "265 tests in 44 suites passed" + "Executed 51 tests, with 0 failures". On the phone still to confirm: the update adds exactly 9 workouts (Dec 10-11) and their times look right next to older ones; letter-strip haptics; profile photo picker.
-- **Second verifier pass (2026-12-26, on e8463af): SHIP, no P0/P1.** Open items it found, none fixed yet:
-  - **P2, first follow-up: crash if a workout is deleted while the update is counting or rehearsing** (roughly 0.5-0.8 s into
-    `BundledImport.newWorkouts` / `addNew`, so about 2.5 s after a launch that has an update pending). The background context
-    reads the store lazily; a delete saved on the main context invalidates the row: `BackingData.swift:1154 Fatal error: This
-    model instance was invalidated`. Stack: `StrongExport.blocks(of:)` ← `StrongCSV.matches` ← `rehearse`. Expected damage: none
-    (delete already saved, next launch retries), not proven by reopening a store. `editsDuringTheImportWin` edits but never
-    deletes. Likely fix: snapshot plain values up front instead of reading models lazily. Repro: from the verifier's copy,
-    `V4MODE=dry V4MS=600 swift test --package-path Packages/GymCore --filter ProbeV4b` (scratch folder, may be gone).
+- **Second verifier pass (2026-12-26, on e8463af): SHIP, no P0/P1.** Items it found (the P2 is fixed, the P3s are open):
+  - **P2, FIXED (2026-12-26, Claude Code): crash if a workout was deleted while the update was counting or rehearsing**
+    (`BackingData.swift:1154 Fatal error: This model instance was invalidated`).
+    - Cause: fetching workouts loads their exercises and sets only when they are read. A delete saved on the main context in
+      between leaves a model without a row, and reading it can't be caught. Not only `blocks(of:)`: the template pass and the
+      PR pass (`Stats.computePRs`) of a rehearsal crashed the same way.
+    - Fix: counting and rehearsing read a private copy of the store file, as backups already did (`BackupExport.withCopy`). A
+      delete meanwhile is seen by `SaveWatch`, so it is rehearsed again (10 times at most, then `Busy`).
+    - Did not work: writing the result back by `persistentModelID`. One read from the copy is not found in the real store and
+      crashes (`BackingData.swift:1163`). PR flags and template dates now go by `id`, through a fetch.
+    - Verified: `BundledUpdateTests.deleting...` (4 tests, a store file; `StrongCSVImporter.afterFetch` deletes at the exact
+      moment); each killed the test process before. Core tests on the Mac only, not in the simulator or on the phone.
+    - Still reads the live store: a manual import of more than 100 new workouts, the first import, and the CSV export
+      (`StrongCSVExporter`). A delete during one of those can still crash.
   - P3: `isCovered` never uses up a match (one GymLog workout can hide two identical Strong ones 20 min apart); set matching
     ignores distance and time (no cardio rows in his file); an open GymLog workout overlaps everything up to now (manual import
     only); a bodyweight set with no weight vs Strong's 0 is added twice.
