@@ -61,6 +61,7 @@ final class TabSwipeTests: GymLogUITestCase {
 
         // The body-part chip row scrolls sideways instead of changing tab.
         for _ in 0..<4 { app.collectionViews.firstMatch.swipeDown(velocity: .fast) }
+        app.buttons["seg-Body Part"].tap() // A–Z has no chips
         let chips = app.scrollViews.containing(.button, identifier: "jump-Legs").firstMatch
         if chips.waitForExistence(timeout: 3) {
             let first = app.buttons["jump-Legs"].frame.minX

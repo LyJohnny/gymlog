@@ -34,13 +34,6 @@ enum MediaLibrary {
         (photo(for: exercise).map { [$0] } ?? []) + drawings(for: exercise)
     }
 
-    /// List thumbnails: own photo, else an exact drawing. A "Similar" drawing can show other equipment, so those rows
-    /// get the muscle diagram instead (the detail screen still shows the drawing with its "Similar: ..." caption).
-    static func thumbnailPicture(for exercise: Exercise) -> URL? {
-        if let photo = photo(for: exercise) { return photo }
-        return entry(for: exercise)?.imageNote == nil ? drawings(for: exercise).first : nil
-    }
-
     static var credits: String {
         folder.flatMap { try? String(contentsOf: $0.appending(path: "CREDITS.md"), encoding: .utf8) } ?? ""
     }
@@ -90,46 +83,68 @@ private struct MediaPicture: View {
     }
 }
 
-/// Small rounded thumbnail for list rows: own photo, else the first drawing, else a muscle diagram, else a quiet
-/// initial-letter tile (custom exercises). Always the same size so rows never shift.
+/// The thumbnail of every exercise row: one dark tile, always the same size, corners and edge. On it: an own photo, else
+/// the body zoomed in on the muscles the exercise works, else its initial. The bundled drawings stay on the About page:
+/// only 86 of the 158 exercises have an exact one, and line art mixed with figures looked inconsistent.
 struct ExerciseThumb: View {
     let exercise: Exercise?
-    var size: CGFloat = 40
-    /// UI tests: exposes the thumbnail as "<identifier>-picture", "-diagram" or "-letter". Hidden from VoiceOver otherwise.
+    var size: CGFloat = Self.listSize
+    /// UI tests: exposes the thumbnail as "<identifier>-picture" (own photo), "-diagram" or "-letter". Hidden from VoiceOver otherwise.
     var identifier: String?
+    @Environment(\.displayScale) private var scale
+
+    static let listSize: CGFloat = 44
+    static let radius: CGFloat = 10
+    static let tile = Theme.field
+
+    private enum Art {
+        case photo(URL), diagram(ExerciseMuscles), letter(String)
+        var name: String {
+            switch self {
+            case .photo: "picture"
+            case .diagram: "diagram"
+            case .letter: "letter"
+        }
+        }
+    }
+
+    private var art: Art {
+        guard let exercise else { return .letter("?") }
+        if let photo = MediaLibrary.photo(for: exercise) { return .photo(photo) }
+        if let muscles = MuscleDiagram.muscles(exercise), !muscles.primary.isEmpty { return .diagram(muscles) }
+        return .letter(exercise.name.prefix(1).uppercased())
+    }
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 8, style: .continuous)
-        let url = exercise.flatMap(MediaLibrary.thumbnailPicture(for:))
-        let muscles = url == nil ? exercise.flatMap(MediaLibrary.entry(for:)).map {
-            MuscleRegions.highlight(primary: $0.primaryMuscles, secondary: $0.secondaryMuscles)
-        } : nil
-        let diagram = muscles.flatMap { $0.primary.isEmpty ? nil : $0 }
-        Group {
-            if let exercise, let url {
-                MediaPicture(url: url, isPhoto: exercise.photoFileName != nil, maxPixel: Int(size * 3))
-            } else if let diagram {
-                ZStack {
-                    Theme.field
-                    MuscleDiagram(primary: diagram.primary, secondary: diagram.secondary,
-                                  faces: [MuscleDiagram.bestFace(primary: diagram.primary, secondary: diagram.secondary)])
-                        .padding(size * 0.06)
-                }
-            } else {
-                ZStack {
-                    Theme.field
-                    Text(exercise?.name.prefix(1).uppercased() ?? "?")
-                        .font(.system(size: size * 0.42, weight: .semibold))
-                        .foregroundStyle(Theme.textDim)
-                }
+        let art = art
+        ZStack {
+            Self.tile
+            switch art {
+            case .photo(let url):
+                MediaPicture(url: url, isPhoto: true, maxPixel: Int(size * 3))
+            case .diagram(let muscles):
+                Image(uiImage: MuscleThumbImage.image(muscles, side: size, scale: scale))
+            case .letter(let letter):
+                Text(letter)
+                    .font(.system(size: size * 0.42, weight: .semibold))
+                    .foregroundStyle(Theme.textDim)
             }
         }
         .frame(width: size, height: size)
-        .clipShape(shape)
+        .clipShape(RoundedRectangle(cornerRadius: Self.radius, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: Self.radius, style: .continuous).strokeBorder(Theme.stroke))
         .accessibilityElement()
         .accessibilityLabel("Exercise picture")
         .accessibilityHidden(identifier == nil)
-        .accessibilityIdentifier(identifier.map { "\($0)-\(url != nil ? "picture" : diagram != nil ? "diagram" : "letter")" } ?? "")
+        .accessibilityIdentifier(identifier.map { "\($0)-\(art.name)" } ?? "")
+    }
+
+    /// Draws the figures of these exercises ahead of time, off the main thread, so scrolling finds them ready.
+    @MainActor static func prepare(_ exercises: [Exercise], scale: CGFloat) {
+        let muscles = exercises.compactMap(MuscleDiagram.muscles).filter { !$0.primary.isEmpty }
+        Task.detached(priority: .utility) {
+            for m in muscles { _ = MuscleThumbImage.image(m, side: listSize, scale: scale) }
+        }
     }
 }
 
