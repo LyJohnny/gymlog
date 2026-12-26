@@ -267,7 +267,7 @@ private struct ExerciseDetailSheet: View {
     var body: some View {
         NavigationStack {
             ExerciseDetailView(exercise: exercise)
-                .toolbar { SheetCloseItem { dismiss() } }
+                .toolbar { SheetCloseItem(placement: .topBarLeading) { dismiss() } }
         }
         .presentationBackground(Theme.bg)
     }

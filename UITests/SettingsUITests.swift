@@ -67,7 +67,7 @@ final class SettingsUITests: GymLogUITestCase {
         closeSettings(from: "Data")
     }
 
-    /// The exercise screen over a workout closes with the X next to Edit, back to the workout.
+    /// The exercise screen over a workout closes with the X opposite Edit, back to the workout.
     func testExerciseSheetOverTheWorkoutCloses() {
         launch(cleanStart: false, extra: ["-gymlogScreen", "active"])
         wait(app.buttons["finishButton"], 15)

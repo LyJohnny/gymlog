@@ -62,10 +62,12 @@ struct RowChevron: View {
 /// The round X that closes a sheet, top right (the system draws the circle). For sheets with nothing to save; those
 /// that have keep Cancel and Save.
 struct SheetCloseItem: ToolbarContent {
+    /// Leading only when the trailing side is taken (two buttons there would share one capsule).
+    var placement = ToolbarItemPlacement.topBarTrailing
     let action: () -> Void
 
     var body: some ToolbarContent {
-        ToolbarItem(placement: .topBarTrailing) {
+        ToolbarItem(placement: placement) {
             Button(action: action) { Image(systemName: "xmark").fontWeight(.semibold) }
                 .tint(Theme.text)
                 .accessibilityLabel("Close")
