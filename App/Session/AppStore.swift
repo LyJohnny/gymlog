@@ -67,7 +67,17 @@ enum TestStore {
         return base.appending(path: "UITestStore")
     }
     private static var storeURL: URL { folder.appending(path: "GymLog-UITest.store") }
-    private static var snapshotURL: URL { folder.appending(path: "snapshot.store") }
+    /// Named after the bundled history it was made from, so a build with a longer one makes its own.
+    private static let snapshotURL: URL = {
+        let bytes = Bundle.main.url(forResource: "strong_workouts", withExtension: "csv").flatMap { try? Data(contentsOf: $0) }?.count ?? 0
+        return folder.appending(path: "snapshot-\(bytes).store")
+    }()
+
+    /// `-gymlogOldBundle YES` (UI test): the bundled history as an earlier build had it, without the last days.
+    static var playsOldBuild: Bool { isActive && UserDefaults.standard.bool(forKey: "gymlogOldBundle") }
+    static func oldBundle(_ text: String) -> String {
+        text.split(separator: "\n").filter { $0.hasPrefix("Date") || $0 < "2026-12-10" }.joined(separator: "\n")
+    }
     private static var didPrepare = false
 
     static func makeContainer() throws -> ModelContainer {
@@ -91,12 +101,11 @@ enum TestStore {
         }
         // `-gymlogFirstRun YES`: an empty store that has never been set up.
         if UserDefaults.standard.bool(forKey: "gymlogFirstRun") {
-            defaults.removeObject(forKey: BundledImport.doneKey)
-            defaults.removeObject(forKey: "bundledImportStarted")
+            BundledImport.forget(defaults)
         } else if fm.fileExists(atPath: snapshotURL.path), (try? fm.copyItem(at: snapshotURL, to: storeURL)) != nil {
-            defaults.set(true, forKey: BundledImport.doneKey)
+            BundledImport.markDone(defaults)
         } else {
-            defaults.removeObject(forKey: BundledImport.doneKey)
+            BundledImport.forget(defaults)
         }
         // `-gymlogCorruptStore YES` (UI test): garbage over the TEST store only, to check the app shows the store
         // error screen instead of crashing. The next `fresh` launch restores the snapshot.
@@ -114,7 +123,7 @@ enum TestStore {
     /// After the bundled import and library seed: saves the snapshot once (`VACUUM INTO` gives a consistent
     /// single-file copy even while the app has the store open).
     static func saveSnapshotIfNeeded() {
-        guard isActive, !FileManager.default.fileExists(atPath: snapshotURL.path) else { return }
+        guard isActive, !playsOldBuild, !FileManager.default.fileExists(atPath: snapshotURL.path) else { return }
         var db: OpaquePointer?
         guard sqlite3_open_v2(storeURL.path, &db, SQLITE_OPEN_READONLY, nil) == SQLITE_OK else { sqlite3_close(db); return }
         defer { sqlite3_close(db) }

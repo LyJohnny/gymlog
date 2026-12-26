@@ -6,6 +6,7 @@ import SwiftUI
 /// `BundledImport` sets its flag only once the import finished, and re-runs the idempotent import on every launch
 /// until then, so a kill mid-import is completed next launch (without asking again: `BundledImport.isStarted`). Once
 /// set (also by a restore or "Continue Without Importing"), "Delete all data" does not bring it back.
+/// An app update with a longer bundled file adds its new workouts quietly in the background (`addNewWorkouts`).
 @MainActor @Observable
 final class FirstLaunchImport {
     private(set) var isRunning = false
@@ -78,6 +79,7 @@ final class FirstLaunchImport {
         guard !isRunning else { return }
         guard !BundledImport.isDone(defaults) else {
             _ = try? ExerciseLibrary.seed(into: container.mainContext)
+            Task { await addNewWorkouts(container: container) }
             return
         }
         guard Self.asks(defaults) else { return await importHistory(container: container) }
@@ -96,6 +98,47 @@ final class FirstLaunchImport {
         }
     }
 
+    nonisolated private static func bundledText() throws -> String {
+        let text = try BundledImport.bundledText(at: Bundle.main.url(forResource: "strong_workouts", withExtension: "csv"))
+        #if DEBUG
+        if TestStore.playsOldBuild { return TestStore.oldBundle(text) }
+        #endif
+        return text
+    }
+
+    /// The bundled file changed with an app update: adds what is new in it, once, after a pinned backup. Nothing on
+    /// screen waits for it, and what goes wrong is only logged: the next launch tries again.
+    private func addNewWorkouts(container: ModelContainer) async {
+        let defaults = defaults
+        try? await Task.sleep(for: .seconds(2)) // after the launch
+        do {
+            let new = try await Task.detached(priority: .utility) {
+                try BundledImport.newWorkouts(Self.bundledText(), container: container, defaults: defaults)
+            }.value
+            guard new > 0 else { return }
+            // Not while he is training: the import saves flags all over the history.
+            while SharedStoreAccess.appContainer === container, QuickSet.activeWorkout(in: container.mainContext) != nil {
+                try await Task.sleep(for: .seconds(30))
+            }
+            // A restored backup opened another store meanwhile: its own launch step does this.
+            guard SharedStoreAccess.appContainer === container else { return }
+            let saved = await BackupCenter.shared.addWorkouts {
+                do {
+                    let summary = try await Task.detached(priority: .utility) {
+                        try BundledImport.addNew(Self.bundledText(), container: container, defaults: defaults)
+                    }.value
+                    NSLog("[import] update: \(summary?.workouts ?? 0) added, \(summary?.skipped ?? 0) skipped")
+                } catch {
+                    NSLog("[import] update failed: \(error)")
+                }
+            }
+            guard saved else { return NSLog("[import] update: no backup, nothing added") }
+            BackupCenter.shared.request()
+        } catch {
+            NSLog("[import] update failed: \(error)")
+        }
+    }
+
     func importHistory(container: ModelContainer) async {
         guard !isRunning else { return }
         let context = container.mainContext
@@ -103,7 +146,7 @@ final class FirstLaunchImport {
         // A missing or unreadable bundled file is said out loud (it used to look like an empty app).
         let text: String
         do {
-            text = try BundledImport.bundledText(at: Bundle.main.url(forResource: "strong_workouts", withExtension: "csv"))
+            text = try Self.bundledText()
         } catch {
             _ = try? ExerciseLibrary.seed(into: context)
             self.error = error.localizedDescription

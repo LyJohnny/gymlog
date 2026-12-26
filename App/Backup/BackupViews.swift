@@ -184,6 +184,7 @@ struct BackupListView: View {
         case .regular: date(item)
         case .beforeDelete: "Before delete, \(date(item))"
         case .beforeRestore: "Before restore, \(date(item))"
+        case .beforeImport: "Before import, \(date(item))"
         }
     }
     static func date(_ item: BackupCenter.Item) -> String { item.entry.name.createdAt.formatted(date: .abbreviated, time: .shortened) }

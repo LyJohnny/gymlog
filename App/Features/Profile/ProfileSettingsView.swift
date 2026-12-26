@@ -76,6 +76,9 @@ struct ProfileSettingsView: View {
                     SettingsCard("Import / export", footer: "Import reads a Strong CSV export. Workouts you already have are skipped.") {
                         importRow
                         exportRows
+                        NavigationLink { ExportDataView() } label: { SettingsLinkLabel("Export data") }
+                            .buttonStyle(.pressable)
+                            .accessibilityIdentifier("exportData")
                     }
                     dataSection
                     SettingsCard(footer: "Exercise drawings and how-tos: everkinetic (CC BY-SA 4.0) and free-exercise-db.") {

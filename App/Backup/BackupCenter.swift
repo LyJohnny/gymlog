@@ -201,7 +201,31 @@ final class BackupCenter {
     /// Before "Delete all data". Returns why it failed (then nothing may be deleted).
     func backUpBeforeDelete() async -> String? {
         guard let container else { return "GymLog's data isn't open." }
+        guard !isAddingWorkouts else { return Self.addingMessage }
         do { try await writePinned(.beforeDelete, container); return nil } catch { return error.localizedDescription }
+    }
+
+    /// New workouts from an app update are being added (`FirstLaunchImport`): no restore or "Delete all data" until done.
+    @ObservationIgnored private(set) var isAddingWorkouts = false
+    private static let addingMessage = "GymLog is still adding new workouts. Try again in a moment."
+
+    /// Saves a pinned backup, then runs `add`, with time to finish if he leaves the app. False when the backup failed or
+    /// a restore is under way: then `add` did not run.
+    func addWorkouts(_ add: @escaping @MainActor () async -> Void) async -> Bool {
+        guard let container, !isAddingWorkouts, preparingID == nil, replaceProgress == nil else { return false }
+        isAddingWorkouts = true
+        defer { isAddingWorkouts = false }
+        return await withCheckedContinuation { done in
+            withBackgroundTime {
+                do {
+                    try await self.writePinned(.beforeImport, container)
+                    await add()
+                    done.resume(returning: true)
+                } catch {
+                    done.resume(returning: false)
+                }
+            }
+        }
     }
 
     nonisolated private static var surroundings: BackupSurroundings { BackupSurroundings(photosDirectory: MediaLibrary.photosDirectory) }
@@ -273,6 +297,7 @@ final class BackupCenter {
     func restore(_ item: Item) async -> String? {
         guard preparingID == nil, replaceProgress == nil else { return "Another restore is still running." }
         guard let container else { return "GymLog's data isn't open." }
+        guard !isAddingWorkouts else { return Self.addingMessage }
         guard QuickSet.activeWorkout(in: container.mainContext) == nil else { return "Finish or cancel your current workout first." }
         preparingID = item.id
         defer { preparingID = nil }
