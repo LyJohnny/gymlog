@@ -22,6 +22,12 @@ final class PhoneWatchBridge: NSObject {
               let log = try? JSONDecoder().decode(WatchCommandLog.self, from: data) else { return WatchCommandLog() }
         return log
     }()
+    /// How recent workouts ended, for the watch's Health workout. On disk: the app may be closed before the watch is back.
+    private static let endedKey = "watchEndedWorkouts"
+    private var ended: EndedWorkouts = {
+        UserDefaults.standard.data(forKey: PhoneWatchBridge.endedKey)
+            .flatMap { try? JSONDecoder().decode(EndedWorkouts.self, from: $0) } ?? EndedWorkouts()
+    }()
 
     /// Call once per opened store, before any screen: at launch (iOS also starts the app in the background, for a
     /// notification button, a lock-screen button or a queued watch command), and again with the new session after a
@@ -43,6 +49,7 @@ final class PhoneWatchBridge: NSObject {
                 guard let self, let session = self.session else { return } // the current one, never the one at launch
                 self.edits.note(session.activeWorkout)
                 self.push()
+                self.wakeWatchIfNeeded()
             }
         }
         WCSession.default.delegate = self
@@ -51,7 +58,11 @@ final class PhoneWatchBridge: NSObject {
 
     /// A restore is about to replace everything: lets go of the session and holds watch commands until `start`. They
     /// are not marked processed, so the watch sends them again if the app is killed in between.
-    func storeWillBeReplaced() { session = nil }
+    func storeWillBeReplaced() {
+        session = nil
+        ended.forgetOpen()
+        saveEnded()
+    }
 
     // MARK: Snapshot
 
@@ -81,8 +92,26 @@ final class PhoneWatchBridge: NSObject {
         let paused = WorkoutPause.pausedWorkouts(in: context).compactMap { w in
             w.pausedAt.map { WatchSnapshot.PausedWorkout(id: w.id, pausedAt: $0) }
         }
+        noteEnded(open: (active.map { [$0.id] } ?? []) + paused.map(\.id), in: context)
         return WatchSnapshot(templates: templates, active: active, rest: session.restTimer,
-                             processedCommandIDs: commandLog.ids, generatedAt: Date(), paused: paused)
+                             processedCommandIDs: commandLog.ids, generatedAt: Date(), paused: paused, ended: ended.ended)
+    }
+
+    private func noteEnded(open: [UUID], in context: ModelContext) {
+        let before = ended
+        ended.note(open: open) { id in
+            let d = FetchDescriptor<Workout>(predicate: #Predicate { $0.id == id })
+            guard let found = try? context.fetch(d) else { return .unknown }
+            guard let workout = found.first else { return .gone }
+            return workout.endedAt == nil ? .unknown : .ended(.init(workout))
+        }
+        if ended != before { saveEnded() }
+    }
+
+    private func saveEnded() { UserDefaults.standard.set(try? JSONEncoder().encode(ended), forKey: Self.endedKey) }
+
+    private func wakeWatchIfNeeded() {
+        if let workout = session?.activeWorkout { WatchWorkoutLauncher.shared.workoutChanged(workout) }
     }
 
     private func payload() -> [String: Any]? {
@@ -185,7 +214,10 @@ final class PhoneWatchBridge: NSObject {
 
 extension PhoneWatchBridge: WCSessionDelegate {
     nonisolated func session(_ session: WCSession, activationDidCompleteWith state: WCSessionActivationState, error: Error?) {
-        Task { @MainActor in self.push() }
+        Task { @MainActor in
+            self.push()
+            self.wakeWatchIfNeeded() // a workout started before the link was up (shortcut on a cold start)
+        }
     }
 
     nonisolated func sessionDidBecomeInactive(_ session: WCSession) {}

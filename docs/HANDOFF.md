@@ -591,3 +591,33 @@ Open, not fixed:
   until a save works.
 - P3: in-app changes lost to a kill while saves fail leave no note at next launch (he saw the banner before leaving).
 - The watch's Health workout after a late Finish still ends "now" (planned with the Health work).
+
+### Health 1: the phone starts a strength workout on the watch (2026-12-30, Claude Code, branch only)
+- **Start.** `PhoneWatchBridge` hears every session change and tells `WatchWorkoutLauncher` (`App/Health/`), which calls
+  `HKHealthStore.startWatchApp`: once at the start, once more at the first tick after a failed try, then never again for that
+  workout (`WatchWakePolicy` in `GymCore/WatchWake.swift`, kept on disk). `WorkoutSession` is unchanged and never waits.
+- **Watch.** `WatchAppDelegate` gets the wake; `WorkoutManager` owns the session, no screen needed. All rules are in
+  `GymCore/HealthRecorder.swift` (pure, tested); `WorkoutManager` only carries out start / end / discard / delete.
+- **Pauses:** one Health workout per active stretch, as before. After a resume the phone does NOT wake the watch again (two
+  tries per workout), so the part after a pause is recorded only if the watch app is open or gets opened. To change that, key
+  the policy on the stretch (id + `resumedAt`) instead of the workout id.
+- **Real end:** `WatchSnapshot.ended` (new, optional) lists the last 5 finished or discarded workouts with their true end;
+  `EndedWorkouts` on the phone fills it. Finish tapped on the watch waits up to 2 min for the phone's word, then ends at the tap.
+- **Cap:** no set changed for 3 h: ends at the last change (nothing ticked: discarded), even if the phone is in contact.
+- **Discard** saves nothing; a part already saved before a pause is deleted.
+- **Another app's workout** (or any session error): left alone, no retry for that workout. A session broken off after more than
+  a minute is saved up to there. Apple documents that the second session to start ends the first and offers no way to look
+  beforehand, so starting GymLog may end a workout running in Apple's Workout app.
+- **Permission:** the phone asks at the first workout with a watch paired, or at the switch (Settings > Workouts > Record on
+  Apple Watch); the watch asks when its app is first opened. Reading heart rate on the phone is not asked yet (package H2).
+- **Shortcut:** "Start Workout" (`App/Intents/`): opens the Start tab; with a template it starts it; with a workout open it
+  shows that one.
+- **Debug:** `-gymlogHealthFake ok|fail|hang`. With the UI-test store the Health sheet never shows.
+- **Checked** in a paired iPhone + Watch simulator (iOS / watchOS 27.2), by reading the watch's Health database: a start on the
+  phone woke the closed watch app and recorded from the phone's start; Finish saved the phone's exact end; pause then discard
+  saved and then deleted; Discard saved nothing; a killed watch app got its session back and saved it with an end 30 s in the
+  past. **Never run on a real watch:** heart rate, rings, wake with the wrist down, Apple's Workout app already running.
+- **How to repeat that:** `simctl pair <watch> <phone>`, install the phone app, then `GymLog.app/Watch/GymLogWatch.app` on the watch,
+  allow Health on the watch once, drive the phone with `simctl launch` (an `xcodebuild test` reinstalls the phone app and
+  the link then says "not installed"). Keep the Mac awake (`caffeinate`): both simulators freeze when it sleeps.
+- Tests: `HealthRecorderTests.swift` (two suites), `UITests/HealthTests.swift`.

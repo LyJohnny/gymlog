@@ -138,7 +138,7 @@ public enum WorkoutFinish {
 }
 
 /// One Health (HealthKit) workout session on the watch: a workout id and the start of the active stretch it covers.
-public struct HealthStretch: Equatable, Sendable {
+public struct HealthStretch: Codable, Equatable, Sendable {
     public var id: UUID
     public var start: Date
     public init(id: UUID, start: Date) {
@@ -172,9 +172,10 @@ public enum HealthSessionPlan {
         guard running != target else { return nil }
         var endAt: Date?
         if let running {
-            // Paused: end at the pause. Same workout already resumed (the paused snapshot was missed): end at its
-            // last pause. Otherwise (finished, cancelled, switched) now.
-            let pausedAt = snapshot.paused?.first { $0.id == running.id }?.pausedAt
+            // Finished: at its real end, which may be long past. Paused: at the pause. Same workout already resumed (the
+            // paused snapshot was missed): at its last pause. Otherwise (the phone did not say) now.
+            let pausedAt = snapshot.ended?.last { $0.id == running.id }?.endedAt
+                ?? snapshot.paused?.first { $0.id == running.id }?.pausedAt
                 ?? (snapshot.active?.id == running.id ? snapshot.active?.lastPausedAt : nil)
             endAt = max(running.start, min(now, pausedAt ?? now))
         }
