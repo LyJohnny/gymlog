@@ -191,24 +191,75 @@ private func period(_ kind: RecapKind, _ day: String) -> RecapPeriod {
         #expect(r.count == 1 && r.first?.weight == 105 && r.first?.kinds == ["Weight"])
     }
 
-    @Test func gainsCompareFirstAndLastFifth() throws {
-        let assisted = Exercise(name: "Help", category: .assistedBodyweight, bodyPart: .back)
-        let rare = Exercise(name: "Rare", category: .machine, bodyPart: .back)
-        let down = Exercise(name: "Down", category: .machine, bodyPart: .back)
-        [assisted, rare, down].forEach(ctx.insert)
-        for i in 0..<10 {
-            let day = String(format: "2026-03-%02d", i + 1), w = [100.0, 100, 500, 1, 1, 1, 1, 500, 120, 130][i]
-            workout("\(day) 10:00:00", weight: w, reps: 1)
-            workout("\(day) 11:00:00", assisted, weight: 50 + Double(i), reps: 1)
-            workout("\(day) 12:00:00", down, weight: 100 - Double(i), reps: 1)
-            if i < 9 { workout("\(day) 13:00:00", rare, weight: 50 + Double(i), reps: 1) }
+    /// `sessions`: the sets of one workout a day, from Mar 1.
+    private func lift(_ name: String, _ sessions: [[(Double?, Int)]], category: ExerciseCategory = .machine) {
+        let exercise = Exercise(name: name, category: category, bodyPart: .back)
+        ctx.insert(exercise)
+        for (day, sets) in sessions.enumerated() {
+            let w = workout(String(format: "2026-03-%02d 10:00:00", day + 1), exercise, sets: 0)
+            for (i, set) in sets.enumerated() {
+                w.entries[0].sets.append(SetEntry(order: i, weight: set.0, reps: set.1, completedAt: w.startedAt))
+            }
         }
+    }
+
+    @Test func gainsCompareTheBestSetsOfTheFirstAndLastFifth() throws {
+        // Ten sessions: the first two and the last two count, the 500s between them do not.
+        lift("Up", [100, 90, 500, 1, 1, 1, 1, 500, 120, 110].map { [($0, 8), (5, 20)] })
+        lift("Nine", (0..<9).map { [(50 + Double($0), 1)] })
         let g = try summary(.year, "2026-06-01").gains
-        #expect(g.map(\.name) == ["Row"]) // Rare has 9 sessions: too few for a year
-        #expect(g.first?.from == 100 && g.first?.to == 125 && g.first?.sessions == 10)
-        #expect(abs((g.first?.percent ?? 0) - 25) < 0.001)
-        #expect(try summary(.month, "2026-03-15").gains.map(\.name) == ["Row", "Rare"])
+        #expect(g.map(\.name) == ["Up"]) // nine sessions are too few for a year
+        #expect(g.first?.from == LiftSet(weight: 100, reps: 8) && g.first?.to == LiftSet(weight: 120, reps: 8))
+        #expect(g.first?.sessions == 10 && abs((g.first?.percent ?? 0) - 20) < 0.001)
+        #expect(g.first?.points.map(\.weight) == [100, 90, 500, 5, 5, 5, 5, 500, 120, 110]) // 5 x 20 beats 1 x 8
+        #expect(g.first?.points.first?.date == date("2026-03-01 10:00:00"))
+        #expect(try summary(.month, "2026-03-15").gains.map(\.name) == ["Up", "Nine"]) // fifth of nine = one session: 16%
         #expect(try summary(.week, "2026-03-04").gains.isEmpty)
+    }
+
+    @Test func aGainIsMoreWeightOrMoreRepsAtTheSameWeight() throws {
+        func four(_ first: (Double?, Int), _ last: (Double?, Int)) -> [[(Double?, Int)]] { [[first], [(50, 5)], [(50, 5)], [last]] }
+        lift("Small", four((100, 10), (105, 6))) // heavier with fewer reps still counts
+        lift("Big", four((100, 10), (150, 10)))
+        lift("Reps", four((100, 8), (100, 10)))
+        lift("More reps", four((100, 8), (100, 12)))
+        lift("Same", four((100, 10), (100, 10)))
+        lift("Fewer reps", four((100, 10), (100, 8)))
+        lift("Lighter", four((100, 5), (95, 20)))
+        lift("Help", four((50, 8), (80, 8)), category: .assistedBodyweight)
+        lift("Three", [[(100, 8)], [(110, 8)], [(120, 8)]])
+        let g = try summary(.month, "2026-03-15").gains
+        #expect(g.map(\.name) == ["Big", "Small", "More reps", "Reps"]) // more weight first, then more reps
+        #expect(g.map(\.percent).last == 0 && g.last?.from.reps == 8 && g.last?.to.reps == 10)
+    }
+
+    @Test func gainsRankByPoundsThenPercent() throws {
+        func four(_ from: Double, _ to: Double) -> [[(Double?, Int)]] { [[(from, 8)], [(5, 8)], [(5, 8)], [(to, 8)]] }
+        lift("Light", four(10, 15)) // +5 lb, 50%
+        lift("Heavy", four(100, 110)) // +10 lb, 10%
+        lift("Middle", four(50, 55)) // +5 lb, 10%
+        #expect(try summary(.month, "2026-03-15").gains.map(\.name) == ["Heavy", "Light", "Middle"])
+    }
+
+    @Test func aOneOffHeavyDayIsNotAGain() throws {
+        // 15 sessions, so the last three are compared: 60 on one day only (twice), 55 on two days.
+        lift("Repeated", [[(50, 8)]] + (0..<11).map { _ in [(50, 5)] } + [[(55, 8)], [(60, 5), (60, 5)], [(55, 10), (50, 12)]])
+        lift("Never repeated", [[(50, 8)]] + (0..<11).map { _ in [(50, 5)] } + [[(60, 8)], [(70, 8)], [(80, 8)]])
+        lift("Back to normal", [[(50, 8)]] + (0..<11).map { _ in [(50, 5)] } + [[(50, 8)], [(70, 8)], [(50, 8)]])
+        let g = try summary(.year, "2026-06-01").gains
+        #expect(g.map(\.name) == ["Repeated"])
+        #expect(g.first?.to == LiftSet(weight: 55, reps: 10) && g.first?.points.map(\.weight).max() == 60)
+    }
+
+    @Test func gainsPickRealWeightedSets() throws {
+        // Same weight: the set with more reps. Sets without weight, warm-ups and sets not done do not count.
+        lift("Tie", [[(40, 8), (40, 12), (40, 10), (0, 99)], [(0, 10), (nil, 10)], [(45, 8)], [(45, 8)], [(60, 9), (60, 11), (55, 15)]])
+        let last = try all().last!
+        last.entries[0].sets.append(SetEntry(order: 8, type: .warmup, weight: 200, reps: 5, completedAt: last.startedAt))
+        last.entries[0].sets.append(SetEntry(order: 9, weight: 300, reps: 5))
+        let g = try summary(.month, "2026-03-15").gains
+        #expect(g.count == 1 && g.first?.from == LiftSet(weight: 40, reps: 12) && g.first?.to == LiftSet(weight: 60, reps: 11))
+        #expect(g.first?.sessions == 4 && g.first?.points.map(\.weight) == [40, 45, 45, 60]) // the day without weight is no session
     }
 
     // MARK: Rhythm

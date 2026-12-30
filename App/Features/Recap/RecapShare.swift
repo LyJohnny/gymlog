@@ -5,13 +5,13 @@ import UniformTypeIdentifiers
 
 /// The month or year on one card: the last page of the year, and the picture Share sends.
 struct RecapSummaryCard: View {
-    let data: RecapData
+    let recap: Recap
     let now: Date
     /// On screen: no title (it is right above) and a smaller figure, so Share fits under the card.
     var isPicture = false
 
     var body: some View {
-        let s = data.recap.current
+        let s = recap.current
         VStack(alignment: .leading, spacing: isPicture ? 24 : 16) {
             VStack(alignment: .leading, spacing: 0) {
                 if isPicture { Text(s.period.title(now: now)).sectionTitle() }
@@ -27,9 +27,13 @@ struct RecapSummaryCard: View {
                 line("Sets", Fmt.weight(Double(s.totals.sets)))
                 line("Time trained", Fmt.duration(s.activeTime))
                 if let part = s.bodyParts.first, part.sets > 0 { line("Most trained", part.bodyPart.displayName) }
-                if let lift = data.trends.first?.change {
-                    line(lift.name, "\(Fmt.weight(lift.from.rounded())) → \(Fmt.weight(lift.to.rounded())) lb")
+            }
+            if let lift = s.gains.first {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Biggest gain: \(lift.name)").rowSub()
+                    Text(RecapText.sets(lift)).appFont(17, .medium, mono: true).foregroundStyle(Theme.text)
                 }
+                .accessibilityElement(children: .combine)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -60,8 +64,8 @@ struct RecapPicture: Transferable {
     }
 
     /// Always at the standard text size and 3x, whatever the phone is set to.
-    @MainActor static func render(_ data: RecapData, now: Date) -> RecapPicture? {
-        let view = RecapSummaryCard(data: data, now: now, isPicture: true)
+    @MainActor static func render(_ recap: Recap, now: Date) -> RecapPicture? {
+        let view = RecapSummaryCard(recap: recap, now: now, isPicture: true)
             .frame(width: 360)
             .padding(16)
             .background(Theme.bg)
@@ -77,12 +81,12 @@ struct RecapPicture: Transferable {
             try? image.pngData()?.write(to: URL(fileURLWithPath: path))
         }
         #endif
-        return RecapPicture(image: image, name: data.recap.current.period.title(now: now))
+        return RecapPicture(image: image, name: recap.current.period.title(now: now))
     }
 }
 
 struct RecapShareButton: View {
-    let data: RecapData
+    let recap: Recap
     let now: Date
     var kind = PrimaryButtonStyle.Kind.accent
     @State private var picture: RecapPicture?
@@ -97,7 +101,7 @@ struct RecapShareButton: View {
         }
         .buttonStyle(.primary(kind))
         .accessibilityIdentifier("recapShare")
-        .task(id: data) { picture = RecapPicture.render(data, now: now) }
+        .task(id: recap) { picture = RecapPicture.render(recap, now: now) }
     }
 
     private var label: some View { Label("Share", systemImage: "square.and.arrow.up") }

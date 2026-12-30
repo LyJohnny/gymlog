@@ -543,16 +543,18 @@ Next: iCloud backup on (when Johnny says "iCloud is on"), then `docs/PLAN-FEATUR
   In Year a swipe turns the story's page, so only the arrows change the year.
 - **Cache:** one result per period in memory (`RecapStore`), dropped on every save, on a new day and on restore. Loads run one at
   a time. Simulator: week about 50 ms, month 150 ms, year 570 ms.
-- **Strength lines:** `RecapStats.load` gives only from/to, so `LiftPoints` collects each workout's best estimated max inside the
-  muscle lookup `load` calls on its private copy. Cleaner later: let the engine return the points.
+- **Gains are real sets** (Johnny, 2026-12-30: an estimated max was confusing). `LiftChange` in the engine: the best set (heaviest,
+  then most reps) of the first fifth of a lift's sessions against the last fifth. Listed only if it got heavier, or kept its weight
+  with more reps; ranked by pounds added, then percent, then reps. When the last fifth is 3+ sessions, its weight must have been
+  used in 2 of them, so one heavy day is no gain (without this Hip Adductor 130 and Hack Squat 155, one day each, led 2026).
+  The line is the heaviest weight of each session. 2026: Seated Row 85 lb × 10 → 100 lb × 8, Hip Adductor 100 × 15 → 115 × 15,
+  Triceps Extension 50 × 7 → 60 × 11. The records list says "Best set" for a best estimated max.
 - **Comparisons:** "vs this point last month" while a period runs, otherwise the real name ("vs October").
 - **During a break:** Profile says "No workouts this week. Last: Dec 11."; the "Week streak" tile and the widget's streak are
   hidden at 0.
 - **Debug:** `-gymlogScreen recapWeek|recapMonth|recapYear|recapEmpty`, `-gymlogNow 2026-11-27` pins now (Profile too),
   `-gymlogRecapDate 2026-10-15`, `-gymlogRecapPage 0...5`, `-gymlogRecapFail YES`, `-gymlogRecapShareOut <path>`.
 - Tests: `UITests/RecapTests.swift`. Pictures: `docs/reference/shots/recap1-*.png`. Tool: Claude Code.
-- `UITests/Pass6ShotsTests.swift:130` still looks for the "Week streak" tile, hidden while the streak is 0: it fails during a break
-  until it looks for "Longest streak" instead.
 
 ### Safety 1: no logged workout lost silently (2026-12-29, Claude Code, branch only)
 - **Forgotten workout.** Finish keys on the last ticked set (the last edit when none is ticked, `LastEditStore`). More than

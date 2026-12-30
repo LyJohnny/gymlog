@@ -157,13 +157,13 @@ private struct RecapPeriodPage: View {
     var body: some View {
         Group {
             switch store.entries[period] {
-            case .loaded(let data):
-                if data.recap.current.isEmpty {
-                    empty(data.recap)
+            case .loaded(let recap):
+                if recap.current.isEmpty {
+                    empty(recap)
                 } else if period.kind == .year {
-                    RecapYearStory(data: data, now: now)
+                    RecapYearStory(recap: recap, now: now)
                 } else {
-                    ScrollView { RecapPeriodContent(data: data, now: now) }
+                    ScrollView { RecapPeriodContent(recap: recap, now: now) }
                 }
             case .failed: failed
             case nil: loading
@@ -225,20 +225,20 @@ private struct RecapPeriodPage: View {
 
 /// A week or month with workouts in it.
 private struct RecapPeriodContent: View {
-    let data: RecapData
+    let recap: Recap
     let now: Date
 
     var body: some View {
-        let s = data.recap.current, previous = data.recap.previous
+        let s = recap.current, previous = recap.previous
         let versus = RecapText.versus(s.period, now: now)
         let isMonth = s.period.kind == .month
         VStack(alignment: .leading, spacing: Metric.groupGap) {
             VStack(alignment: .leading, spacing: 16) {
-                RecapLead(recap: data.recap, now: now)
+                RecapLead(recap: recap, now: now)
                 RecapDays(period: s.period, trained: s.trainedDays, now: now)
             }
             RecapGroup(title: "Body map") {
-                RecapBodyMap(recap: data.recap, versus: isMonth ? versus : nil)
+                RecapBodyMap(recap: recap, versus: isMonth ? versus : nil)
             }
             RecapGroup(title: "Totals") {
                 VStack(spacing: 8) {
@@ -249,9 +249,9 @@ private struct RecapPeriodContent: View {
                     RecapRow(title: "Time trained", value: Fmt.duration(s.activeTime))
                 }
             }
-            if !data.trends.isEmpty {
-                RecapGroup(title: "Getting stronger", note: "Estimated one-rep max, first to last session.") {
-                    VStack(spacing: 24) { ForEach(data.trends) { LiftTrendRow(trend: $0) } }
+            if !s.gains.isEmpty {
+                RecapGroup(title: "Getting stronger", note: "Your heaviest set in your first sessions, then in your last. The line: heaviest weight each time.") {
+                    VStack(spacing: 24) { ForEach(s.gains.prefix(3)) { LiftTrendRow(lift: $0) } }
                 }
             }
             if isMonth {
@@ -265,7 +265,7 @@ private struct RecapPeriodContent: View {
                 }
             }
             if !s.records.isEmpty { RecapRecords(records: s.records) }
-            if isMonth { RecapShareButton(data: data, now: now, kind: .tint) }
+            if isMonth { RecapShareButton(recap: recap, now: now, kind: .tint) }
         }
         .padding(Theme.margin)
         .padding(.bottom, 32)
