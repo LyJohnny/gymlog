@@ -85,10 +85,17 @@ final class OpenWorkoutTests: XCTestCase {
         XCTAssertNil(end(try workout(ticks: [500]), now: at(20)), "a set in the future is not old")
     }
 
-    func testNeverBeforeTheStart() throws {
-        let w = try workout(ticks: [10])
-        w.startedAt = at(60) // start moved later in "Adjust Start/End Time"
-        XCTAssertEqual(end(w, now: at(9000))?.date, at(60))
+    /// Start moved later in "Adjust Start/End Time", past every set: that end would be a workout of zero length, so now.
+    func testNeverEndsAtTheStart() throws {
+        let w = try workout(ticks: [1, 3])
+        w.startedAt = at(5)
+        XCTAssertNil(end(w, now: at(400)))
+        XCTAssertNil(end(w, lastEdit: at(6.5), now: at(400)))
+        let onTheDot = try workout(ticks: [0])
+        XCTAssertNil(end(onTheDot, now: at(400)))
+        // One set after the new start is enough.
+        w.startedAt = at(2)
+        XCTAssertEqual(end(w, now: at(400)), .init(date: at(3), isSet: true))
     }
 
     // MARK: Breaks (verifier 2026-12-30: one late tick hid the days before it)
@@ -128,6 +135,17 @@ final class OpenWorkoutTests: XCTestCase {
         XCTAssertEqual(late.pausedAt, at(42))
         WorkoutPause.resume(late, now: at(2890))
         XCTAssertNil(end(late, now: at(2900)))
+    }
+
+    /// Paused and resumed (or edited) before the first set, all sets two days later: nothing was done before that break.
+    func testABreakBeforeTheFirstSetIsNone() throws {
+        let w = try workout(ticks: [2880, 2900, 2940])
+        WorkoutPause.pause(w, now: at(2))
+        WorkoutPause.resume(w, now: at(10))
+        XCTAssertNil(end(w, now: at(2941)))
+        XCTAssertNil(end(try workout(ticks: [2880, 2900]), lastEdit: at(30), now: at(2901)))
+        // A later break, after sets, still counts.
+        XCTAssertEqual(end(w, now: at(9000)), .init(date: at(2940), isSet: true))
     }
 
     /// A tick's time is when it was last ticked: un-ticked and ticked again days later, only the new time is known.

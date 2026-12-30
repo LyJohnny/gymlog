@@ -1,11 +1,12 @@
 import Foundation
 import GymCore
-import HealthKit
-import WatchConnectivity
 
 /// Opens GymLog on the watch when a workout starts here, so the watch records it as a strength workout
 /// (`HKHealthStore.startWatchApp`). Fire and forget: the workout is saved and on screen before this is called, and no
 /// answer (or none at all) changes anything on the phone. When it may try: `WatchWakePolicy`.
+///
+/// Nothing here may call Health or the watch link itself: this runs on the main thread at every tick, before the tick is
+/// saved. Health is only reached through `PhoneHealth`, what is known about the watch comes from `PhoneWatchBridge`.
 @MainActor
 final class WatchWorkoutLauncher {
     static let shared = WatchWorkoutLauncher()
@@ -14,104 +15,77 @@ final class WatchWorkoutLauncher {
     static let switchKey = "recordOnWatch"
     private static let askedKey = "healthAskedAtStart"
 
-    private let store = HKHealthStore()
+    private let health = PhoneHealth { WatchWorkoutLauncher.makeHealth() }
     private let defaults = GymStore.sharedDefaults
-    /// The first workout ever is waiting for his answer to the Health question.
-    private var isAsking = false
-    private lazy var waker = WatchWaker(defaults: .standard, isAllowed: { [weak self] in
-        guard let self else { return false }
-        return self.isOn && self.hasWatchApp
-    }, launch: { [weak self] done in self?.wakeWatch(done) })
+    private lazy var waker = WatchWaker(defaults: .standard, gate: { [weak self] in
+        self?.gate ?? .off
+    }, launch: { [weak self] deadline, done in
+        self?.health.startWatchApp(before: deadline, done)
+    }, refused: { [weak self] in
+        self?.askOnce()
+    })
 
     /// The active workout changed (started, resumed, ticked...). Returns at once.
     func workoutChanged(_ workout: Workout) {
-        guard let stretch = WatchWakePolicy.Stretch(workout), !waker.policy.isSettled(stretch) else { return }
-        if askFirst(then: { [weak self] in self?.note(workout) }) { return }
-        note(workout)
-    }
-
-    private func note(_ workout: Workout) {
-        guard !workout.isDeleted, workout.modelContext != nil, let stretch = WatchWakePolicy.Stretch(workout) else { return }
+        guard let stretch = WatchWakePolicy.Stretch(workout), !waker.isSettled(stretch) else { return }
         waker.note(stretch, startedAt: workout.resumedAt ?? workout.startedAt,
                    lastTick: workout.entries.flatMap(\.sets).compactMap(\.completedAt).max())
     }
 
-    private var hasWatchApp: Bool {
-        #if DEBUG
-        if Self.fake != nil { return true }
-        #endif
-        guard WCSession.isSupported(), WCSession.default.activationState == .activated else { return false }
-        return WCSession.default.isPaired && WCSession.default.isWatchAppInstalled
-    }
+    /// The watch, the switch or Health's permission changed: a stretch given up for that reason gets its chance at the next change.
+    func reconsider() { waker.reconsider() }
 
-    private func wakeWatch(_ done: @escaping @Sendable (Bool) -> Void) {
+    private var isWanted: Bool { defaults.object(forKey: Self.switchKey) as? Bool ?? true }
+
+    private var gate: WatchWaker.Gate {
+        guard isWanted else { return .off }
         #if DEBUG
-        if let fake = Self.fake {
-            NSLog("[health] fake watch start: \(fake)")
-            if fake != "hang" { done(fake == "ok") }
-            return
-        }
+        if Self.fake != nil { return .open }
         #endif
-        let store = store
-        // Off the main thread: even a call that blocks must not hold up a tap.
-        DispatchQueue.global(qos: .userInitiated).async {
-            let config = HKWorkoutConfiguration()
-            config.activityType = .traditionalStrengthTraining
-            config.locationType = .indoor
-            store.startWatchApp(with: config) { ok, error in
-                if let error { NSLog("[health] watch start: \(error.localizedDescription)") }
-                done(ok)
-            }
-        }
+        return PhoneWatchBridge.shared.hasWatchApp.map { $0 ? .open : .off } ?? .unknown
     }
 
     // MARK: Permission
 
-    static var isAvailable: Bool { HKHealthStore.isHealthDataAvailable() }
-
-    var isAllowed: Bool {
-        #if DEBUG
-        if Self.isTest { return Self.fake != nil }
-        #endif
-        return Self.isAvailable && store.authorizationStatus(for: .workoutType()) == .sharingAuthorized
+    /// The switch as shown; nil: no Health on this device.
+    func switchState() async -> Bool? {
+        let access = await health.access()
+        guard access != .unavailable else { return nil }
+        let isOn = isWanted && access == .allowed
+        if isOn { waker.reconsider() }
+        return isOn
     }
 
-    /// The switch as shown.
-    var isOn: Bool { isAllowed && (defaults.object(forKey: Self.switchKey) as? Bool ?? true) }
-
-    /// The switch in Settings. Turning it on asks for Health if he was never asked; `done` says where the switch is now.
-    func setOn(_ on: Bool, done: @escaping @MainActor (Bool) -> Void) {
+    /// The switch in Settings. Turning it on asks for Health if he was never asked. Returns where the switch is now.
+    func setOn(_ on: Bool) async -> Bool {
         defaults.set(on, forKey: Self.switchKey)
-        guard on, !isAllowed else { return done(isOn) }
-        ask { done(self.isOn) }
+        guard on else { return false }
+        if await health.access() == .undecided { await health.request() }
+        return await switchState() ?? false
     }
 
-    /// Once, at the first workout with a watch around. True: `then` runs after his answer.
-    private func askFirst(then: @escaping @MainActor () -> Void) -> Bool {
-        guard !isAsking, !defaults.bool(forKey: Self.askedKey), defaults.object(forKey: Self.switchKey) == nil, hasWatchApp,
-              !Self.isTest, Self.isAvailable, store.authorizationStatus(for: .workoutType()) == .notDetermined else { return isAsking }
-        isAsking = true
-        defaults.set(true, forKey: Self.askedKey)
-        ask {
-            self.isAsking = false
-            then()
+    /// Once, at the first workout with a watch around: Health may not be used because he was never asked.
+    private func askOnce() {
+        guard !defaults.bool(forKey: Self.askedKey), defaults.object(forKey: Self.switchKey) == nil else { return }
+        Task {
+            guard await health.access() == .undecided, !defaults.bool(forKey: Self.askedKey) else { return }
+            defaults.set(true, forKey: Self.askedKey)
+            await health.request()
+            waker.reconsider()
+            PhoneWatchBridge.shared.wakeWatchIfNeeded()
         }
-        return true
-    }
-
-    private func ask(_ done: @escaping @MainActor () -> Void) {
-        guard !Self.isTest, Self.isAvailable else { return done() }
-        store.requestAuthorization(toShare: [.workoutType()], read: []) { _, _ in Task { @MainActor in done() } }
     }
 
     // MARK: Tests
 
-    /// UI tests never see the Health sheet. `-gymlogHealthFake ok|fail|hang`: Health allowed and a watch there, whose
-    /// start works, fails, or never answers.
     #if DEBUG
-    private static let isTest = TestStore.isActive || fake != nil
-    private static let fake = UserDefaults.standard.string(forKey: "gymlogHealthFake")
-    #else
-    private static let isTest = false
+    nonisolated private static let fake = UserDefaults.standard.string(forKey: "gymlogHealthFake")
     #endif
+
+    nonisolated private static func makeHealth() -> HealthCalls {
+        #if DEBUG
+        if TestStore.isActive || fake != nil { return FakeHealth(mode: fake) }
+        #endif
+        return AppleHealth()
+    }
 }

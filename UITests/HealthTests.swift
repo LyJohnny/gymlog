@@ -30,6 +30,40 @@ final class HealthTests: GymLogUITestCase {
         XCTAssert(waitGone(app.buttons["summaryDone"]))
     }
 
+    /// The health service is frozen and blocks every thread that asks it anything: nothing on the phone waits for it.
+    func testFrozenHealthServiceIsNeverFelt() {
+        let name = "Chest Press Machine", frozen = ["-gymlogHealthFake", "freeze"]
+        launch(extra: frozen + ["-gymlogResetTemplate", name])
+        templateCard(name).tap()
+        wait(app.buttons["check-0-0"], 3).tap()
+        XCTAssert(waitUntil { self.app.buttons["check-0-0"].label == "Uncheck set" })
+        sleep(1) // a tick is saved within 0.35 s
+        app.terminate()
+        launch(cleanStart: false, extra: frozen)
+        if !app.buttons["finishButton"].waitForExistence(timeout: 5) { wait(app.buttons["miniBar"]).tap() }
+        XCTAssertEqual(wait(app.buttons["check-0-0"], 3).label, "Uncheck set", "the ticked set was lost")
+        app.buttons["check-0-1"].tap()
+        wait(app.buttons["pauseButton"]).tap()
+        XCTAssert(waitGone(app.buttons["finishButton"]))
+        for _ in 0..<4 { app.swipeDown() }
+        XCTAssert(wait(app.buttons["paused-\(name)"]).label.contains("2 of 4 sets"))
+        app.buttons["paused-\(name)"].tap()
+        if app.buttons["Resume"].waitForExistence(timeout: 2) { app.buttons["Resume"].tap() }
+        wait(app.buttons["finishButton"]).tap()
+        wait(app.buttons["Discard Unfinished Sets"]).tap()
+        wait(el("summaryHero"), 5)
+        app.buttons["summaryDone"].tap()
+        // Discard, and Settings, which asks Health for the switch.
+        templateCard(name).tap()
+        wait(app.buttons["check-0-0"], 3).tap()
+        cancelActiveWorkoutViaUI()
+        tab("Profile")
+        openSettings("Workouts")
+        scrollTo(healthSwitch)
+        healthSwitch.switches.firstMatch.tap()
+        backToAccount(from: "Workouts")
+    }
+
     func testSwitchIsOffWithoutPermission() {
         launch()
         tab("Profile")

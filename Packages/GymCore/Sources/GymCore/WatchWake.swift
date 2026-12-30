@@ -3,19 +3,24 @@ import Foundation
 /// Runs a completion-handler call that may never call back: returns false after `seconds`, and nothing is left waiting.
 public enum Bounded {
     public static func run(seconds: TimeInterval, _ body: (@escaping @Sendable (Bool) -> Void) -> Void) async -> Bool {
+        await run(seconds: seconds, late: false, body)
+    }
+
+    /// `late`: the answer when there is none in time.
+    public static func run<T: Sendable>(seconds: TimeInterval, late: T, _ body: (@escaping @Sendable (T) -> Void) -> Void) async -> T {
         await withCheckedContinuation { continuation in
             let once = Once(continuation)
-            DispatchQueue.global().asyncAfter(deadline: .now() + seconds) { once.finish(false) }
+            DispatchQueue.global().asyncAfter(deadline: .now() + seconds) { once.finish(late) }
             body { once.finish($0) }
         }
     }
 
-    private final class Once: @unchecked Sendable {
+    private final class Once<T: Sendable>: @unchecked Sendable {
         private let lock = NSLock()
-        private var continuation: CheckedContinuation<Bool, Never>?
-        init(_ continuation: CheckedContinuation<Bool, Never>) { self.continuation = continuation }
+        private var continuation: CheckedContinuation<T, Never>?
+        init(_ continuation: CheckedContinuation<T, Never>) { self.continuation = continuation }
 
-        func finish(_ value: Bool) {
+        func finish(_ value: T) {
             lock.lock()
             let waiting = continuation
             continuation = nil
@@ -87,37 +92,83 @@ public struct WatchWakePolicy: Codable, Equatable, Sendable {
         guard let i = entries.firstIndex(where: { $0.stretch == stretch }) else { return }
         entries[i].worked = true
     }
+
+    /// The watch was never asked: that was no try.
+    mutating func forget(_ stretch: Stretch) { entries.removeAll { $0.stretch == stretch } }
 }
 
-/// Asks the watch app to start, by `WatchWakePolicy`. `note` returns at once whatever the launch does.
+/// Asks the watch app to start, by `WatchWakePolicy`. `note` runs on the main thread at every change of the workout: it
+/// returns at once whatever the launch does, and once a stretch is settled it asks nothing any more.
 @MainActor
 public final class WatchWaker {
-    public typealias Launch = @MainActor (@escaping @Sendable (Bool) -> Void) -> Void
+    /// What is known without asking Health or the watch.
+    public enum Gate: Sendable {
+        case open
+        /// The switch is off or there is no watch with the app: this stretch is given up.
+        case off
+        /// The link to the watch is not up yet: decided at the next change.
+        case unknown
+    }
+
+    public enum Result: Sendable {
+        case worked, failed
+        /// Health may not be used: this stretch is given up, and it was no try.
+        case refused
+    }
+
+    /// Must not block; an answer after `deadline` counts as failed.
+    public typealias Launch = @MainActor (_ deadline: Date, _ done: @escaping @Sendable (Result) -> Void) -> Void
 
     public private(set) var policy: WatchWakePolicy
+    /// The stretch given up. Not on disk: a relaunch looks once more.
+    private var givenUp: WatchWakePolicy.Stretch?
     private let defaults: UserDefaults
     private let timeout: TimeInterval
-    private let isAllowed: @MainActor () -> Bool
+    private let gate: @MainActor () -> Gate
     private let launch: Launch
+    private let refused: @MainActor () -> Void
     private static let key = "watchWakePolicy"
 
-    /// `isAllowed`: the switch is on, Health is available and allowed, a watch with the app is there.
-    public init(defaults: UserDefaults, timeout: TimeInterval = 20, isAllowed: @escaping @MainActor () -> Bool, launch: @escaping Launch) {
+    /// `gate` must be cheap. `refused` is called after a stretch was given up because Health may not be used.
+    public init(defaults: UserDefaults, timeout: TimeInterval = 20, gate: @escaping @MainActor () -> Gate, launch: @escaping Launch,
+                refused: @escaping @MainActor () -> Void = {}) {
         self.defaults = defaults
         self.timeout = timeout
-        self.isAllowed = isAllowed
+        self.gate = gate
         self.launch = launch
+        self.refused = refused
         policy = defaults.data(forKey: Self.key).flatMap { try? JSONDecoder().decode(WatchWakePolicy.self, from: $0) } ?? WatchWakePolicy()
     }
 
-    /// Call on every change of the active workout. True when the watch was asked.
+    /// Nothing more happens for this stretch, unless `reconsider`.
+    public func isSettled(_ stretch: WatchWakePolicy.Stretch) -> Bool { givenUp == stretch || policy.isSettled(stretch) }
+
+    /// The reason for giving up may be gone (switch turned on, Health allowed, watch paired).
+    public func reconsider() { givenUp = nil }
+
+    /// Call on every change of the active workout. True when a try began.
     @discardableResult
     public func note(_ stretch: WatchWakePolicy.Stretch, startedAt: Date, lastTick: Date?, now: Date = Date()) -> Bool {
-        guard !policy.isSettled(stretch), isAllowed(), policy.shouldTry(stretch, startedAt: startedAt, lastTick: lastTick, now: now) else { return false }
+        guard !isSettled(stretch) else { return false }
+        switch gate() {
+        case .open: break
+        case .unknown: return false
+        case .off:
+            givenUp = stretch
+            return false
+        }
+        guard policy.shouldTry(stretch, startedAt: startedAt, lastTick: lastTick, now: now) else { return false }
         save()
         Task { [timeout, launch] in
-            guard await Bounded.run(seconds: timeout, { launch($0) }) else { return }
-            policy.worked(stretch)
+            let deadline = Date().addingTimeInterval(timeout)
+            switch await Bounded.run(seconds: timeout, late: .failed, { launch(deadline, $0) }) {
+            case .failed: return
+            case .worked: policy.worked(stretch)
+            case .refused:
+                policy.forget(stretch)
+                givenUp = stretch
+                refused()
+            }
             save()
         }
         return true

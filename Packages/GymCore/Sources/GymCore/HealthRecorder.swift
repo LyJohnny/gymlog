@@ -123,8 +123,8 @@ public struct HealthRecorder: Codable, Equatable, Sendable {
         return [finishAtLastSet(r, stretch, now: now)]
     }
 
-    /// The system ended the session (another app started a workout, or an error). Never tried again for this stretch.
-    /// `recorded`: how long it really ran.
+    /// The system ended the session (another app started a workout, or an error). Never tried again for this stretch. Ends
+    /// like the cap, at the last set: this may be noticed hours later. `recorded`: how long it really ran.
     public mutating func lost(recorded: TimeInterval, now: Date = Date()) -> [Action] {
         guard let r = running else { return [] }
         blockedUntil = now
@@ -132,7 +132,7 @@ public struct HealthRecorder: Codable, Equatable, Sendable {
             running = nil
             return [.discard]
         }
-        return [finish(r, at: now, Self.summary(r, stretch), now: now)]
+        return [finishAtLastSet(r, stretch, now: now)]
     }
 
     /// The session could not start now, but may later (app in the background), or a crashed one is gone.

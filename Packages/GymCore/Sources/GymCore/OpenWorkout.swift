@@ -29,15 +29,16 @@ public enum ForgottenWorkout {
 
     public struct End: Equatable, Sendable {
         public var date: Date
-        /// False: no set was ticked by then, `date` is the last edit.
+        /// False: no set is ticked at all, `date` is the last edit.
         public var isSet: Bool
     }
 
     /// Where Finish ends the active workout unless he picks "End now"; nil = now, as always. Walks what he did in order (sets
-    /// ticked, the last edit, pauses) up to the first break of more than `staleAfter`, and ends at the last set ticked before
-    /// it (the last edit when none was). Whatever came after the break stays in the workout but does not hide it: one set
-    /// ticked two days later is not a two-day workout. Paused time is no break, so a long session without one is never cut.
-    /// Nil for a paused workout (it ends at its pause), when he set an end time himself, and when nothing but the start is known.
+    /// ticked, the last edit, pauses) up to the first break of more than `staleAfter` that has a set before it, and ends at
+    /// the last set ticked before it (without any set in the workout: at the last edit). Whatever came after the break stays
+    /// in the workout but does not hide it: one set ticked two days later is not a two-day workout. Paused time is no break,
+    /// so a long session without one is never cut. Nil for a paused workout (it ends at its pause), when he set an end time
+    /// himself, and when that end would not be after the start.
     ///
     /// A set's time is when it was last ticked: un-ticked and ticked again, it counts as done then. Times still to come (the
     /// clock was set back) say nothing and are left out.
@@ -49,11 +50,15 @@ public enum ForgottenWorkout {
         let edit = lastEdit.flatMap { $0 <= now && $0.timeIntervalSince(start) >= 60 ? $0 : nil }
         let pauses = (workout.pauseSpans ?? []) + [workout.resumedAt].compactMap { $0 }
         let did = (sets + [edit].compactMap { $0 } + pauses.filter { $0 >= start && $0 <= now }).sorted()
-        guard let breakAt = zip(did, did.dropFirst() + [now]).first(where: { from, to in
+        let breaks = zip(did, did.dropFirst() + [now]).filter { from, to in
             to.timeIntervalSince(from) - pausedTime(workout, from: from, to: to) > staleAfter
-        })?.0 else { return nil }
-        if let set = sets.filter({ $0 <= breakAt }).max() { return End(date: set, isSet: true) }
-        return breakAt.timeIntervalSince(start) >= 60 ? End(date: breakAt, isSet: false) : nil
+        }.map(\.0)
+        guard sets.isEmpty else {
+            // Before the first set nothing was done that could end there; a set at the start would make it zero long.
+            return breaks.lazy.compactMap { breakAt in sets.filter { $0 > start && $0 <= breakAt }.max() }.first
+                .map { End(date: $0, isSet: true) }
+        }
+        return breaks.first.flatMap { $0.timeIntervalSince(start) >= 60 ? End(date: $0, isSet: false) : nil }
     }
 
     private static func pausedTime(_ workout: Workout, from: Date, to: Date) -> TimeInterval {

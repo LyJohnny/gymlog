@@ -12,6 +12,11 @@ final class PhoneWatchBridge: NSObject {
 
     private let log = Logger(subsystem: "com.johnnyly.gymlog", category: "watch")
     private var session: WorkoutSession?
+    /// Whether a paired watch has GymLog, as the link last reported it; nil until it is up. Kept here because asking the
+    /// link can block, and session changes run on the main thread before a tick is saved.
+    private(set) var hasWatchApp: Bool?
+    /// Sending, in order and never on the main thread.
+    private let sendQueue = DispatchQueue(label: "com.johnnyly.gymlog.watch-send", qos: .userInitiated)
     private var observer: NSObjectProtocol?
     private var edits = WatchReplay.EditClock()
     /// Commands that came while there was no session (`storeWillBeReplaced`).
@@ -110,7 +115,7 @@ final class PhoneWatchBridge: NSObject {
 
     private func saveEnded() { UserDefaults.standard.set(try? JSONEncoder().encode(ended), forKey: Self.endedKey) }
 
-    private func wakeWatchIfNeeded() {
+    func wakeWatchIfNeeded() {
         if let workout = session?.activeWorkout { WatchWorkoutLauncher.shared.workoutChanged(workout) }
     }
 
@@ -121,10 +126,23 @@ final class PhoneWatchBridge: NSObject {
 
     /// Latest state to the watch: application context (latest wins, delivered whenever) plus a message if it is awake.
     func push() {
-        let wc = WCSession.default
-        guard wc.activationState == .activated, wc.isPaired, wc.isWatchAppInstalled, let payload = payload() else { return }
-        do { try wc.updateApplicationContext(payload) } catch { log.error("context failed: \(error.localizedDescription)") }
-        if wc.isReachable { wc.sendMessage(payload, replyHandler: nil) { _ in } }
+        guard hasWatchApp == true, let payload = payload() else { return }
+        sendQueue.async { [log] in
+            let wc = WCSession.default
+            guard wc.activationState == .activated else { return }
+            do { try wc.updateApplicationContext(payload) } catch { log.error("context failed: \(error.localizedDescription)") }
+            if wc.isReachable { wc.sendMessage(payload, replyHandler: nil) { _ in } }
+        }
+    }
+
+    /// From the link's own callbacks, which are not on the main thread.
+    nonisolated private func noteLink(_ session: WCSession, then: @escaping @MainActor () -> Void = {}) {
+        let hasApp = session.activationState == .activated ? session.isPaired && session.isWatchAppInstalled : nil
+        Task { @MainActor in
+            if hasApp == true, self.hasWatchApp != true { WatchWorkoutLauncher.shared.reconsider() }
+            self.hasWatchApp = hasApp
+            then()
+        }
     }
 
     // MARK: Commands
@@ -214,24 +232,24 @@ final class PhoneWatchBridge: NSObject {
 
 extension PhoneWatchBridge: WCSessionDelegate {
     nonisolated func session(_ session: WCSession, activationDidCompleteWith state: WCSessionActivationState, error: Error?) {
-        Task { @MainActor in
+        noteLink(session) {
             self.push()
             self.wakeWatchIfNeeded() // a workout started before the link was up (shortcut on a cold start)
         }
     }
 
-    nonisolated func sessionDidBecomeInactive(_ session: WCSession) {}
+    nonisolated func sessionDidBecomeInactive(_ session: WCSession) { noteLink(session) }
 
     nonisolated func sessionDidDeactivate(_ session: WCSession) {
         session.activate() // switched to another watch
     }
 
     nonisolated func sessionWatchStateDidChange(_ session: WCSession) {
-        Task { @MainActor in self.push() }
+        noteLink(session) { self.push() }
     }
 
     nonisolated func sessionReachabilityDidChange(_ session: WCSession) {
-        Task { @MainActor in self.push() }
+        noteLink(session) { self.push() }
     }
 
     /// Immediate path (watch awake and reachable): apply, reply with the fresh snapshot.

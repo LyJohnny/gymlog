@@ -218,14 +218,34 @@ private func at(_ minutes: Double) -> Date { t0.addingTimeInterval(minutes * 60)
         #expect(r.update(s, now: at(1)).isEmpty) // no retry
         #expect(r.woken(s, now: at(2)).isEmpty)
         #expect(r.update(snap(60, active(b, start: 60)), now: at(60)) == [.start(at: at(60))]) // the next workout is a new chance
-        // Taken over half way: what was recorded is kept.
+        // Taken over half way: kept up to the last set.
         var half = started()
-        #expect(end(half.lost(recorded: 1500, now: at(25))) == at(25))
+        #expect(end(half.lost(recorded: 1500, now: at(25))) == at(10))
         // Woken without a snapshot and refused: its workout is not tried again either.
         var woken = HealthRecorder()
         _ = woken.woken(WatchSnapshot(generatedAt: at(-60)), now: at(0.1))
         #expect(woken.lost(recorded: 0, now: at(0.1)) == [.discard])
         #expect(woken.update(snap(0.2, active(a, start: 0)), now: at(0.2)).isEmpty)
+    }
+
+    /// Broken off while nobody looked: the same end as the cap, never the moment it was noticed.
+    @Test func lostSessionEndsAtTheLastSet() {
+        var late = started()
+        #expect(end(late.lost(recorded: .infinity, now: at(600))) == at(10))
+        #expect(!late.isRunning)
+        var nothingTicked = started(done: 0)
+        #expect(nothingTicked.lost(recorded: 7200, now: at(120)) == [.discard])
+    }
+
+    /// More than 3 h: exactly 3 h is not a break yet.
+    @Test func capBoundary() {
+        var r = started() // last set at 10
+        #expect(r.tick(now: at(190)).isEmpty)
+        #expect(end(r.tick(now: at(190).addingTimeInterval(1))) == at(10))
+        var news = started()
+        #expect(news.update(snap(190, active(a, start: 0, done: 2)), now: at(190)).isEmpty)
+        var late = started()
+        #expect(end(late.update(snap(190.1, active(a, start: 0, done: 2)), now: at(190.1))) == at(10))
     }
 
     @Test func staleOpenWorkoutStartsNothing() {
@@ -294,7 +314,7 @@ private func at(_ minutes: Double) -> Date { t0.addingTimeInterval(minutes * 60)
 
     @Test func hungLauncherReturnsAtOnceAndStopsAtTwo() async throws {
         var calls = 0
-        let waker = WatchWaker(defaults: defaults, timeout: 0.05, isAllowed: { true }, launch: { _ in calls += 1 }) // never calls back
+        let waker = WatchWaker(defaults: defaults, timeout: 0.05, gate: { .open }, launch: { _, _ in calls += 1 }) // never calls back
         let id = WatchWakePolicy.Stretch(workoutID: UUID())
         let clock = ContinuousClock()
         let took = clock.measure { #expect(waker.note(id, startedAt: at(0), lastTick: nil, now: at(0))) }
@@ -306,13 +326,13 @@ private func at(_ minutes: Double) -> Date { t0.addingTimeInterval(minutes * 60)
         #expect(calls == 2)
         #expect(waker.policy.tries(for: id) == 2)
         // A relaunch does not start over.
-        let again = WatchWaker(defaults: defaults, isAllowed: { true }, launch: { _ in calls += 1 })
+        let again = WatchWaker(defaults: defaults, gate: { .open }, launch: { _, _ in calls += 1 })
         #expect(!again.note(id, startedAt: at(0), lastTick: at(9), now: at(9)))
     }
 
     @Test func oneTryWhenItWorked() async throws {
         var calls = 0
-        let waker = WatchWaker(defaults: defaults, isAllowed: { true }, launch: { done in calls += 1; done(true) })
+        let waker = WatchWaker(defaults: defaults, gate: { .open }, launch: { _, done in calls += 1; done(.worked) })
         let id = WatchWakePolicy.Stretch(workoutID: UUID())
         waker.note(id, startedAt: at(0), lastTick: nil, now: at(0))
         for _ in 0..<100 where !waker.policy.isSettled(id) { try await Task.sleep(for: .milliseconds(10)) }
@@ -322,12 +342,13 @@ private func at(_ minutes: Double) -> Date { t0.addingTimeInterval(minutes * 60)
 
     @Test func switchOffDoesNothing() {
         var calls = 0, on = false
-        let waker = WatchWaker(defaults: defaults, isAllowed: { on }, launch: { _ in calls += 1 })
+        let waker = WatchWaker(defaults: defaults, gate: { on ? .open : .off }, launch: { _, _ in calls += 1 })
         let id = WatchWakePolicy.Stretch(workoutID: UUID())
         #expect(!waker.note(id, startedAt: at(0), lastTick: nil, now: at(0)))
         #expect(!waker.note(id, startedAt: at(0), lastTick: at(1), now: at(1)))
         #expect(calls == 0 && waker.policy.tries(for: id) == 0)
         on = true // switched on during the workout: the next tick counts as the first try
+        waker.reconsider()
         #expect(waker.note(id, startedAt: at(0), lastTick: at(12), now: at(12)))
     }
 
@@ -340,7 +361,7 @@ private func at(_ minutes: Double) -> Date { t0.addingTimeInterval(minutes * 60)
     /// Resuming is a new stretch: again at most two tries. The same state twice does nothing, per stretch.
     @Test func resumeWakesTheWatchAgain() async throws {
         var calls = 0
-        let waker = WatchWaker(defaults: defaults, isAllowed: { true }, launch: { done in calls += 1; done(true) })
+        let waker = WatchWaker(defaults: defaults, gate: { .open }, launch: { _, done in calls += 1; done(.worked) })
         let w = Workout(name: "W", startedAt: at(0))
         func note(_ now: Double) -> Bool {
             guard let stretch = WatchWakePolicy.Stretch(w) else { return false }
@@ -359,6 +380,48 @@ private func at(_ minutes: Double) -> Date { t0.addingTimeInterval(minutes * 60)
         #expect(!note(50))
         for _ in 0..<100 where calls < 2 { try await Task.sleep(for: .milliseconds(10)) }
         #expect(calls == 2)
+    }
+
+    /// Not even one that was never tried before its pause (the watch was not there, the switch was off).
+    @Test func pausedWorkoutNeverWakesTheWatch() {
+        let w = Workout(name: "W", startedAt: at(0))
+        #expect(WatchWakePolicy.Stretch(w) != nil)
+        WorkoutPause.pause(w, now: at(1))
+        #expect(WatchWakePolicy.Stretch(w) == nil)
+        WorkoutPause.resume(w, now: at(2))
+        #expect(WatchWakePolicy.Stretch(w) == .init(workoutID: w.id, resumedAt: at(2)))
+        w.endedAt = at(3)
+        #expect(WatchWakePolicy.Stretch(w) == nil)
+    }
+
+    /// Without a watch, with the switch off or without Health access nothing is asked again at every tick.
+    @Test func givesUpAStretchAtOnce() async throws {
+        let stretch = WatchWakePolicy.Stretch(workoutID: UUID())
+        func ticks(_ waker: WatchWaker) { for m in 0..<20 { waker.note(stretch, startedAt: at(0), lastTick: at(Double(m)), now: at(Double(m))) } }
+        var gates = 0, calls = 0, refusals = 0
+        let off = WatchWaker(defaults: defaults, gate: { gates += 1; return .off }, launch: { _, _ in calls += 1 })
+        ticks(off)
+        #expect(gates == 1 && calls == 0 && off.isSettled(stretch))
+
+        let denied = WatchWaker(defaults: defaults, gate: { .open }, launch: { _, done in calls += 1; done(.refused) }, refused: { refusals += 1 })
+        #expect(denied.note(stretch, startedAt: at(0), lastTick: nil, now: at(0)))
+        for _ in 0..<100 where refusals == 0 { try await Task.sleep(for: .milliseconds(10)) }
+        ticks(denied)
+        #expect(calls == 1 && refusals == 1 && denied.isSettled(stretch))
+        #expect(denied.policy.tries(for: stretch) == 0) // the watch was not asked
+        denied.reconsider() // he allowed it: at once, without waiting for a tick
+        #expect(denied.note(stretch, startedAt: at(0), lastTick: nil, now: at(1)))
+    }
+
+    /// The link to the watch is not up yet: nothing is decided.
+    @Test func unknownWatchIsNotGivenUp() {
+        var gate = WatchWaker.Gate.unknown
+        let waker = WatchWaker(defaults: defaults, gate: { gate }, launch: { _, _ in })
+        let stretch = WatchWakePolicy.Stretch(workoutID: UUID())
+        #expect(!waker.note(stretch, startedAt: at(0), lastTick: nil, now: at(0)))
+        #expect(!waker.isSettled(stretch))
+        gate = .open
+        #expect(waker.note(stretch, startedAt: at(0), lastTick: nil, now: at(0)))
     }
 
     @Test func hungLaunchStopsAtTwoPerStretch() {
