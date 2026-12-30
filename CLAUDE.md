@@ -28,6 +28,8 @@ Personal use only, never distributed. Working name "GymLog"; do not use Strong's
 - Weights are stored in lb as `Double`; format without trailing `.0`.
 - Verify UI in the iOS simulator with a screenshot before calling it done.
 - Each parallel agent owns the files named in its brief; do not edit other agents' files. `project.yml` and `GymCore` model changes go through the lead.
+- GitHub backup: `origin` = `LyJohnny/gymlog` (private). After a change lands on `master`, and before ending a
+  chat, `git push origin master` plus your own branch. Plain push only, never force. Nothing ships from GitHub.
 
 ## Standing permission to land (Johnny, 2026-12-27)
 
