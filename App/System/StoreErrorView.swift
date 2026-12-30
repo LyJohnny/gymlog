@@ -1,4 +1,5 @@
 import GymCore
+import SwiftData
 import SwiftUI
 
 /// Shown instead of crashing when the store can't be opened. The store file is never deleted, reset or moved: it is
@@ -46,45 +47,179 @@ struct StoreErrorView: View {
     }
 }
 
-/// Failed saves (`ModelContext.saveOrReport`) collected for the banner.
+/// Failed saves (`ModelContext.saveOrReport`, lock-screen buttons): tries them again (`SaveRetry`) and says so in the banner.
+/// The loop ends when any save of that context goes through, after 12 tries, or when a restore replaces the store
+/// (`stop`). In the background it pauses with the app.
 @MainActor @Observable
 final class SaveFailures {
     static let shared = SaveFailures()
-    private(set) var message: String?
-    private var observer: NSObjectProtocol?
 
-    private init() {
-        observer = NotificationCenter.default.addObserver(forName: .gymlogSaveFailed, object: nil, queue: .main) { note in
-            let text = note.userInfo?["message"] as? String ?? "Unknown error"
-            MainActor.assumeIsolated { SaveFailures.shared.message = text }
+    enum Notice: Equatable { case trying, gaveUp, lostSet, lostRest }
+
+    /// What the banner says; nil = no banner.
+    var notice: Notice? {
+        switch retry.phase {
+        case .trying: isHidden ? nil : .trying
+        case .gaveUp: isHidden ? nil : .gaveUp
+        case .idle: lost
         }
     }
 
-    func dismiss() { message = nil }
+    private var retry = SaveRetry()
+    /// He closed the banner. The tries go on; it comes back if they end without success, or with the next failed save.
+    private var isHidden = false
+    /// A lock-screen change that died with an earlier process.
+    private var lost: Notice?
+    @ObservationIgnored private weak var context: ModelContext?
+    @ObservationIgnored private var loop: Task<Void, Never>?
+    @ObservationIgnored private var observers: [NSObjectProtocol] = []
+
+    private init() {}
+
+    /// Once per launch, before the first save.
+    func start() {
+        guard observers.isEmpty else { return }
+        let center = NotificationCenter.default
+        observers = [
+            center.addObserver(forName: .gymlogSaveFailed, object: nil, queue: .main) { note in
+                let context = note.object as? ModelContext
+                MainActor.assumeIsolated { SaveFailures.shared.failed(in: context) }
+            },
+            center.addObserver(forName: ModelContext.didSave, object: nil, queue: nil) { note in
+                guard Thread.isMainThread, let context = note.object as? ModelContext else { return }
+                MainActor.assumeIsolated { SaveFailures.shared.saved(context) }
+            },
+            center.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { _ in
+                MainActor.assumeIsolated { SaveFailures.shared.checkLockScreen() }
+            },
+        ]
+    }
+
+    /// Nothing is left to save to: the store was replaced.
+    func stop() {
+        retry.stop()
+        loop?.cancel()
+        loop = nil
+        context = nil
+    }
+
+    /// The banner's Retry: at once, then every 5 s again.
+    func retryNow() {
+        guard retry.retryTapped() else { return }
+        isHidden = false
+        if tryAgain() { startLoop() }
+    }
+
+    func dismiss() {
+        if retry.phase == .idle {
+            LockScreenFailureStore().clear()
+            lost = nil
+        } else {
+            isHidden = true
+        }
+    }
+
+    private func failed(in failing: ModelContext?) {
+        isHidden = false
+        guard let failing else { return checkLockScreen() }
+        context = failing
+        if retry.saveFailed() { startLoop() }
+    }
+
+    private func saved(_ saved: ModelContext) {
+        if retry.phase != .idle, saved === context {
+            stop()
+            LockScreenFailureStore().clear() // its tick was among the changes
+        } else if lost != nil {
+            DispatchQueue.main.async { self.checkLockScreen() } // he may just have ticked it again
+        }
+    }
+
+    private func startLoop() {
+        loop?.cancel()
+        loop = Task { [weak self] in
+            repeat {
+                try? await Task.sleep(for: .seconds(SaveRetry.interval))
+                guard !Task.isCancelled, let self else { return }
+                guard self.tryAgain() else { return }
+            } while true
+        }
+    }
+
+    /// One try. True: go on.
+    private func tryAgain() -> Bool {
+        guard let context, !SharedStoreAccess.isReplacing else {
+            stop()
+            checkLockScreen()
+            return false
+        }
+        let goesOn: Bool
+        do {
+            try context.save() // success also arrives in `saved`, which stops everything
+            goesOn = retry.tried(saved: true)
+            if retry.phase == .idle { stop() }
+        } catch {
+            NSLog("[save] try \(retry.tries + 1) failed: \(error)")
+            goesOn = retry.tried(saved: false)
+        }
+        if retry.phase == .gaveUp { isHidden = false }
+        return goesOn
+    }
+
+    private func checkLockScreen() {
+        guard retry.phase == .idle else { return }
+        let store = LockScreenFailureStore()
+        guard store.isNoted, let context = try? SharedStoreAccess.readContext() else { lost = nil; return }
+        switch store.missing(in: context) {
+        case .set: lost = .lostSet
+        case .rest: lost = .lostRest
+        case nil:
+            store.clear()
+            lost = nil
+        }
+    }
 }
 
-/// Red banner that stays until closed: "Couldn't save". The change is still in memory and the next save retries it.
+/// Red banner while a change is not on disk. Closing it does not stop the tries.
 struct SaveErrorBanner: View {
     /// Room left above it (the workout sheet keeps its Timer / Pause / Finish row uncovered).
     var topInset: CGFloat = 8
     @State private var failures = SaveFailures.shared
 
+    private func text(_ notice: SaveFailures.Notice) -> (title: String, detail: String) {
+        switch notice {
+        case .trying: ("Couldn't save your last change", "Trying again…")
+        case .gaveUp: ("Not saved", "Keep the app open and tap Retry.")
+        case .lostSet: ("A set from the lock screen wasn't saved", "Check your sets and tick it again.")
+        case .lostRest: ("A change from the lock screen wasn't saved", "The time of a rest you skipped is missing.")
+        }
+    }
+
     var body: some View {
-        if let message = failures.message {
+        if let notice = failures.notice {
             HStack(alignment: .top, spacing: 12) {
                 Image(systemName: "exclamationmark.triangle.fill")
                     .font(.system(size: 17, weight: .semibold))
                     .foregroundStyle(Theme.danger)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Couldn't save your last change")
+                    Text(text(notice).title)
                         .appFont(15, .semibold)
                         .foregroundStyle(Theme.text)
-                    Text("Keep GymLog open; it tries again on your next change. \(message)")
+                    Text(text(notice).detail)
                         .appFont(13)
                         .foregroundStyle(Theme.textDim)
                         .lineLimit(3)
                 }
                 Spacer(minLength: 0)
+                if notice == .gaveUp {
+                    Button("Retry") { failures.retryNow() }
+                        .appFont(15, .semibold)
+                        .foregroundStyle(Theme.accent)
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
+                        .padding(.vertical, -10)
+                        .accessibilityIdentifier("saveRetry")
+                }
                 Button { failures.dismiss() } label: {
                     Image(systemName: "xmark")
                         .font(.system(size: 13, weight: .semibold))

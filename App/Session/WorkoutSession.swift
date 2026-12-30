@@ -64,9 +64,14 @@ final class WorkoutSession {
         self.context = context
         self.settings = settings
         self.timer = timer ?? PersistingRestTimerController()
+        SaveFailures.shared.start() // before the first save here; iOS also starts the app without a screen
         // Never two active workouts: a leftover second one (crash mid-switch) is paused, the newest stays active.
         if WorkoutPause.enforceSingleActive(in: context) > 0 { context.saveOrReport() }
         activeWorkout = QuickSet.activeWorkout(in: context)
+        #if DEBUG
+        SafetyDebug.ageWorkoutIfAsked(activeWorkout, in: context)
+        SafetyDebug.start()
+        #endif
         isExpanded = activeWorkout != nil
         plannedEnd = activeWorkout.flatMap { PlannedEndStore().load(for: $0.id) }
         let saved = activeWorkout == nil ? nil : self.timer.loadPersisted()
@@ -80,7 +85,7 @@ final class WorkoutSession {
             restTimer = saved
             recordRestTaken(now: Date())
             setTimer(nil)
-            save()
+            save(edited: false)
         } else if let saved {
             restTimer = saved
             scheduleCompletion()
@@ -102,6 +107,7 @@ final class WorkoutSession {
         toastTask?.cancel()
         pendingSave?.cancel()
         timer.retire()
+        SaveFailures.shared.stop() // its changes belong to the store that was replaced
     }
 
     /// Re-reads the rest timer (app-group defaults) and the active workout from the store after something outside this
@@ -177,8 +183,8 @@ final class WorkoutSession {
         recordRestTaken(now: now)
         setTimer(nil)
         // A planned end ("Adjust Start/End Time") earlier than now is kept as the pause moment, so finishing it from
-        // the Start screen later still ends it there.
-        WorkoutPause.pause(workout, now: WorkoutPause.pauseMoment(planned: plannedEnd, now: now))
+        // the Start screen later still ends it there. A forgotten workout stopped at its last set, not today.
+        WorkoutPause.pause(workout, now: WorkoutPause.pauseMoment(planned: plannedEnd ?? forgottenEnd(now: now)?.date, now: now))
         activeWorkout = nil
         plannedEnd = nil
         isExpanded = false
@@ -319,7 +325,7 @@ final class WorkoutSession {
     /// (pass 10 verifier), which also reports a held rest timer (store, notification, Live Activity).
     func commitPendingEdits() {
         guard deferred.mustSaveOnLeavingForeground(hasChanges: context.hasChanges) else { return }
-        save()
+        save(edited: false)
     }
 
     func setRPE(_ rpe: Double?, for set: SetEntry) {
@@ -419,17 +425,26 @@ final class WorkoutSession {
 
     // MARK: Finishing
 
+    /// Where `finish` ends the active workout when it was forgotten (`ForgottenWorkout`: nothing for over 3 hours); nil =
+    /// now, as always. The Finish button offers it as the default.
+    func forgottenEnd(now: Date = Date()) -> ForgottenWorkout.End? {
+        activeWorkout.flatMap { ForgottenWorkout.end(of: $0, planned: plannedEnd, lastEdit: LastEditStore().load(for: $0.id), now: now) }
+    }
+
     /// Ends the active workout, or `paused` (a paused workout finished from the Start screen without resuming it; it
     /// ends at the moment it was paused): unfinished sets are discarded or completed with placeholders, PRs
     /// recomputed, template updated if `settings.alwaysUpdateTemplate` and it changed. Sets `presentedSummary` when
     /// `present`. A workout left with no sets is discarded (returns nil). Nil when there is nothing to finish
-    /// (already finished, deleted, or `paused` is not paused), so a second call is harmless.
+    /// (already finished, deleted, or `paused` is not paused), so a second call is harmless. A forgotten workout ends at
+    /// its last set (`forgottenEnd`) on every path; `endNow` is his "End now".
     @discardableResult
-    func finish(_ paused: Workout? = nil, discardUnfinished: Bool, present: Bool = true, now: Date = Date()) -> FinishSummary? {
+    func finish(_ paused: Workout? = nil, discardUnfinished: Bool, endNow: Bool = false, present: Bool = true,
+                now: Date = Date()) -> FinishSummary? {
         guard let workout = paused ?? activeWorkout, !workout.isDeleted, workout.endedAt == nil else { return nil }
         if paused != nil, !workout.isPaused { return nil }
         let isActive = workout === activeWorkout
-        let end = WorkoutPause.finishEnd(for: workout, planned: isActive ? plannedEnd : nil, now: now)
+        let forgotten = isActive && !endNow ? forgottenEnd(now: now)?.date : nil
+        let end = WorkoutPause.finishEnd(for: workout, planned: isActive ? plannedEnd ?? forgotten : nil, now: now)
         if isActive {
             recordRestTaken(now: now)
             setTimer(nil)
@@ -460,7 +475,10 @@ final class WorkoutSession {
         let outcome = WorkoutFinish.close(workout, at: end, template: template(for: workout),
                                           alwaysUpdateTemplate: settings.alwaysUpdateTemplate)
         save()
-        do { try Stats.recomputePRs(for: workout.entries.compactMap(\.exercise), in: context) } catch { NSLog("[finish] PR pass failed: \(error)") }
+        do { try Stats.recomputePRs(for: workout.entries.compactMap(\.exercise), in: context) } catch {
+            NSLog("[finish] PR pass failed: \(error)")
+            context.saveOrReport()
+        }
         let wouldUpdate = outcome.wouldUpdateTemplate, autoUpdate = outcome.templateUpdated
         let number = (try? context.fetchCount(FetchDescriptor<Workout>(predicate: #Predicate { $0.endedAt != nil }))) ?? 0
         let summary = FinishSummary(workout: workout, duration: workout.duration(), volume: Stats.volume(workout),
@@ -584,7 +602,7 @@ final class WorkoutSession {
         recordRestTaken(now: Date())
         let next = nextSet(after: set(id: state.setID))
         setTimer(nil)
-        save()
+        save(edited: false)
         guard late < 5 else { return }
         if settings.haptics { UINotificationFeedbackGenerator().notificationOccurred(.success) }
         show(Toast(title: "Rest Complete!", detail: next.map { "Next: \($0.text)" }))
@@ -689,8 +707,9 @@ final class WorkoutSession {
     }
 
     /// Every session change saves at once (a tick: within 0.35 s, `saveSoon`); a failure shows the "Couldn't save"
-    /// banner (`saveOrReport`) instead of vanishing in a release build.
-    private func save() {
+    /// banner and is tried again (`saveOrReport`, `SaveFailures`). `edited: false`: the app saved, he changed nothing.
+    private func save(edited: Bool = true) {
+        if edited, let activeWorkout { LastEditStore().save(Date(), for: activeWorkout.id) }
         pendingSave?.cancel()
         pendingSave = nil
         context.saveOrReport()

@@ -404,7 +404,7 @@ the plus on the Start tab "makes me think its something for like adding a new th
 
 ### Sweep 1: backups, and iCloud switched off for now (2026-12-22)
 - **What it does:** a full backup file after each finished workout, import, restore, delete-all and Back Up Now, plus
-  after edits (at most every 10 min; never during a workout). Settings > Backup shows the last one and restores any of
+  after edits (at most every 10 min; during a workout only once it is idle for 30 min, "Safety 1"). Settings > Backup shows the last one and restores any of
   them. Code in `App/Backup/` and `GymCore` (tests: `BackupTests`, `BackupUITests`).
 - **iCloud is OFF in this build**, because the app id does not have the iCloud capability and a signed archive fails.
   Backups go to the phone only; Settings says "On this iPhone only". **Deleting the app deletes them too.**
@@ -466,7 +466,6 @@ Left as is
 - The rest line under a set is smaller than 44 pt.
 - The About video button truncates at the largest text size.
 - The watch target has no time-sensitive entitlement (skipped to avoid a signing risk).
-- No test yet for "nothing is deleted if the safety backup fails" or for `WorkoutSession.retire()`.
 - Agent worktrees and branches under `.claude/worktrees/` are merged and can be removed when Johnny says so.
 
 Next: iCloud backup on (when Johnny says "iCloud is on"), then `docs/PLAN-FEATURES-1.md` (gym visits, progression hints, PR moments). Tool: Claude Code.
@@ -554,3 +553,41 @@ Next: iCloud backup on (when Johnny says "iCloud is on"), then `docs/PLAN-FEATUR
 - Tests: `UITests/RecapTests.swift`. Pictures: `docs/reference/shots/recap1-*.png`. Tool: Claude Code.
 - `UITests/Pass6ShotsTests.swift:130` still looks for the "Week streak" tile, hidden while the streak is 0: it fails during a break
   until it looks for "Longest streak" instead.
+
+### Safety 1: no logged workout lost silently (2026-12-29, Claude Code, branch only)
+- **Forgotten workout.** Finish keys on the last ticked set (the last edit when none is ticked, `LastEditStore`). More than
+  3 h old: the Finish button asks "End at last set (time)" (default) or "End now". Paths without a question (watch,
+  "Finish It and Start New") take the default. A resume counts as being there; an end time he set himself wins. Pausing
+  a forgotten workout stops it at its last set too, so finishing it later is not days long. Rule: `ForgottenWorkout` in
+  `GymCore/OpenWorkout.swift`.
+- **Backups with a workout open** run once it was idle for 30 min (`OpenWorkoutBackup`). iOS suspends the app, so such a
+  backup is made when he is next in the app or leaves it, not while the phone lies in a drawer. An open workout is in the
+  file with its sets, and never counts towards "most workouts" (pruning, "biggest ever").
+- **Failed saves** (`SaveRetry` = the rules, `SaveFailures` in `StoreErrorView.swift` = the loop): every 5 s, 12 times, then a
+  Retry button. Ends on any successful save of that context, on `retire()` (restore), or when the store is being replaced.
+  Leaving the app saves through `commitPendingEdits`, as before.
+- **Lock-screen and notification buttons** report a failed save like the app does, and leave a note in the App Group
+  (`LockScreenFailureStore`): if iOS ends the process first, the next launch says a set was not saved.
+- **Making saves fail for real in a test:** `setrlimit(RLIMIT_FSIZE, 0)` refuses every write of the process with an I/O error and
+  can be undone. What did not work: SQLite triggers (Core Data takes them for a merge conflict and kills the process) and a
+  second connection holding the write lock (the save blocks for minutes). UI tests steer the app with files,
+  `App/System/SafetyDebug.swift`.
+- **Upgrade guard:** `Tests/Fixtures/shipped-<commit>.store` was written by the shipped models (0358efc, build 9);
+  `ShippedStoreTests` opens every fixture with today's models. Never regenerate an old one. After shipping a build whose
+  `Models.swift` or `Enums.swift` changed, add one, from the repo root:
+  1. `mkdir -p /tmp/shipped && git archive <commit> Packages/GymCore App/Features/Start App/WatchSync Watch data | tar -x -C /tmp/shipped`
+  2. If that commit has no `ShippedStoreTests.swift`, copy today's into it.
+  3. `GYMLOG_WRITE_FIXTURE=$PWD/Packages/GymCore/Tests/Fixtures/shipped-<commit>.store swift test --package-path /tmp/shipped/Packages/GymCore --filter ShippedStoreTests/testWriteFixture`
+
+### Safety 1: verifier pass (2026-12-30, on 547615f): HOLDS, no P0/P1
+Open, not fixed:
+- **P2: a late tick defeats the forgotten-workout rule.** Sets ticked Monday, one more ticked (or a value edited) Wednesday,
+  then Finish: no question, the workout ends "now" (48 h). `OpenWorkout.swift:41-43` looks only at the newest tick or edit,
+  never at the gap before it. Fix idea: use the end of the last run of activity that has no gap over 3 h.
+- P3: `SaveFailures.saved(_:)` clears every "set from the lock screen wasn't saved" note after any successful save.
+- P3: nothing ticked and no last-edit value (workout open across this update, or restored): default end = start (0 length);
+  the phone asks first.
+- P3: after a failed lock-screen Done the old rest timer runs on and the rest taken is overstated; the card stays unchanged
+  until a save works.
+- P3: in-app changes lost to a kill while saves fail leave no note at next launch (he saw the banner before leaving).
+- The watch's Health workout after a late Finish still ends "now" (planned with the Health work).
