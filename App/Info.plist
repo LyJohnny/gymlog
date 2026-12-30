@@ -25,7 +25,7 @@
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
 	<key>NSHealthShareUsageDescription</key>
-	<string>GymLog reads your workouts to avoid duplicates in Apple Health.</string>
+	<string>GymLog reads your workouts and heart rate from Apple Health to show them in your recaps.</string>
 	<key>NSHealthUpdateUsageDescription</key>
 	<string>GymLog saves your finished workouts to Apple Health.</string>
 	<key>NSSupportsLiveActivities</key>

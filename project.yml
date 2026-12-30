@@ -51,6 +51,8 @@ targets:
         com.apple.security.application-groups: [group.com.johnnyly.gymlog]
         # "Rest complete" breaks through Focus (interruptionLevel .timeSensitive).
         com.apple.developer.usernotifications.time-sensitive: true
+        # Wake the watch app to record the workout, read heart rate back for recaps.
+        com.apple.developer.healthkit: true
     info:
       path: App/Info.plist
       properties:
@@ -65,7 +67,7 @@ targets:
         # Lets the tab-swipe spring (a CADisplayLink) run at 120 Hz on ProMotion phones.
         CADisableMinimumFrameDurationOnPhone: true
         NSSupportsLiveActivities: true
-        NSHealthShareUsageDescription: GymLog reads your workouts to avoid duplicates in Apple Health.
+        NSHealthShareUsageDescription: GymLog reads your workouts and heart rate from Apple Health to show them in your recaps.
         NSHealthUpdateUsageDescription: GymLog saves your finished workouts to Apple Health.
     settings:
       base:
