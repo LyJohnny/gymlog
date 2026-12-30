@@ -687,3 +687,14 @@ Fixed 2026-12-30 (with Health 1):
   Record on Apple Watch, start a workout on the phone with the watch app closed, pause/resume, finish, check Fitness.
 - Next: H2 (heart rate and calories in recaps, fallback plain workout write), iCloud backup once Johnny says
   "iCloud is on", a 60-day rebuild cadence for the 90-day TestFlight limit, open P3s listed above.
+
+## Wrap-up of the build 10 chat (Claude, 2026-12-30)
+
+- Shipped: build 10 in TestFlight (VALID), `master` has it. Nothing in progress, nothing uncommitted, no agents running.
+  This repo has no git remote, so there is nothing to push.
+- Needs Johnny: install build 10 and do the watch setup and first-workout test above; say "iCloud is on" when the
+  portal step is done; decide on the 60-day rebuild (default yes) and on removing Strong's name from in-app text.
+- Left on disk on purpose (not deleted without his OK): agent worktrees and branches under `.claude/worktrees/`
+  (integration/`recap1`, the refine2, sweep1 and this round's agent branches), a scratch worktree `wt-b5` in the
+  session scratchpad, and untracked `docs/reference/shots/pass9-iconset-*.png` and `pass10-iconset-*.png`.
+- Verifier evidence was in a temp folder and may be gone; the findings that matter are written above.
