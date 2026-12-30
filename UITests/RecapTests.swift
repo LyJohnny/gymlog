@@ -96,6 +96,13 @@ final class RecapTests: GymLogUITestCase {
         expectHeadline("113 gym days this year")
     }
 
+    func testRecordsSayWhatHeDid() {
+        open("recapMonth", ["-gymlogRecapDate", "2026-10-15"])
+        expectHeadline("12 gym days in October 2026")
+        XCTAssert(hasText("Best set · Oct 26"))
+        XCTAssertFalse(app.staticTexts["Best estimated max · Oct 26"].exists)
+    }
+
     func testAWeekOnABreakPinnedToNovember() {
         open("recapWeek", now: "2026-11-27")
         expectPeriod("This week")
@@ -123,6 +130,17 @@ final class RecapTests: GymLogUITestCase {
         expectPeriod("2025")
         expectHeadline("119 gym days in 2025")
         XCTAssertEqual(page.value as? String, "1 of 6", "another year starts at its first page")
+    }
+
+    /// Gains are sets he really did, never an estimate.
+    func testGainsShowRealSets() {
+        open("recapYear", ["-gymlogRecapPage", "3"])
+        XCTAssert(waitUntil(20) { self.app.staticTexts["Biggest gains"].exists })
+        let lifts = app.descendants(matching: .any).matching(identifier: "liftTrend")
+        XCTAssertEqual(lifts.count, 3)
+        XCTAssertEqual(lifts.element(boundBy: 0).label, "Seated Row (Cable)")
+        XCTAssertEqual(lifts.element(boundBy: 0).value as? String, "From 10 reps at 85 pounds to 8 reps at 100 pounds. +15 lb")
+        XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] 'one-rep'")).firstMatch.exists)
     }
 
     func testShareSheetOpensAndCancels() {
@@ -172,11 +190,12 @@ final class RecapTests: GymLogUITestCase {
         let big = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
         for (name, screen, args, pages) in [("week-nov23", "recapWeek", ["-gymlogRecapDate", "2026-11-25"], 3),
                                             ("month-nov", "recapMonth", ["-gymlogRecapDate", "2026-11-15"], 3),
-                                            ("month-oct", "recapMonth", ["-gymlogRecapDate", "2026-10-15"], 4),
+                                            ("month-oct", "recapMonth", ["-gymlogRecapDate", "2026-10-15"], 5),
                                             ("year-3", "recapYear", ["-gymlogRecapPage", "2"], 2),
                                             ("ax-week", "recapWeek", ["-gymlogRecapDate", "2026-11-25"] + big, 4),
                                             ("ax-month", "recapMonth", ["-gymlogRecapDate", "2026-11-15"] + big, 4),
                                             ("ax-year", "recapYear", big, 1),
+                                            ("ax-year-gains", "recapYear", ["-gymlogRecapPage", "3"] + big, 2),
                                             ("ax-year-rhythm", "recapYear", ["-gymlogRecapPage", "4"] + big, 1),
                                             ("ax-empty", "recapEmpty", big, 1)] {
             open(screen, args)

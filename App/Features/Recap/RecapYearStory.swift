@@ -4,7 +4,7 @@ import SwiftUI
 
 /// A year as pages: swipe, or tap the left or right edge.
 struct RecapYearStory: View {
-    let data: RecapData
+    let recap: Recap
     let now: Date
     @State private var page = 0
     @State private var width: CGFloat = 1
@@ -13,8 +13,8 @@ struct RecapYearStory: View {
     private enum Page: Hashable { case days, volume, body, gains, rhythm, summary }
 
     /// No gains page in a year where no lift has enough sessions.
-    private var pages: [Page] { [.days, .volume, .body] + (data.trends.isEmpty ? [] : [.gains]) + [.rhythm, .summary] }
-    private var s: PeriodSummary { data.recap.current }
+    private var pages: [Page] { [.days, .volume, .body] + (s.gains.isEmpty ? [] : [.gains]) + [.rhythm, .summary] }
+    private var s: PeriodSummary { recap.current }
     /// "2025", or "By this point in 2025" while the year runs.
     private var before: String {
         let year = s.period.previous().title(now: now)
@@ -76,8 +76,8 @@ struct RecapYearStory: View {
         case .rhythm: rhythmPage
         case .summary:
             VStack(spacing: 16) {
-                RecapSummaryCard(data: data, now: now).dynamicTypeSize(...DynamicTypeSize.xxLarge)
-                RecapShareButton(data: data, now: now)
+                RecapSummaryCard(recap: recap, now: now).dynamicTypeSize(...DynamicTypeSize.xxLarge)
+                RecapShareButton(recap: recap, now: now)
             }
         }
     }
@@ -94,8 +94,8 @@ struct RecapYearStory: View {
     private var daysPage: some View {
         VStack(alignment: .leading, spacing: 32) {
             VStack(alignment: .leading, spacing: 8) {
-                RecapLead(recap: data.recap, now: now)
-                if let p = data.recap.previous {
+                RecapLead(recap: recap, now: now)
+                if let p = recap.previous {
                     Text("\(before): \(p.totals.gymDays)").appFont(17).foregroundStyle(Theme.textDim)
                 }
             }
@@ -108,7 +108,7 @@ struct RecapYearStory: View {
         let most = months.max { $0.volume < $1.volume }
         return VStack(alignment: .leading, spacing: 32) {
             title("\(ProfileView.shortVolume(s.totals.volume)) lifted",
-                  data.recap.previous.map { "\(before): \(ProfileView.shortVolume($0.totals.volume))" })
+                  recap.previous.map { "\(before): \(ProfileView.shortVolume($0.totals.volume))" })
             Chart(months, id: \.start) { m in
                 BarMark(x: .value("Month", RecapText.format(m.start, "MMM")), y: .value("Volume", m.volume), width: .ratio(0.64))
                     .foregroundStyle(Theme.accent)
@@ -138,7 +138,7 @@ struct RecapYearStory: View {
     private var bodyPage: some View {
         VStack(alignment: .leading, spacing: 32) {
             title("Where the work went")
-            RecapBodyMap(recap: data.recap, versus: RecapText.versus(s.period, now: now), showsShare: true)
+            RecapBodyMap(recap: recap, versus: RecapText.versus(s.period, now: now), showsShare: true)
             if let top = s.topExercises.first {
                 RecapRow(title: "Most trained exercise", sub: top.name, value: "\(Fmt.weight(Double(top.sets))) sets")
             }
@@ -147,8 +147,8 @@ struct RecapYearStory: View {
 
     private var gainsPage: some View {
         VStack(alignment: .leading, spacing: 32) {
-            title("Biggest gains", "Estimated one-rep max: average of the first sessions, then of the last.")
-            ForEach(data.trends) { LiftTrendRow(trend: $0, chartHeight: 72) }
+            title("Biggest gains", "Your heaviest set in your first sessions, then in your last, one-off heavy days left out. The line: heaviest weight each time.")
+            ForEach(s.gains.prefix(3)) { LiftTrendRow(lift: $0) }
         }
     }
 

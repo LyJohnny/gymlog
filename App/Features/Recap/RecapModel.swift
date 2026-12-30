@@ -41,58 +41,12 @@ enum RecapDebug {
 }
 #endif
 
-/// One lift that went up, with its best estimated max per workout.
-struct LiftTrend: Identifiable, Equatable, Sendable {
-    struct Point: Identifiable, Equatable, Sendable {
-        let date: Date
-        let oneRM: Double
-        var id: Date { date }
-    }
-    let change: LiftChange
-    let points: [Point]
-    var id: String { change.name }
-}
-
-struct RecapData: Equatable, Sendable {
-    let recap: Recap
-    /// Up to 3, biggest gain first. Empty when no lift has enough sessions.
-    let trends: [LiftTrend]
-}
-
-/// Collects the points of the strength lines while `RecapStats.load` runs: `load` hands its muscle lookup every exercise
-/// of the period from its private copy of the store, on one thread, so reading the exercise's sets there is as safe as in
-/// `load` itself and needs no second copy.
-private final class LiftPoints: @unchecked Sendable {
-    let period: RecapPeriod
-    private var seen: Set<PersistentIdentifier> = []
-    private(set) var byName: [String: [LiftTrend.Point]] = [:]
-
-    init(period: RecapPeriod) { self.period = period }
-
-    /// Same rules as `PeriodSummary.gains`: counted sets with a weight, 12 reps or fewer, no assisted exercises.
-    func collect(_ exercise: Exercise) {
-        guard period.kind != .week, exercise.category != .assistedBodyweight,
-              seen.insert(exercise.persistentModelID).inserted else { return }
-        var best: [PersistentIdentifier: LiftTrend.Point] = [:]
-        for entry in exercise.workoutEntries {
-            guard let w = entry.workout, w.startedAt >= period.interval.start, w.startedAt < period.interval.end,
-                  w.endedAt != nil else { continue }
-            for set in entry.sets where Stats.counts(set) {
-                guard let weight = set.weight, weight > 0, let e = Stats.oneRepMax(weight: weight, reps: set.reps ?? 0),
-                      e > best[w.persistentModelID]?.oneRM ?? 0 else { continue }
-                best[w.persistentModelID] = .init(date: w.startedAt, oneRM: e)
-            }
-        }
-        byName[exercise.name] = best.values.sorted { $0.date < $1.date }
-    }
-}
-
 /// Recaps worked out so far, kept in memory and dropped whenever anything is saved.
 @MainActor @Observable
 final class RecapStore {
     static let shared = RecapStore()
 
-    enum Entry: Equatable { case loaded(RecapData), failed }
+    enum Entry: Equatable { case loaded(Recap), failed }
 
     private(set) var entries: [RecapPeriod: Entry] = [:]
     /// Goes up when the results are dropped: visible pages load again.
@@ -155,7 +109,7 @@ final class RecapStore {
         await load(period, container: container, now: now)
     }
 
-    private static func compute(_ period: RecapPeriod, container: ModelContainer, now: Date) async throws -> RecapData {
+    private static func compute(_ period: RecapPeriod, container: ModelContainer, now: Date) async throws -> Recap {
         #if DEBUG
         let start = Date()
         defer { NSLog("[recap] \(period.title(now: now)): \(Int(Date().timeIntervalSince(start) * 1000)) ms") }
@@ -165,13 +119,7 @@ final class RecapStore {
             throw CocoaError(.fileReadUnknown)
         }
         #endif
-        let points = LiftPoints(period: period)
-        let recap = try await RecapStats.load(container: container, period: period, now: now) { exercise in
-            points.collect(exercise)
-            return MuscleDiagram.muscles(exercise)
-        }
-        let trends = recap.current.gains.prefix(3).map { LiftTrend(change: $0, points: points.byName[$0.name] ?? []) }
-        return RecapData(recap: recap, trends: trends)
+        return try await RecapStats.load(container: container, period: period, now: now) { MuscleDiagram.muscles($0) }
     }
 }
 
@@ -209,6 +157,18 @@ enum RecapText {
         let none = parts.filter { $0.sets == 0 }.map { $0.bodyPart.displayName.lowercased() }
         return "Most: \(most.bodyPart.displayName.lowercased()). "
             + (none.isEmpty ? "Every body part trained." : "Not trained: \(none.joined(separator: ", ")).")
+    }
+
+    /// "45 lb × 12 → 60 lb × 12", two sets as History writes them.
+    static func sets(_ lift: LiftChange) -> String {
+        func text(_ set: LiftSet) -> String { Fmt.set(weight: set.weight, reps: set.reps).timesSign }
+        return "\(text(lift.from)) → \(text(lift.to))"
+    }
+
+    /// "+15 lb", "Same weight, +4 reps".
+    static func gain(_ lift: LiftChange) -> String {
+        let weight = lift.to.weight - lift.from.weight
+        return weight > 0 ? "+\(Fmt.weight(weight)) lb" : "Same weight, +\(HistoryFmt.plural(lift.to.reps - lift.from.reps, "rep"))"
     }
 
     static func format(_ date: Date, _ format: String) -> String {

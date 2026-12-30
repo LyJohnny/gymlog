@@ -210,43 +210,48 @@ struct RecapBodyMap: View {
     }
 }
 
-/// One lift: "58 → 75 lb" over the line of its best estimated max per workout.
+/// One lift: "45 lb × 12 → 60 lb × 12" over the line of the heaviest weight of each session.
 struct LiftTrendRow: View {
-    let trend: LiftTrend
-    var chartHeight: CGFloat = 56
+    let lift: LiftChange
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        let c = trend.change
-        let values = "\(Fmt.weight(c.from.rounded())) → \(Fmt.weight(c.to.rounded())) lb"
-        let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
-                                                  : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 16))
+        // A long history says enough by its line; a short one says how short it is.
+        let note = RecapText.gain(lift) + (lift.sessions < 10 ? " · \(HistoryFmt.plural(lift.sessions, "session"))" : "")
+        // One line when it fits: "115 lb × 15 → 120 lb × 14      +5 lb".
+        let stacked = typeSize.isAccessibilitySize || note.count > 20
+        let layout = stacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+                             : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 8))
         VStack(alignment: .leading, spacing: 8) {
-            layout {
-                Text(c.name).rowTitle().foregroundStyle(Theme.textDim)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                Text(values).appFont(17, .medium, mono: true).foregroundStyle(Theme.text)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(lift.name).rowTitle().foregroundStyle(Theme.textDim)
+                layout {
+                    Text(RecapText.sets(lift)).appFont(17, .medium, mono: true).foregroundStyle(Theme.text)
+                    if !stacked { Spacer(minLength: 0) }
+                    Text(note).rowSub()
+                }
             }
+            .fixedSize(horizontal: false, vertical: true)
             chart
-            if c.sessions < 10 { Text(HistoryFmt.plural(c.sessions, "session")).captionText() }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(c.name)
-        .accessibilityValue("Estimated one-rep max from \(Fmt.weight(c.from.rounded())) to \(Fmt.weight(c.to.rounded())) pounds, "
-                            + "\(HistoryFmt.plural(c.sessions, "session"))")
+        .accessibilityLabel(lift.name)
+        .accessibilityValue("From \(lift.from.reps) reps at \(Fmt.weight(lift.from.weight)) pounds to \(lift.to.reps) reps at "
+                            + "\(Fmt.weight(lift.to.weight)) pounds. \(note)")
         .accessibilityIdentifier("liftTrend")
     }
 
     private var chart: some View {
-        let all = trend.points.map(\.oneRM), low = all.min() ?? 0, high = max(all.max() ?? 1, low + 1)
+        let all = lift.points.map(\.weight), low = all.min() ?? 0, high = max(all.max() ?? 1, low + 1)
         return Chart {
-            ForEach(trend.points) { p in
-                LineMark(x: .value("Date", p.date), y: .value("Estimated max", p.oneRM))
+            ForEach(lift.points) { p in
+                LineMark(x: .value("Date", p.date), y: .value("Heaviest weight", p.weight))
                     .foregroundStyle(Theme.accent)
                     .lineStyle(StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
             }
-            ForEach([trend.points.first, trend.points.last].compactMap { $0 }) { p in
-                PointMark(x: .value("Date", p.date), y: .value("Estimated max", p.oneRM))
+            ForEach([lift.points.first, lift.points.last].compactMap { $0 }) { p in
+                PointMark(x: .value("Date", p.date), y: .value("Heaviest weight", p.weight))
                     .foregroundStyle(Theme.accent)
                     .symbolSize(40)
             }
@@ -255,11 +260,11 @@ struct LiftTrendRow: View {
         .chartYAxis(.hidden)
         .chartYScale(domain: low...high, range: .plotDimension(padding: 6))
         .chartXScale(range: .plotDimension(padding: 6))
-        .frame(height: chartHeight)
+        .frame(height: 56)
     }
 }
 
-/// Heaviest weights and best estimated maxes of the period, newest first.
+/// The sets that were his heaviest weight or best set so far, newest first.
 struct RecapRecords: View {
     let records: [RecentPR]
     private static let shown = 5
@@ -269,7 +274,7 @@ struct RecapRecords: View {
             VStack(spacing: 16) {
                 ForEach(records.prefix(Self.shown)) { pr in
                     RecapRow(title: pr.exerciseName,
-                             sub: "\(pr.kinds.contains("Weight") ? "Heaviest weight" : "Best estimated max") · \(RecapText.format(pr.date, "MMM d"))",
+                             sub: "\(pr.kinds.contains("Weight") ? "Heaviest weight" : "Best set") · \(RecapText.format(pr.date, "MMM d"))",
                              value: Fmt.set(weight: pr.weight, reps: pr.reps).timesSign, nameLeads: true)
                 }
                 if records.count > Self.shown {

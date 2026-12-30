@@ -49,11 +49,20 @@ private func period(_ kind: RecapKind, _ day: String) -> RecapPeriod {
         #expect(s.topExercises.first?.name == "Lateral Raise (Cable)" && s.topExercises.first?.sets == 274)
         #expect(s.busiestWeekday == 4) // Wednesday
         #expect(s.buckets.count == 12)
-        #expect(s.gains.first?.name == "Triceps Extension")
+        // Real sets, checked by a script over the CSV.
+        #expect(s.gains.prefix(3).map(\.name) == ["Seated Row (Cable)", "Hip Adductor (Machine)", "Triceps Extension"])
+        #expect(s.gains.prefix(3).map(\.from) == [LiftSet(weight: 85, reps: 10), LiftSet(weight: 100, reps: 15), LiftSet(weight: 50, reps: 7)])
+        #expect(s.gains.prefix(3).map(\.to) == [LiftSet(weight: 100, reps: 8), LiftSet(weight: 115, reps: 15), LiftSet(weight: 60, reps: 11)])
+        #expect(s.gains.prefix(3).map(\.sessions) == [38, 38, 34])
+        // One heavy day at the end does not count: 155 lb on Hack Squat was a single session.
+        #expect(!s.gains.contains { $0.name == "Hack Squat" })
+        let october = RecapStats.summary(workouts, period: period(.month, "2026-10-15"), calendar: cal).gains
+        #expect(october.map(\.name) == ["Hip Adductor (Machine)", "Chest Press (Machine)", "Preacher Curl (Machine)"])
+        #expect(october.last?.from == LiftSet(weight: 70, reps: 10) && october.last?.to == LiftSet(weight: 70, reps: 12))
         #expect(!s.gains.contains { $0.name.contains("Assisted") || $0.name == "Leg Press" }) // help, not load; 1 session
         #expect(!s.records.isEmpty && s.records.allSatisfy { !$0.kinds.isEmpty && Set($0.kinds).isSubset(of: ["1RM", "Weight"]) })
         #expect(s.activeTime > 0)
-        print("2026: active \(Fmt.duration(s.activeTime)), hour \(s.usualStartHour ?? -1), run \(s.longestWeekRun), break \(s.longestBreakDays), records \(s.records.count), gains \(s.gains.map { "\($0.name) \(Int($0.from))>\(Int($0.to)) \($0.sessions)" })")
+        print("2026: active \(Fmt.duration(s.activeTime)), hour \(s.usualStartHour ?? -1), run \(s.longestWeekRun), break \(s.longestBreakDays), records \(s.records.count), gains \(s.gains.map { "\($0.name) \($0.from.weight)x\($0.from.reps)>\($0.to.weight)x\($0.to.reps) \($0.sessions)" })")
         for kind in RecapKind.allCases {
             print(RecapStats.headline(RecapStats.recap(workouts, period: period(kind, "2026-12-29"), now: now, calendar: cal), now: now, calendar: cal))
         }

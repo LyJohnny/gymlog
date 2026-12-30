@@ -11,7 +11,7 @@ struct RecapCard: View {
     var body: some View {
         let now = RecapClock.now()
         let week = store.newest.map { RecapPeriod.containing($0, kind: .week) }
-        let recap: Recap? = if let week, case .loaded(let data) = store.entries[week] { data.recap } else { nil }
+        let recap: Recap? = if let week, case .loaded(let recap) = store.entries[week] { recap } else { nil }
         Button(action: open) {
             VStack(alignment: .leading, spacing: 16) {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
