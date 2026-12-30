@@ -1,8 +1,22 @@
 import GymCore
+import HealthKit
 import SwiftUI
+import WatchKit
+
+/// Health sessions belong here, not to a screen: the phone can start one while no screen exists.
+final class WatchAppDelegate: NSObject, WKApplicationDelegate {
+    func applicationDidFinishLaunching() { WorkoutManager.shared.launch() }
+
+    /// The phone called `startWatchApp` (a workout began there).
+    func handle(_ workoutConfiguration: HKWorkoutConfiguration) { WorkoutManager.shared.woken() }
+
+    func handleActiveWorkoutRecovery() { WorkoutManager.shared.crashReported() }
+}
 
 @main
 struct GymLogWatchApp: App {
+    @WKApplicationDelegateAdaptor(WatchAppDelegate.self) private var delegate
+
     init() {
         #if DEBUG
         if let screen = UserDefaults.standard.string(forKey: "gymlogWatchScreen"), let snap = WatchDebug.snapshot(for: screen) {
@@ -48,12 +62,10 @@ struct WatchRootView: View {
             }
         }
         .animation(.easeOut(duration: 0.2), value: store.showsRestOver)
-        .onChange(of: scenePhase) { if scenePhase == .active { store.becameActive() } }
-        .onChange(of: HealthSessionPlan.target(store.snapshot), initial: true) {
-            #if DEBUG
-            if WatchDebug.isAutomated { return }
-            #endif
-            WorkoutManager.shared.sync(snapshot: store.snapshot)
+        .onChange(of: scenePhase, initial: true) {
+            guard scenePhase == .active else { return }
+            store.becameActive()
+            workout.becameActive()
         }
         #if DEBUG
         // `-gymlogWatchAutoStart YES`: start the first template once a fresh phone snapshot arrives (round-trip test).

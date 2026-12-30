@@ -44,7 +44,7 @@ struct RootView: View {
             #if DEBUG
             switch WorkoutDebug.screen {
             case "profile", "measure", "measureDetail", "muscles", "profilePRs", "profileParts", "profileTop", "profileBottom",
-                 _ where WorkoutDebug.screen?.hasPrefix("settings") == true: tab = .profile
+                 _ where WorkoutDebug.screen?.hasPrefix("settings") == true || RecapDebug.kind != nil: tab = .profile
             case "history": tab = .history
             case "start": tab = .start
             case "exercises": tab = .exercises
@@ -54,6 +54,7 @@ struct RootView: View {
             WorkoutDebug.apply(session: session, context: context, tab: $tab)
             #endif
         }
+        .onReceive(NotificationCenter.default.publisher(for: .gymlogOpenStart)) { _ in tab = .start }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { session.reloadRestTimerFromStore() }
             // Keypad digits are kept in memory until focus moves (`setWeight(commit: false)`): leaving the app saves them.

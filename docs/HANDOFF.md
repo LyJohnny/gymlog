@@ -404,7 +404,7 @@ the plus on the Start tab "makes me think its something for like adding a new th
 
 ### Sweep 1: backups, and iCloud switched off for now (2026-12-22)
 - **What it does:** a full backup file after each finished workout, import, restore, delete-all and Back Up Now, plus
-  after edits (at most every 10 min; never during a workout). Settings > Backup shows the last one and restores any of
+  after edits (at most every 10 min; during a workout only once it is idle for 30 min, "Safety 1"). Settings > Backup shows the last one and restores any of
   them. Code in `App/Backup/` and `GymCore` (tests: `BackupTests`, `BackupUITests`).
 - **iCloud is OFF in this build**, because the app id does not have the iCloud capability and a signed archive fails.
   Backups go to the phone only; Settings says "On this iPhone only". **Deleting the app deletes them too.**
@@ -466,7 +466,6 @@ Left as is
 - The rest line under a set is smaller than 44 pt.
 - The About video button truncates at the largest text size.
 - The watch target has no time-sensitive entitlement (skipped to avoid a signing risk).
-- No test yet for "nothing is deleted if the safety backup fails" or for `WorkoutSession.retire()`.
 - Agent worktrees and branches under `.claude/worktrees/` are merged and can be removed when Johnny says so.
 
 Next: iCloud backup on (when Johnny says "iCloud is on"), then `docs/PLAN-FEATURES-1.md` (gym visits, progression hints, PR moments). Tool: Claude Code.
@@ -535,3 +534,146 @@ Next: iCloud backup on (when Johnny says "iCloud is on"), then `docs/PLAN-FEATUR
   data (its prompt says so). Restore, export and delete are off while an import runs, and Back is hidden.
 - **Only a real phone can show:** picking a profile photo from the real library, the status rows with a paired watch, and the
   iCloud wording of the backup card once iCloud is on. Tool: Claude Code.
+
+### Recaps: week, month, year (2026-12-30)
+- **Where.** The "Recap" card at the top of Profile shows the newest week with workouts; tap opens the Recap sheet on this week.
+  Files: `App/Features/Recap/` (`RecapModel` loading and cache, `RecapView` the sheet, `RecapParts` the shared pieces,
+  `RecapYearStory`, `RecapShare`, `RecapCard`). All numbers come from GymCore's `RecapStats`; nothing is stored.
+- **A sheet, not a pushed screen:** a rightward swipe on a pushed screen means "back", here it means "the period before".
+  In Year a swipe turns the story's page, so only the arrows change the year.
+- **Cache:** one result per period in memory (`RecapStore`), dropped on every save, on a new day and on restore. Loads run one at
+  a time. Simulator: week about 50 ms, month 150 ms, year 570 ms.
+- **Gains are real sets** (Johnny, 2026-12-30: an estimated max was confusing). `LiftChange` in the engine: the best set (heaviest,
+  then most reps) of the first fifth of a lift's sessions against the last fifth. Listed only if it got heavier, or kept its weight
+  with more reps; ranked by pounds added, then percent, then reps. When the last fifth is 3+ sessions, its weight must have been
+  used in 2 of them, so one heavy day is no gain (without this Hip Adductor 130 and Hack Squat 155, one day each, led 2026).
+  The line is the heaviest weight of each session. 2026: Seated Row 85 lb × 10 → 100 lb × 8, Hip Adductor 100 × 15 → 115 × 15,
+  Triceps Extension 50 × 7 → 60 × 11. The records list says "Best set" for a best estimated max.
+- **Comparisons:** "vs this point last month" while a period runs, otherwise the real name ("vs October").
+- **During a break:** Profile says "No workouts this week. Last: Dec 11."; the "Week streak" tile and the widget's streak are
+  hidden at 0.
+- **Debug:** `-gymlogScreen recapWeek|recapMonth|recapYear|recapEmpty`, `-gymlogNow 2026-11-27` pins now (Profile too),
+  `-gymlogRecapDate 2026-10-15`, `-gymlogRecapPage 0...5`, `-gymlogRecapFail YES`, `-gymlogRecapShareOut <path>`.
+- Tests: `UITests/RecapTests.swift`. Pictures: `docs/reference/shots/recap1-*.png`. Tool: Claude Code.
+
+### Safety 1: no logged workout lost silently (2026-12-29, Claude Code, branch only)
+- **Forgotten workout.** Finish looks for the first break of more than 3 h in what he did (sets ticked, last edit; paused time
+  is no break). There is one: the Finish button asks "End at last set (time)" (default) or "End now". Paths without a question (watch,
+  "Finish It and Start New") take the default. A resume counts as being there; an end time he set himself wins. Pausing
+  a forgotten workout stops it at its last set too, so finishing it later is not days long. Rule: `ForgottenWorkout` in
+  `GymCore/OpenWorkout.swift`.
+- **Backups with a workout open** run once it was idle for 30 min (`OpenWorkoutBackup`). iOS suspends the app, so such a
+  backup is made when he is next in the app or leaves it, not while the phone lies in a drawer. An open workout is in the
+  file with its sets, and never counts towards "most workouts" (pruning, "biggest ever").
+- **Failed saves** (`SaveRetry` = the rules, `SaveFailures` in `StoreErrorView.swift` = the loop): every 5 s, 12 times, then a
+  Retry button. Ends on any successful save of that context, on `retire()` (restore), or when the store is being replaced.
+  Leaving the app saves through `commitPendingEdits`, as before.
+- **Lock-screen and notification buttons** report a failed save like the app does, and leave a note in the App Group
+  (`LockScreenFailureStore`): if iOS ends the process first, the next launch says a set was not saved.
+- **Making saves fail for real in a test:** `setrlimit(RLIMIT_FSIZE, 0)` refuses every write of the process with an I/O error and
+  can be undone. What did not work: SQLite triggers (Core Data takes them for a merge conflict and kills the process) and a
+  second connection holding the write lock (the save blocks for minutes). UI tests steer the app with files,
+  `App/System/SafetyDebug.swift`.
+- **Upgrade guard:** `Tests/Fixtures/shipped-<commit>.store` was written by the shipped models (0358efc, build 9);
+  `ShippedStoreTests` opens every fixture with today's models. Never regenerate an old one. After shipping a build whose
+  `Models.swift` or `Enums.swift` changed, add one, from the repo root:
+  1. `mkdir -p /tmp/shipped && git archive <commit> Packages/GymCore App/Features/Start App/WatchSync Watch data | tar -x -C /tmp/shipped`
+  2. If that commit has no `ShippedStoreTests.swift`, copy today's into it.
+  3. `GYMLOG_WRITE_FIXTURE=$PWD/Packages/GymCore/Tests/Fixtures/shipped-<commit>.store swift test --package-path /tmp/shipped/Packages/GymCore --filter ShippedStoreTests/testWriteFixture`
+
+### Safety 1: verifier pass (2026-12-30, on 547615f): HOLDS, no P0/P1
+Open, not fixed:
+- P3: `SaveFailures.saved(_:)` clears every "set from the lock screen wasn't saved" note after any successful save.
+- P3: after a failed lock-screen Done the old rest timer runs on and the rest taken is overstated; the card stays unchanged
+  until a save works.
+- P3: in-app changes lost to a kill while saves fail leave no note at next launch (he saw the banner before leaving).
+
+Fixed 2026-12-30 (with Health 1):
+- **P2: a late tick defeated the forgotten-workout rule.** Symptom: sets ticked Monday, one more Wednesday, Finish: no question,
+  48 h long. Cause: `ForgottenWorkout.end` looked only at the newest tick. Fix: it walks ticks, the last edit and pauses in order
+  and stops at the FIRST break over 3 h (exactly 3 h is none); the end is the last set ticked before it. Later sets stay in the
+  workout. Finish asks; watch Finish, "Finish It and Start New" and Pause take that end. Verified: tests written first and seen
+  failing (`OpenWorkoutTests`, "Breaks"), `SafetyFixTests/testASetAfterABreakDoesNotHideTheBreak`.
+- P3: nothing ticked and no edit known: ends now instead of a zero-length workout.
+- The watch's Health workout ends at the phone's end, also after a late Finish. `HealthRecorder` uses the same break rule.
+- **Verifier, second pass (on 8ab330f), fixed 2026-12-30:** a break counts only with a set before it, and the end must be after
+  the start. Before: paused and resumed before the first tick, all sets two days later: ended before any set was done; start moved
+  past every ticked set: zero minutes long. Both now end now (`testABreakBeforeTheFirstSetIsNone`, `testNeverEndsAtTheStart`).
+- Still so: only the newest edit is kept, and a set's time is when it was last ticked. So the break is invisible when every set was
+  ticked after it (opened Monday, all sets Wednesday, or all re-ticked): that ends now.
+
+### Health 1: the phone starts a strength workout on the watch (2026-12-30, Claude Code, branch only)
+- **Start.** `PhoneWatchBridge` hears every session change and tells `WatchWorkoutLauncher` (`App/Health/`), which calls
+  `HKHealthStore.startWatchApp`: once at the start or a resume, once more at the first tick after a failed try, then never again
+  for that stretch (`WatchWakePolicy` in `GymCore/WatchWake.swift`, kept on disk). `WorkoutSession` is unchanged and never waits.
+- **Health is never asked on the main thread (P1 of the verifier, fixed 2026-12-30).** *Symptom:* with the health service hanging, the
+  app froze after a tick; killed then, the ticked set was gone. The first call after a restart took 17 s with nothing wrong. *Cause:*
+  `authorizationStatus` blocks its thread; it ran on the main thread at every session change, before the tick's delayed save
+  (0.35 s), and before looking whether there is a watch or the switch is on, so it was never settled either. The test fakes skipped
+  the call. *Fix:* every Health call goes through `PhoneHealth` (own serial queue, `App/Health/PhoneHealth.swift`); the main thread
+  only looks at the switch and at what the watch link last reported (`PhoneWatchBridge.hasWatchApp`); sending to the watch has its
+  own queue too. Switch off, no watch or Health refused: the stretch is given up at once (`WatchWaker.givenUp`), until the switch,
+  the permission or the watch changes. A late answer (20 s) wakes nothing. *Rule:* never call `HKHealthStore` or `WCSession` in
+  the path of `.gymlogSessionChanged`. *Verified:* `HealthTests/testFrozenHealthServiceIsNeverFelt` (seen failing before), and with
+  the simulator's real `healthd` stopped (`kill -STOP`) and a watch paired: tick, kill the app, the tick was in the store; start,
+  ticks, pause, resume, finish and a second workout ran at their normal times. Discard only with the fake.
+- **Watch.** `WatchAppDelegate` gets the wake; `WorkoutManager` owns the session, no screen needed. All rules are in
+  `GymCore/HealthRecorder.swift` (pure, tested); `WorkoutManager` only carries out start / end / discard / delete.
+- **Pauses:** one Health workout per active stretch, as before. Resume wakes the watch again; a paused
+  workout never does.
+- **Background-start race (found and fixed 2026-12-30).** *Symptom:* in 1 of 2 resumes with the watch app closed, no second
+  Health workout. *Cause:* the phone's snapshot can reach the freshly launched app before `handle(_:)` does; watchOS refuses a
+  session started in between ("cannot start a workout session while in the background"), and because the state change came
+  before the error it was read as "another app took over" and blocked for good. *Fix* (`WorkoutManager`): in the background a
+  start is only allowed within 30 s of the wake, and an unexpected end waits 0.5 s for its reason.
+- **Real end:** `WatchSnapshot.ended` (new, optional) lists the last 5 finished or discarded workouts with their true end;
+  `EndedWorkouts` on the phone fills it. Finish tapped on the watch waits up to 2 min for the phone's word, then ends at the tap.
+- **Cap:** nothing changed for 3 h: ends at the last ticked set (nothing ticked in this stretch: discarded), even if the phone is
+  in contact, and does not start again for later sets. The phone's default end is the same set. If he picks "End now" after such
+  a break, Health keeps the earlier end: a saved Health workout cannot be made longer.
+- **Discard** saves nothing; a part already saved before a pause is deleted.
+- **Another app's workout** (or any session error): left alone, no retry for that workout. A session broken off after more than
+  a minute is saved up to its last ticked set, without one it is discarded (it may be noticed hours later). Apple documents that the second session to start ends the first and offers no way to look
+  beforehand, so starting GymLog may end a workout running in Apple's Workout app.
+- **Permission:** the phone asks at the first workout with a watch paired, or at the switch (Settings > Workouts > Record on
+  Apple Watch); the watch asks when its app is first opened. Reading heart rate on the phone is not asked yet (package H2).
+- **Shortcut:** "Start Workout" (`App/Intents/`): opens the Start tab; with a template it starts it; with a workout open it
+  shows that one.
+- **Debug:** `-gymlogHealthFake ok|fail|hang|freeze` (`freeze`: every Health call blocks its thread for good). With the UI-test store the Health sheet never shows.
+- **Checked** in a paired iPhone + Watch simulator (iOS / watchOS 27.2), by reading the watch's Health database: a start on the
+  phone woke the closed watch app and recorded from the phone's start; Finish saved the phone's exact end; pause then discard
+  saved and then deleted; Discard saved nothing; a killed watch app got its session back and saved it with an end 30 s in the
+  past. With the watch app closed at each pause (three full runs, 6 of 6 resumes): resume woke it and a second Health workout was saved, with the
+  phone's exact end; discard while paused deleted both parts. **Never run on a real watch:** heart rate, rings, wake with the wrist down, Apple's Workout app already running.
+- **Open, not fixed (verifier, 2026-12-30):**
+  - P2: a session's error that comes more than 0.5 s after its end is still read as "another app took over": no Health workout for
+    the rest of that stretch (`WorkoutManager.endedUnlessFailed`).
+  - P3: the watch loses the workout without word how it ended: saved up to that moment, the 3 h rule is not used
+    (`HealthRecorder`, `goneAt`).
+  - P3: two active workouts at launch: the older one is paused at its newest tick, not before a break (`WorkoutPause.enforceSingleActive`).
+  - P3: a workout paused by an old build without pause spans can come out 0 min long.
+  - The watch app itself still asks Health on its main thread (`WorkoutManager.mayStart`); it can hold up the watch's screen, never the phone.
+- **How to repeat that:** `simctl pair <watch> <phone>`, install the phone app, then `GymLog.app/Watch/GymLogWatch.app` on the watch,
+  allow Health on the watch once, drive the phone with `simctl launch` (an `xcodebuild test` reinstalls the phone app and
+  the link then says "not installed"). Keep the Mac awake (`caffeinate`): both simulators freeze when it sleeps.
+- Tests: `HealthRecorderTests.swift` (two suites), `UITests/HealthTests.swift`.
+
+## Recap 1 / Safety 1 / Health 1: combined run on `recap1` (Claude, 2026-12-30)
+
+- `recap1` = master `ed97c24` + plan doc + recap engine and screens + safety fixes + phone Health entitlement + Health 1
+  (watch workout start, "Start Workout" shortcut, forgotten-workout rule). Not on master, not in TestFlight.
+- Verifier on Health 1: first pass BROKEN (P1: `HKHealthStore.authorizationStatus` ran on the main thread on every
+  session change; with the Health service slow or frozen the phone froze and a ticked set could be lost). Fixed in
+  `aabf03e` (all phone Health calls go through `App/Health/PhoneHealth.swift` on their own queue; cheap checks first).
+  Second pass HOLDS at `aabf03e`: real frozen `healthd`, ticks saved in every case.
+- Full run on the merged branch (simulator, iOS 27.2): core "Test run with 330 tests in 48 suites passed" and
+  "Executed 82 tests, with 1 test skipped and 0 failures"; UI "Executed 176 tests, with 18 tests skipped and 1 failure".
+  The one failure was `Pass5Tests.testHistoryDiagrams`: it looked for a workout in the newest 3 weeks and the last
+  workout was Dec 11. Test now looks at 12 weeks; rerun alone: "Executed 1 test, with 0 failures".
+  The full 176 were not rerun after that one-line test change.
+- Open P3s from the second verifier pass: the frozen-Health UI test also passes on the old app unless the new fake is
+  added there; a workout with nothing ticked that was paused at its start can still come out 0 min; start moved past the
+  early ticks then sets days later ends "now" without asking; Settings shows the watch switch Off while Health hangs.
+- Open, watch side: `WorkoutManager.mayStart` still asks Health on the watch's main thread; the 0.5 s late-reason case.
+- Never run on a real phone or watch. Archive signing with the phone Health entitlement is unproven.
+- Landing needs Johnny's yes (touches `project.yml`, entitlements, `Info.plist`, backup code). Next build number: 10.

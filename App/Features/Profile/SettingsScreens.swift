@@ -53,6 +53,10 @@ struct WorkoutSettingsView: View {
     @AppStorage(AppSettings.Key.alwaysUpdateTemplate, store: store) private var alwaysUpdateTemplate = true
     @AppStorage(AppSettings.Key.weeklyGoal, store: store) private var weeklyGoal = 3
     @AppStorage(ExerciseVideo.channelKey, store: store) private var videoChannel = ExerciseVideo.defaultChannel
+    @State private var recordsOnWatch = false
+    @State private var hasHealth = true
+    @State private var healthRefused = false
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         ScrollViewReader { proxy in
@@ -77,6 +81,14 @@ struct WorkoutSettingsView: View {
                     Toggle("Sound", isOn: $sound)
                     Toggle("Haptics", isOn: $haptics)
                 }
+                if hasHealth {
+                    SettingsCard("Apple Health", footer: healthRefused
+                        ? "Health access is off. Allow GymLog in the Health app: your picture > Apps > GymLog."
+                        : "Starting a workout here opens GymLog on your watch, which saves a strength workout with heart rate to Apple Health. When off, it records only if you open GymLog on the watch.") {
+                        Toggle("Record on Apple Watch", isOn: recordOnWatch)
+                    }
+                    .id("health")
+                }
                 SettingsCard("Exercise videos",
                              footer: "Watch Video searches YouTube for the exercise name plus this channel. Leave it blank to search all of YouTube.") {
                     VStack(alignment: .leading, spacing: 8) {
@@ -95,6 +107,14 @@ struct WorkoutSettingsView: View {
                 .id("video")
             }
             .scrollDismissesKeyboard(.interactively)
+            // Also when he is back from the Health app with access changed.
+            .task(id: scenePhase) {
+                guard scenePhase == .active else { return }
+                let state = await WatchWorkoutLauncher.shared.switchState()
+                hasHealth = state != nil
+                recordsOnWatch = state ?? false
+                if recordsOnWatch { healthRefused = false }
+            }
             #if DEBUG
             .task {
                 guard SettingsRoute.debugScreen == "settingsVideo" else { return }
@@ -102,6 +122,17 @@ struct WorkoutSettingsView: View {
                 withAnimation { proxy.scrollTo("video", anchor: .center) }
             }
             #endif
+        }
+    }
+
+    private var recordOnWatch: Binding<Bool> {
+        Binding { recordsOnWatch } set: { on in
+            recordsOnWatch = on
+            Task {
+                let now = await WatchWorkoutLauncher.shared.setOn(on)
+                recordsOnWatch = now
+                healthRefused = on && !now
+            }
         }
     }
 }

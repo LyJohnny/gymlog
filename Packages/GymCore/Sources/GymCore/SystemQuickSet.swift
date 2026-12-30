@@ -237,11 +237,16 @@ public enum RestNotice {
         center.removePendingNotificationRequests(withIdentifiers: [identifier])
     }
 
+    /// The set its Done stands for.
+    public static func nextSetID(in userInfo: [AnyHashable: Any]) -> UUID? {
+        (userInfo[nextSetKey] as? String).flatMap(UUID.init(uuidString:))
+    }
+
     /// A tapped button. Saves what it changed (set, rest timer) before returning; false when there was nothing to do:
     /// delivered twice, the set is already done, or the workout moved on.
     public static func perform(_ action: String, userInfo: [AnyHashable: Any], in context: ModelContext, store: RestTimerStore,
                                now: Date = Date()) throws -> Bool {
-        let nextSetID = (userInfo[nextSetKey] as? String).flatMap(UUID.init(uuidString:))
+        let nextSetID = nextSetID(in: userInfo)
         switch action {
         case doneAction:
             guard let nextSetID, case .completed(let timer) = try QuickSet.completeFromLockScreen(

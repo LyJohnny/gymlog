@@ -12,6 +12,11 @@ final class PhoneWatchBridge: NSObject {
 
     private let log = Logger(subsystem: "com.johnnyly.gymlog", category: "watch")
     private var session: WorkoutSession?
+    /// Whether a paired watch has GymLog, as the link last reported it; nil until it is up. Kept here because asking the
+    /// link can block, and session changes run on the main thread before a tick is saved.
+    private(set) var hasWatchApp: Bool?
+    /// Sending, in order and never on the main thread.
+    private let sendQueue = DispatchQueue(label: "com.johnnyly.gymlog.watch-send", qos: .userInitiated)
     private var observer: NSObjectProtocol?
     private var edits = WatchReplay.EditClock()
     /// Commands that came while there was no session (`storeWillBeReplaced`).
@@ -21,6 +26,12 @@ final class PhoneWatchBridge: NSObject {
         guard let data = UserDefaults.standard.data(forKey: PhoneWatchBridge.logKey),
               let log = try? JSONDecoder().decode(WatchCommandLog.self, from: data) else { return WatchCommandLog() }
         return log
+    }()
+    /// How recent workouts ended, for the watch's Health workout. On disk: the app may be closed before the watch is back.
+    private static let endedKey = "watchEndedWorkouts"
+    private var ended: EndedWorkouts = {
+        UserDefaults.standard.data(forKey: PhoneWatchBridge.endedKey)
+            .flatMap { try? JSONDecoder().decode(EndedWorkouts.self, from: $0) } ?? EndedWorkouts()
     }()
 
     /// Call once per opened store, before any screen: at launch (iOS also starts the app in the background, for a
@@ -43,6 +54,7 @@ final class PhoneWatchBridge: NSObject {
                 guard let self, let session = self.session else { return } // the current one, never the one at launch
                 self.edits.note(session.activeWorkout)
                 self.push()
+                self.wakeWatchIfNeeded()
             }
         }
         WCSession.default.delegate = self
@@ -51,7 +63,11 @@ final class PhoneWatchBridge: NSObject {
 
     /// A restore is about to replace everything: lets go of the session and holds watch commands until `start`. They
     /// are not marked processed, so the watch sends them again if the app is killed in between.
-    func storeWillBeReplaced() { session = nil }
+    func storeWillBeReplaced() {
+        session = nil
+        ended.forgetOpen()
+        saveEnded()
+    }
 
     // MARK: Snapshot
 
@@ -81,8 +97,26 @@ final class PhoneWatchBridge: NSObject {
         let paused = WorkoutPause.pausedWorkouts(in: context).compactMap { w in
             w.pausedAt.map { WatchSnapshot.PausedWorkout(id: w.id, pausedAt: $0) }
         }
+        noteEnded(open: (active.map { [$0.id] } ?? []) + paused.map(\.id), in: context)
         return WatchSnapshot(templates: templates, active: active, rest: session.restTimer,
-                             processedCommandIDs: commandLog.ids, generatedAt: Date(), paused: paused)
+                             processedCommandIDs: commandLog.ids, generatedAt: Date(), paused: paused, ended: ended.ended)
+    }
+
+    private func noteEnded(open: [UUID], in context: ModelContext) {
+        let before = ended
+        ended.note(open: open) { id in
+            let d = FetchDescriptor<Workout>(predicate: #Predicate { $0.id == id })
+            guard let found = try? context.fetch(d) else { return .unknown }
+            guard let workout = found.first else { return .gone }
+            return workout.endedAt == nil ? .unknown : .ended(.init(workout))
+        }
+        if ended != before { saveEnded() }
+    }
+
+    private func saveEnded() { UserDefaults.standard.set(try? JSONEncoder().encode(ended), forKey: Self.endedKey) }
+
+    func wakeWatchIfNeeded() {
+        if let workout = session?.activeWorkout { WatchWorkoutLauncher.shared.workoutChanged(workout) }
     }
 
     private func payload() -> [String: Any]? {
@@ -92,10 +126,23 @@ final class PhoneWatchBridge: NSObject {
 
     /// Latest state to the watch: application context (latest wins, delivered whenever) plus a message if it is awake.
     func push() {
-        let wc = WCSession.default
-        guard wc.activationState == .activated, wc.isPaired, wc.isWatchAppInstalled, let payload = payload() else { return }
-        do { try wc.updateApplicationContext(payload) } catch { log.error("context failed: \(error.localizedDescription)") }
-        if wc.isReachable { wc.sendMessage(payload, replyHandler: nil) { _ in } }
+        guard hasWatchApp == true, let payload = payload() else { return }
+        sendQueue.async { [log] in
+            let wc = WCSession.default
+            guard wc.activationState == .activated else { return }
+            do { try wc.updateApplicationContext(payload) } catch { log.error("context failed: \(error.localizedDescription)") }
+            if wc.isReachable { wc.sendMessage(payload, replyHandler: nil) { _ in } }
+        }
+    }
+
+    /// From the link's own callbacks, which are not on the main thread.
+    nonisolated private func noteLink(_ session: WCSession, then: @escaping @MainActor () -> Void = {}) {
+        let hasApp = session.activationState == .activated ? session.isPaired && session.isWatchAppInstalled : nil
+        Task { @MainActor in
+            if hasApp == true, self.hasWatchApp != true { WatchWorkoutLauncher.shared.reconsider() }
+            self.hasWatchApp = hasApp
+            then()
+        }
     }
 
     // MARK: Commands
@@ -185,21 +232,24 @@ final class PhoneWatchBridge: NSObject {
 
 extension PhoneWatchBridge: WCSessionDelegate {
     nonisolated func session(_ session: WCSession, activationDidCompleteWith state: WCSessionActivationState, error: Error?) {
-        Task { @MainActor in self.push() }
+        noteLink(session) {
+            self.push()
+            self.wakeWatchIfNeeded() // a workout started before the link was up (shortcut on a cold start)
+        }
     }
 
-    nonisolated func sessionDidBecomeInactive(_ session: WCSession) {}
+    nonisolated func sessionDidBecomeInactive(_ session: WCSession) { noteLink(session) }
 
     nonisolated func sessionDidDeactivate(_ session: WCSession) {
         session.activate() // switched to another watch
     }
 
     nonisolated func sessionWatchStateDidChange(_ session: WCSession) {
-        Task { @MainActor in self.push() }
+        noteLink(session) { self.push() }
     }
 
     nonisolated func sessionReachabilityDidChange(_ session: WCSession) {
-        Task { @MainActor in self.push() }
+        noteLink(session) { self.push() }
     }
 
     /// Immediate path (watch awake and reachable): apply, reply with the fresh snapshot.
