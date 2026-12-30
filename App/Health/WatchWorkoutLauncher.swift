@@ -23,17 +23,16 @@ final class WatchWorkoutLauncher {
         return self.isOn && self.hasWatchApp
     }, launch: { [weak self] done in self?.wakeWatch(done) })
 
-    /// The active workout changed (started, ticked...). Returns at once.
+    /// The active workout changed (started, resumed, ticked...). Returns at once.
     func workoutChanged(_ workout: Workout) {
-        let id = workout.id
-        guard !waker.policy.isSettled(id) else { return }
-        if askFirst(then: { [weak self] in self?.note(id, workout) }) { return }
-        note(id, workout)
+        guard let stretch = WatchWakePolicy.Stretch(workout), !waker.policy.isSettled(stretch) else { return }
+        if askFirst(then: { [weak self] in self?.note(workout) }) { return }
+        note(workout)
     }
 
-    private func note(_ id: UUID, _ workout: Workout) {
-        guard !workout.isDeleted, workout.modelContext != nil, workout.isActive else { return }
-        waker.note(id, startedAt: workout.resumedAt ?? workout.startedAt,
+    private func note(_ workout: Workout) {
+        guard !workout.isDeleted, workout.modelContext != nil, let stretch = WatchWakePolicy.Stretch(workout) else { return }
+        waker.note(stretch, startedAt: workout.resumedAt ?? workout.startedAt,
                    lastTick: workout.entries.flatMap(\.sets).compactMap(\.completedAt).max())
     }
 

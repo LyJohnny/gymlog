@@ -52,7 +52,8 @@ final class OpenWorkoutTests: XCTestCase {
         let w = try workout(ticks: [])
         XCTAssertEqual(end(w, lastEdit: at(25), now: at(600)), .init(date: at(25), isSet: false))
         XCTAssertNil(end(w, lastEdit: at(550), now: at(600)))
-        XCTAssertEqual(end(w, now: at(600)), .init(date: start, isSet: false), "no edit known: its start")
+        XCTAssertNil(end(w, now: at(600)), "no edit known: never a zero-length workout, so now")
+        XCTAssertNil(end(w, lastEdit: at(0.01), now: at(600)), "starting it is itself saved as an edit")
         XCTAssertNil(end(w, now: at(60)))
     }
 
@@ -88,6 +89,62 @@ final class OpenWorkoutTests: XCTestCase {
         let w = try workout(ticks: [10])
         w.startedAt = at(60) // start moved later in "Adjust Start/End Time"
         XCTAssertEqual(end(w, now: at(9000))?.date, at(60))
+    }
+
+    // MARK: Breaks (verifier 2026-12-30: one late tick hid the days before it)
+
+    func testALateTickDoesNotHideTheBreakBeforeIt() throws {
+        let w = try workout(ticks: [5, 42, 2880, 2890])
+        XCTAssertEqual(end(w, now: at(2891)), .init(date: at(42), isSet: true))
+        XCTAssertEqual(end(w, lastEdit: at(2890), now: at(9000)), .init(date: at(42), isSet: true), "the first break counts, not the last")
+        XCTAssertEqual(w.entries[0].sets.filter(\.isCompleted).count, 4, "later sets stay")
+    }
+
+    func testALateEditDoesNotHideTheBreakBeforeIt() throws {
+        XCTAssertEqual(end(try workout(ticks: [5, 42]), lastEdit: at(2880), now: at(2881)), .init(date: at(42), isSet: true))
+    }
+
+    func testABreakOfExactlyThreeHoursIsNone() throws {
+        XCTAssertNil(end(try workout(ticks: [10, 190, 370]), now: at(380)))
+        XCTAssertEqual(end(try workout(ticks: [10, 190.1]), now: at(195))?.date, at(10))
+    }
+
+    /// He was still at it: an edit between two sets, or after the last one, is not a break. The end stays a set.
+    func testAnEditBridgesABreakButIsNotTheEnd() throws {
+        XCTAssertNil(end(try workout(ticks: [10]), lastEdit: at(170), now: at(340)))
+        XCTAssertEqual(end(try workout(ticks: [10]), lastEdit: at(170), now: at(900)), .init(date: at(10), isSet: true))
+    }
+
+    /// Paused in between: nothing was forgotten.
+    func testAPauseIsNotABreak() throws {
+        let w = try workout(ticks: [10, 4010, 4020])
+        WorkoutPause.pause(w, now: at(30))
+        WorkoutPause.resume(w, now: at(4000))
+        XCTAssertNil(end(w, now: at(4030)))
+        XCTAssertEqual(end(w, now: at(9000)), .init(date: at(4020), isSet: true))
+        // Forgotten until Wednesday, paused then (that takes the default, the last set), resumed: settled, no question.
+        let late = try workout(ticks: [5, 42, 2880])
+        WorkoutPause.pause(late, now: try XCTUnwrap(end(late, now: at(2885))).date)
+        XCTAssertEqual(late.pausedAt, at(42))
+        WorkoutPause.resume(late, now: at(2890))
+        XCTAssertNil(end(late, now: at(2900)))
+    }
+
+    /// A tick's time is when it was last ticked: un-ticked and ticked again days later, only the new time is known.
+    func testReTickedSetHasItsNewTime() throws {
+        let w = try workout(ticks: [5, 42])
+        let last = try XCTUnwrap(w.entries[0].sets.first { $0.completedAt == at(42) })
+        last.completedAt = nil
+        XCTAssertEqual(end(w, now: at(2881))?.date, at(5))
+        last.completedAt = at(2880)
+        XCTAssertEqual(end(w, now: at(2881))?.date, at(5))
+    }
+
+    func testClockMovedBackwardsBetweenSets() throws {
+        // 10 and 20 were ticked with the clock 5 h fast, then it was put right.
+        XCTAssertNil(end(try workout(ticks: [310, 320, 30, 40]), now: at(45)))
+        // Ticked "before the start": counts as at the start.
+        XCTAssertNil(end(try workout(ticks: [-300, 20]), now: at(45)))
     }
 
     // MARK: Last edit

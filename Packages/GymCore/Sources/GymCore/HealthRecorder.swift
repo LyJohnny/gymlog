@@ -6,7 +6,8 @@ import Foundation
 ///
 /// One Health workout per active stretch (`HealthSessionPlan`): pausing ends it, resuming starts the next.
 public struct HealthRecorder: Codable, Equatable, Sendable {
-    /// No set changed for this long: he left. Same limit as the phone's own rule for a forgotten workout.
+    /// Nothing changed for this long: he left. Same rule as the phone's (`ForgottenWorkout`): the workout ended at the last
+    /// set ticked before the break, whatever comes after it.
     public static let quietCap = ForgottenWorkout.staleAfter
     /// Finish tapped on the watch: how long to wait for the phone's real end time. A Finish that reaches the phone later
     /// than this is dropped there (`WatchReplay.finishWindow`).
@@ -49,8 +50,10 @@ public struct HealthRecorder: Codable, Equatable, Sendable {
         /// nil: woken by the phone, its workout is not here yet.
         var stretch: HealthStretch?
         var startedAt: Date
-        /// The last time a set changed, else the start.
+        /// The last time he changed anything, else the start.
         var lastActivity: Date
+        /// When each set was ticked, as far as this stretch saw it.
+        var ticks: [UUID: Date] = [:]
         /// The workout vanished here (Finish on the watch) and the phone has not said how it ended.
         var goneAt: Date?
         var workout: WatchSnapshot.ActiveWorkout?
@@ -84,7 +87,7 @@ public struct HealthRecorder: Codable, Equatable, Sendable {
         if let r = running {
             guard let stretch = r.stretch else { return actions + adopt(s, r, now: now) }
             if let active = s.active, let target = HealthSessionPlan.target(s), Self.continues(stretch, active, target) {
-                follow(active, target, s, now: now)
+                if let end = follow(active, target, s, now: now) { actions.append(end) }
                 return actions
             }
             guard let end = close(r, stretch, s, now: now) else { return actions }
@@ -117,7 +120,7 @@ public struct HealthRecorder: Codable, Equatable, Sendable {
         }
         guard now.timeIntervalSince(r.lastActivity) > Self.quietCap else { return [] }
         blockedUntil = now
-        return [finishAtLastActivity(r, stretch, now: now)]
+        return [finishAtLastSet(r, stretch, now: now)]
     }
 
     /// The system ended the session (another app started a workout, or an error). Never tried again for this stretch.
@@ -157,17 +160,36 @@ public struct HealthRecorder: Codable, Equatable, Sendable {
         return target == running || (active.lastPausedAt.map { $0 < running.start } ?? true)
     }
 
-    private mutating func follow(_ active: WatchSnapshot.ActiveWorkout, _ target: HealthStretch, _ s: WatchSnapshot, now: Date) {
-        guard var r = running else { return }
+    /// An action only when this news comes after a break: then the workout ended before it.
+    private mutating func follow(_ active: WatchSnapshot.ActiveWorkout, _ target: HealthStretch, _ s: WatchSnapshot, now: Date) -> Action? {
+        guard var r = running else { return nil }
         r.stretch = target
         r.goneAt = nil
         if let before = r.workout, Self.content(before) != Self.content(active) {
             // News from the phone happened when it was sent, a tap here just now.
             let at = s.generatedAt > lastGenerated ?? .distantPast ? min(now, s.generatedAt) : now
+            if at.timeIntervalSince(r.lastActivity) > Self.quietCap {
+                blockedUntil = now
+                return finishAtLastSet(r, target, now: now)
+            }
             r.lastActivity = max(r.lastActivity, at)
+            let before = Self.done(before), done = Self.done(active)
+            r.ticks = r.ticks.filter { done.contains($0.key) }
+            for id in done.subtracting(before) { r.ticks[id] = Self.tickTime(id, s, at: at) }
         }
         r.workout = active
         running = r
+        return nil
+    }
+
+    /// The rest a tick starts carries its exact time.
+    private static func tickTime(_ id: UUID, _ s: WatchSnapshot, at: Date) -> Date {
+        guard let rest = s.rest, rest.setID == id else { return at }
+        return min(at, rest.startedAt)
+    }
+
+    private static func done(_ w: WatchSnapshot.ActiveWorkout) -> Set<UUID> {
+        Set(w.exercises.flatMap(\.sets).filter(\.isDone).map(\.id))
     }
 
     private mutating func begin(_ s: WatchSnapshot, now: Date) -> Action? {
@@ -185,9 +207,16 @@ public struct HealthRecorder: Codable, Equatable, Sendable {
     }
 
     private static func running(_ target: HealthStretch, _ s: WatchSnapshot, startedAt: Date, now: Date) -> Running {
-        let hasSets = s.active.map { a in a.exercises.contains { $0.sets.contains(where: \.isDone) } } ?? false
-        return Running(stretch: target, startedAt: startedAt,
-                       lastActivity: hasSets ? max(startedAt, min(now, s.generatedAt)) : startedAt, workout: s.active)
+        var r = Running(stretch: target, startedAt: startedAt, lastActivity: startedAt, workout: s.active)
+        let done = s.active.map(done) ?? []
+        if let rest = s.rest, let id = rest.setID, done.contains(id), rest.startedAt >= target.start {
+            r.ticks[id] = min(now, rest.startedAt)
+        } else if !done.isEmpty, s.active?.lastPausedAt == nil {
+            // Joined late: some time before this snapshot. After a pause they may all be from before it.
+            for id in done { r.ticks[id] = min(now, s.generatedAt) }
+        }
+        r.lastActivity = max(startedAt, r.ticks.values.max() ?? startedAt)
+        return r
     }
 
     /// Woken, and now there is a snapshot: take its workout, or stop if it says (after the wake) that there is none.
@@ -216,18 +245,17 @@ public struct HealthRecorder: Codable, Equatable, Sendable {
             return finish(r, at: end, Self.summary(r, stretch), now: now)
         }
         // Another workout runs and nobody said when this one ended.
-        if s.active != nil { return finishAtLastActivity(r, stretch, now: now) }
+        if s.active != nil { return finishAtLastSet(r, stretch, now: now) }
         if r.goneAt == nil { running?.goneAt = now }
         return nil
     }
 
-    private mutating func finishAtLastActivity(_ r: Running, _ stretch: HealthStretch, now: Date) -> Action {
-        let summary = Self.summary(r, stretch)
-        guard summary.setCount > 0 else {
+    private mutating func finishAtLastSet(_ r: Running, _ stretch: HealthStretch, now: Date) -> Action {
+        guard let last = r.ticks.values.max() else {
             running = nil
             return .discard
         }
-        return finish(r, at: r.lastActivity, summary, now: now)
+        return finish(r, at: last, Self.summary(r, stretch), now: now)
     }
 
     private mutating func finish(_ r: Running, at end: Date, _ summary: Summary, now: Date) -> Action {
@@ -249,7 +277,9 @@ public struct HealthRecorder: Codable, Equatable, Sendable {
     }
 
     private static func content(_ w: WatchSnapshot.ActiveWorkout) -> [String] {
-        w.exercises.flatMap { e in e.sets.map { "\($0.id) \($0.weight ?? -1) \($0.reps ?? -1) \($0.isDone)" } }
+        [w.name] + w.exercises.flatMap { e in
+            [e.name] + e.sets.map { "\($0.id) \($0.type.rawValue) \($0.weight ?? -1) \($0.reps ?? -1) \($0.restSeconds) \($0.isDone)" }
+        }
     }
 }
 

@@ -23,6 +23,7 @@ final class WorkoutManager: NSObject {
         let createdAt = Date()
         /// `.stopped` or `.ended` was reported.
         var isStopped = false
+        var wasRunning = false
         /// We are ending it: what the system reports now is the answer to that, not news.
         var isEnding = false
 
@@ -43,8 +44,11 @@ final class WorkoutManager: NSObject {
     @ObservationIgnored private var follower: Task<Void, Never>?
     @ObservationIgnored private var isRecovering = false
     @ObservationIgnored private var isAsking = false
-    /// watchOS refused a start in the background: wait until the app is in front, instead of asking at every snapshot.
+    /// watchOS refused a start in the background: wait for the next wake or until the app is in front, instead of asking at
+    /// every snapshot.
     @ObservationIgnored private var needsForeground = false
+    /// When the phone last woke the app: only then may it start a session in the background.
+    @ObservationIgnored private var wokenAt = Date.distantPast
     @ObservationIgnored private let log = Logger(subsystem: "com.johnnyly.gymlog.watchkitapp", category: "health")
 
     private static let key = "healthRecorder"
@@ -73,6 +77,7 @@ final class WorkoutManager: NSObject {
     func woken() {
         guard !isAutomated else { return }
         needsForeground = false
+        wokenAt = Date()
         launch()
         sync()
         Task {
@@ -135,6 +140,7 @@ final class WorkoutManager: NSObject {
             perform(recorder.lost(recorded: .infinity, now: session.endDate ?? Date()))
         } else {
             isRunning = true
+            recording.wasRunning = true
             startClock()
         }
     }
@@ -143,14 +149,16 @@ final class WorkoutManager: NSObject {
 
     private func sync() {
         guard !isRecovering else { return }
+        // Permission and background only matter for a start; what runs must always be able to end. The phone's word on how
+        // it ended comes before the cap.
+        if recorder.isRunning || mayStart() { perform(recorder.update(WatchStore.shared.snapshot)) }
         perform(recorder.tick())
-        // Permission and background only matter for a start; what runs must always be able to end.
-        guard recorder.isRunning || mayStart() else { return }
-        perform(recorder.update(WatchStore.shared.snapshot))
     }
 
     private func mayStart() -> Bool {
         guard !isRecovering, !needsForeground, HKHealthStore.isHealthDataAvailable() else { return false }
+        // Woken, the snapshot can be here before `handle` is called; watchOS refuses a session started in between.
+        guard WKApplication.shared().applicationState != .background || Date().timeIntervalSince(wokenAt) < 30 else { return false }
         if store.authorizationStatus(for: .workoutType()) == .sharingAuthorized { return true }
         if WatchStore.shared.snapshot.active != nil { askIfNeeded() }
         return false
@@ -228,7 +236,11 @@ final class WorkoutManager: NSObject {
         session.startActivity(with: date)
         recording.builder.beginCollection(withStart: date) { [weak self] ok, error in
             guard !ok else { return }
-            Task { @MainActor in self?.failed(session, error) }
+            Task { @MainActor in
+                guard let self, let current = self.current, current.session === session else { return }
+                self.log.error("no collection: \(error?.localizedDescription ?? "-", privacy: .public)")
+                self.endedUnlessFailed(current)
+            }
         }
     }
 
@@ -293,17 +305,26 @@ final class WorkoutManager: NSObject {
     fileprivate func changed(_ session: HKWorkoutSession, to state: HKWorkoutSessionState) {
         guard let current, current.session === session else { return }
         isRunning = state == .running || state == .paused
+        if isRunning { current.wasRunning = true }
         guard state == .stopped || state == .ended else { return }
         current.isStopped = true
-        ended(current)
+        endedUnlessFailed(current)
+    }
+
+    /// The reason (`failed`) can come just after the fact, and decides whether a later try makes sense.
+    private func endedUnlessFailed(_ recording: Recording) {
+        Task {
+            try? await Task.sleep(for: .milliseconds(500))
+            if current === recording { ended(recording) }
+        }
     }
 
     fileprivate func failed(_ session: HKWorkoutSession, _ error: Error?) {
         guard let current, current.session === session else { return }
         log.error("session failed: \(error?.localizedDescription ?? "-", privacy: .public)")
-        if !current.isEnding, (error as? HKError)?.code == .errorBackgroundWorkoutSessionNotAllowed {
+        if !current.isEnding, !current.wasRunning, (error as? HKError)?.code == .errorBackgroundWorkoutSessionNotAllowed {
             needsForeground = true
-            recorder.forget()
+            recorder.forgetRunning()
             discard()
             return
         }

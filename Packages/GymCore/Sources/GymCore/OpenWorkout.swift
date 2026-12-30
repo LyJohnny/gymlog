@@ -3,8 +3,8 @@ import Foundation
 // A workout left open: when it was last touched, where a late Finish ends it, and when it may be backed up.
 
 /// When he last changed the open workout on the phone (typed a value, added a set, renamed it...). A tick carries its own
-/// time, other edits don't, so this keeps the newest one in app-group defaults, tagged with the workout's id. Used only
-/// when no set is ticked, and to see that a workout is idle.
+/// time, other edits don't, so this keeps the newest one in app-group defaults, tagged with the workout's id. Used to see
+/// that he was still there, or that a workout is idle; it is the end of a workout only when no set is ticked.
 public struct LastEditStore {
     static let key = "lastWorkoutEdit"
     public let defaults: UserDefaults
@@ -29,23 +29,42 @@ public enum ForgottenWorkout {
 
     public struct End: Equatable, Sendable {
         public var date: Date
-        /// False: no set is ticked, `date` is the last edit.
+        /// False: no set was ticked by then, `date` is the last edit.
         public var isSet: Bool
     }
 
-    /// Where Finish ends the active workout unless he picks "End now"; nil = now, as always. Keys on the last ticked
-    /// set (the last edit when none is ticked), so a long session with a recent tick is never cut. Resuming a paused
-    /// workout counts as being there. Nil for a paused workout (it ends at its pause) and when he set an end time himself.
+    /// Where Finish ends the active workout unless he picks "End now"; nil = now, as always. Walks what he did in order (sets
+    /// ticked, the last edit, pauses) up to the first break of more than `staleAfter`, and ends at the last set ticked before
+    /// it (the last edit when none was). Whatever came after the break stays in the workout but does not hide it: one set
+    /// ticked two days later is not a two-day workout. Paused time is no break, so a long session without one is never cut.
+    /// Nil for a paused workout (it ends at its pause), when he set an end time himself, and when nothing but the start is known.
+    ///
+    /// A set's time is when it was last ticked: un-ticked and ticked again, it counts as done then. Times still to come (the
+    /// clock was set back) say nothing and are left out.
     public static func end(of workout: Workout, planned: Date?, lastEdit: Date?, now: Date = Date()) -> End? {
         guard workout.isActive, planned == nil else { return nil }
-        let lastSet = lastTickedSet(workout)
-        let last = lastSet ?? max(lastEdit ?? workout.startedAt, workout.startedAt)
-        guard now.timeIntervalSince(max(last, workout.resumedAt ?? last)) > staleAfter else { return nil }
-        return End(date: max(last, workout.startedAt), isSet: lastSet != nil)
+        let start = workout.startedAt
+        let sets = workout.entries.flatMap(\.sets).compactMap(\.completedAt).filter { $0 <= now }.map { max($0, start) }
+        // Starting a workout is saved like an edit; that one is not something he did in it.
+        let edit = lastEdit.flatMap { $0 <= now && $0.timeIntervalSince(start) >= 60 ? $0 : nil }
+        let pauses = (workout.pauseSpans ?? []) + [workout.resumedAt].compactMap { $0 }
+        let did = (sets + [edit].compactMap { $0 } + pauses.filter { $0 >= start && $0 <= now }).sorted()
+        guard let breakAt = zip(did, did.dropFirst() + [now]).first(where: { from, to in
+            to.timeIntervalSince(from) - pausedTime(workout, from: from, to: to) > staleAfter
+        })?.0 else { return nil }
+        if let set = sets.filter({ $0 <= breakAt }).max() { return End(date: set, isSet: true) }
+        return breakAt.timeIntervalSince(start) >= 60 ? End(date: breakAt, isSet: false) : nil
     }
 
-    private static func lastTickedSet(_ workout: Workout) -> Date? {
-        workout.entries.flatMap(\.sets).compactMap(\.completedAt).max()
+    private static func pausedTime(_ workout: Workout, from: Date, to: Date) -> TimeInterval {
+        guard let spans = workout.pauseSpans, spans.count >= 2 else {
+            // Paused before spans were recorded: only the total and the resume are known.
+            guard let resumed = workout.resumedAt, resumed > from, resumed <= to else { return 0 }
+            return workout.pausedSeconds ?? 0
+        }
+        return stride(from: 0, to: spans.count - 1, by: 2).reduce(0) { total, i in
+            total + max(0, min(spans[i + 1], to).timeIntervalSince(max(spans[i], from)))
+        }
     }
 }
 

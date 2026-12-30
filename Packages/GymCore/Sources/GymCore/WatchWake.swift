@@ -25,15 +25,34 @@ public enum Bounded {
     }
 }
 
-/// When the phone may wake the watch app for a workout: once at its start, once more at the first set ticked after that if
-/// the first try did not work, then never again for that workout. Kept on disk, so a relaunch does not start over.
+/// When the phone may wake the watch app: once when a workout starts or is resumed (each active stretch is its own Health
+/// workout), once more at the first set ticked after that if the first try did not work, then never again for that stretch.
+/// Kept on disk, so a relaunch does not start over.
 public struct WatchWakePolicy: Codable, Equatable, Sendable {
     public static let maxTries = 2
     /// Only right after a start or a tick: an old open workout does not wake the watch because the app was opened.
     public static let freshFor: TimeInterval = 600
 
+    /// One active stretch. Moving the start time ("Adjust Start/End Time") does not make it another one.
+    public struct Stretch: Codable, Equatable, Sendable {
+        public var workoutID: UUID
+        /// nil: the first stretch, never paused.
+        public var resumedAt: Date?
+
+        public init(workoutID: UUID, resumedAt: Date? = nil) {
+            self.workoutID = workoutID
+            self.resumedAt = resumedAt
+        }
+
+        /// nil for a paused or finished workout: it never wakes the watch.
+        public init?(_ workout: Workout) {
+            guard workout.isActive else { return nil }
+            self.init(workoutID: workout.id, resumedAt: workout.resumedAt)
+        }
+    }
+
     struct Entry: Codable, Equatable, Sendable {
-        var id: UUID
+        var stretch: Stretch
         var tries = 0
         var lastTry: Date?
         var worked = false
@@ -42,16 +61,16 @@ public struct WatchWakePolicy: Codable, Equatable, Sendable {
 
     public init() {}
 
-    public func tries(for id: UUID) -> Int { entries.first { $0.id == id }?.tries ?? 0 }
+    public func tries(for stretch: Stretch) -> Int { entries.first { $0.stretch == stretch }?.tries ?? 0 }
 
-    public func isSettled(_ id: UUID) -> Bool {
-        entries.first { $0.id == id }.map { $0.worked || $0.tries >= Self.maxTries } ?? false
+    public func isSettled(_ stretch: Stretch) -> Bool {
+        entries.first { $0.stretch == stretch }.map { $0.worked || $0.tries >= Self.maxTries } ?? false
     }
 
-    /// True at most twice per workout; counts the try.
-    public mutating func shouldTry(_ id: UUID, startedAt: Date, lastTick: Date?, now: Date = Date()) -> Bool {
-        guard !isSettled(id) else { return false }
-        var entry = entries.first { $0.id == id } ?? Entry(id: id)
+    /// True at most twice per stretch; counts the try. `startedAt`: when the stretch began.
+    public mutating func shouldTry(_ stretch: Stretch, startedAt: Date, lastTick: Date?, now: Date = Date()) -> Bool {
+        guard !isSettled(stretch) else { return false }
+        var entry = entries.first { $0.stretch == stretch } ?? Entry(stretch: stretch)
         func fresh(_ date: Date?) -> Bool { date.map { now.timeIntervalSince($0) < Self.freshFor } ?? false }
         if let lastTry = entry.lastTry {
             guard let lastTick, lastTick > lastTry, fresh(lastTick) else { return false }
@@ -60,12 +79,12 @@ public struct WatchWakePolicy: Codable, Equatable, Sendable {
         }
         entry.tries += 1
         entry.lastTry = now
-        entries = Array((entries.filter { $0.id != id } + [entry]).suffix(20))
+        entries = Array((entries.filter { $0.stretch != stretch } + [entry]).suffix(20))
         return true
     }
 
-    public mutating func worked(_ id: UUID) {
-        guard let i = entries.firstIndex(where: { $0.id == id }) else { return }
+    public mutating func worked(_ stretch: Stretch) {
+        guard let i = entries.firstIndex(where: { $0.stretch == stretch }) else { return }
         entries[i].worked = true
     }
 }
@@ -93,12 +112,12 @@ public final class WatchWaker {
 
     /// Call on every change of the active workout. True when the watch was asked.
     @discardableResult
-    public func note(_ id: UUID, startedAt: Date, lastTick: Date?, now: Date = Date()) -> Bool {
-        guard !policy.isSettled(id), isAllowed(), policy.shouldTry(id, startedAt: startedAt, lastTick: lastTick, now: now) else { return false }
+    public func note(_ stretch: WatchWakePolicy.Stretch, startedAt: Date, lastTick: Date?, now: Date = Date()) -> Bool {
+        guard !policy.isSettled(stretch), isAllowed(), policy.shouldTry(stretch, startedAt: startedAt, lastTick: lastTick, now: now) else { return false }
         save()
         Task { [timeout, launch] in
             guard await Bounded.run(seconds: timeout, { launch($0) }) else { return }
-            policy.worked(id)
+            policy.worked(stretch)
             save()
         }
         return true

@@ -397,10 +397,14 @@ struct ActiveWorkoutView: View {
 
     private func endPrompt(_ end: ForgottenWorkout.End) -> AppPrompt {
         let what = end.isSet ? "set" : "change"
-        let day = Calendar.current.isDateInToday(end.date) ? "" : "on \(end.date.formatted(.dateTime.month(.abbreviated).day())), "
+        let onDay = Calendar.current.isDateInToday(end.date) ? "" : "on \(end.date.formatted(.dateTime.month(.abbreviated).day()))"
+        let time = end.date.formatted(date: .omitted, time: .shortened)
+        // He came back after the break and ticked more: those sets stay, only the end is in question.
+        let later = workout.entries.flatMap(\.sets).contains { ($0.completedAt ?? .distantPast) > end.date }
         return AppPrompt(title: "When did you finish?",
-                         message: "Your last \(what) was \(day)more than 3 hours ago.",
-                         actions: [.init(title: "End at last \(what) (\(end.date.formatted(date: .omitted, time: .shortened)))", identifier: "endAtLastSet") { finish(discard: discardsUnfinished) },
+                         message: later ? "You stopped for more than 3 hours after \(time)\(onDay.isEmpty ? "" : " " + onDay). Sets you ticked later stay in the workout."
+                             : "Your last \(what) was \(onDay.isEmpty ? "" : onDay + ", ")more than 3 hours ago.",
+                         actions: [.init(title: later ? "End at \(time)" : "End at last \(what) (\(time))", identifier: "endAtLastSet") { finish(discard: discardsUnfinished) },
                                    .init(title: "End now", identifier: "endNow") { finish(discard: discardsUnfinished, endNow: true) },
                                    .init(title: "Cancel", role: .cancel)])
     }

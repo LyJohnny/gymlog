@@ -113,6 +113,73 @@ private func at(_ minutes: Double) -> Date { t0.addingTimeInterval(minutes * 60)
         #expect(long.tick(now: at(300)).isEmpty)
     }
 
+    /// The phone and the watch must put the same end on a workout with a break in it.
+    @Test func agreesWithThePhoneAboutABreak() throws {
+        let context = try makeContext()
+        let w = Workout(name: "Chest", startedAt: at(0))
+        w.id = a
+        context.insert(w)
+        let e = WorkoutExercise(order: 0, exercise: nil)
+        w.entries.append(e)
+        let one = SetEntry(order: 0, weight: 90, reps: 10), two = SetEntry(order: 1, weight: 100, reps: 5)
+        one.id = s1; two.id = s2
+        e.sets = [one, two]
+        one.completedAt = at(10)
+        // The next set comes 200 min later. With the clock's own check before it, or not (`ticking`).
+        for ticking in [true, false] {
+            var r = started()
+            let first = ticking ? r.tick(now: at(191)) : []
+            two.completedAt = at(210)
+            let late = r.update(snap(210, active(a, start: 0, done: 2)), now: at(210))
+            let phone = try #require(ForgottenWorkout.end(of: w, planned: nil, lastEdit: at(210), now: at(215)))
+            #expect(end(first + late) == phone.date && phone.date == at(10))
+            #expect(!r.isRunning)
+            // Finish then changes nothing.
+            #expect(r.update(snap(215, ended: [.init(id: a, endedAt: phone.date)]), now: at(215)).isEmpty)
+        }
+        // No break: both go on, also when only a value was typed in between.
+        two.completedAt = nil
+        var r = started()
+        var typed = active(a, start: 0, done: 1)
+        typed.exercises[0].sets[1].weight = 105
+        #expect(r.update(snap(170, typed), now: at(170)).isEmpty)
+        #expect(r.tick(now: at(340)).isEmpty)
+        #expect(ForgottenWorkout.end(of: w, planned: nil, lastEdit: at(170), now: at(340)) == nil)
+        // Then forgotten: the set, not the typing.
+        #expect(end(r.tick(now: at(351))) == at(10))
+        #expect(ForgottenWorkout.end(of: w, planned: nil, lastEdit: at(170), now: at(351))?.date == at(10))
+    }
+
+    @Test func endNowBeforeTheCapWins() {
+        var r = started()
+        #expect(end(r.update(snap(191, ended: [.init(id: a, endedAt: at(191))]), now: at(191))) == at(191))
+    }
+
+    @Test func theCapUsesTheExactTickAndForgetsUntickedSets() {
+        var r = started()
+        var s = snap(30, active(a, start: 0, done: 2))
+        s.rest = .start(seconds: 90, now: at(29.5), setID: s2, exerciseName: "Press", nextSetText: "")
+        #expect(r.update(s, now: at(30)).isEmpty)
+        var unticked = r
+        #expect(end(r.tick(now: at(211))) == at(29.5))
+        #expect(unticked.update(snap(31, active(a, start: 0, done: 1)), now: at(31)).isEmpty)
+        #expect(end(unticked.tick(now: at(212))) == at(10))
+    }
+
+    /// Resumed and forgotten with no new set: the sets were all before the pause, whose part is already saved.
+    @Test func resumedAndForgottenSavesNoSecondPart() {
+        var r = started()
+        _ = r.update(snap(16, paused: [.init(id: a, pausedAt: at(15))]), now: at(16))
+        _ = r.update(snap(40, active(a, start: 0, done: 1, stretch: 40, lastPause: 15)), now: at(40))
+        #expect(r.tick(now: at(221)) == [.discard])
+        // Both parts saved, then discarded: one delete covers everything with that workout's id.
+        var d = started()
+        _ = d.update(snap(16, paused: [.init(id: a, pausedAt: at(15))]), now: at(16))
+        _ = d.update(snap(40, active(a, start: 0, done: 1, stretch: 40, lastPause: 15)), now: at(40))
+        #expect(end(d.update(snap(51, paused: [.init(id: a, pausedAt: at(50))]), now: at(51))) == at(50))
+        #expect(d.update(snap(60, ended: [.init(id: a, endedAt: nil)]), now: at(60)) == [.delete(a)])
+    }
+
     @Test func finishOnTheWatchWaitsForThePhone() {
         // Optimistic: the workout vanishes, the phone's word comes later.
         var r = started()
@@ -228,7 +295,7 @@ private func at(_ minutes: Double) -> Date { t0.addingTimeInterval(minutes * 60)
     @Test func hungLauncherReturnsAtOnceAndStopsAtTwo() async throws {
         var calls = 0
         let waker = WatchWaker(defaults: defaults, timeout: 0.05, isAllowed: { true }, launch: { _ in calls += 1 }) // never calls back
-        let id = UUID()
+        let id = WatchWakePolicy.Stretch(workoutID: UUID())
         let clock = ContinuousClock()
         let took = clock.measure { #expect(waker.note(id, startedAt: at(0), lastTick: nil, now: at(0))) }
         #expect(took < .milliseconds(50))
@@ -246,7 +313,7 @@ private func at(_ minutes: Double) -> Date { t0.addingTimeInterval(minutes * 60)
     @Test func oneTryWhenItWorked() async throws {
         var calls = 0
         let waker = WatchWaker(defaults: defaults, isAllowed: { true }, launch: { done in calls += 1; done(true) })
-        let id = UUID()
+        let id = WatchWakePolicy.Stretch(workoutID: UUID())
         waker.note(id, startedAt: at(0), lastTick: nil, now: at(0))
         for _ in 0..<100 where !waker.policy.isSettled(id) { try await Task.sleep(for: .milliseconds(10)) }
         #expect(!waker.note(id, startedAt: at(0), lastTick: at(1), now: at(1)))
@@ -256,7 +323,7 @@ private func at(_ minutes: Double) -> Date { t0.addingTimeInterval(minutes * 60)
     @Test func switchOffDoesNothing() {
         var calls = 0, on = false
         let waker = WatchWaker(defaults: defaults, isAllowed: { on }, launch: { _ in calls += 1 })
-        let id = UUID()
+        let id = WatchWakePolicy.Stretch(workoutID: UUID())
         #expect(!waker.note(id, startedAt: at(0), lastTick: nil, now: at(0)))
         #expect(!waker.note(id, startedAt: at(0), lastTick: at(1), now: at(1)))
         #expect(calls == 0 && waker.policy.tries(for: id) == 0)
@@ -266,8 +333,43 @@ private func at(_ minutes: Double) -> Date { t0.addingTimeInterval(minutes * 60)
 
     @Test func oldOpenWorkoutDoesNotWakeTheWatch() {
         var policy = WatchWakePolicy()
-        let tried = policy.shouldTry(UUID(), startedAt: at(0), lastTick: at(5), now: at(600))
+        let tried = policy.shouldTry(.init(workoutID: UUID()), startedAt: at(0), lastTick: at(5), now: at(600))
         #expect(!tried)
+    }
+
+    /// Resuming is a new stretch: again at most two tries. The same state twice does nothing, per stretch.
+    @Test func resumeWakesTheWatchAgain() async throws {
+        var calls = 0
+        let waker = WatchWaker(defaults: defaults, isAllowed: { true }, launch: { done in calls += 1; done(true) })
+        let w = Workout(name: "W", startedAt: at(0))
+        func note(_ now: Double) -> Bool {
+            guard let stretch = WatchWakePolicy.Stretch(w) else { return false }
+            return waker.note(stretch, startedAt: w.resumedAt ?? w.startedAt, lastTick: nil, now: at(now))
+        }
+        #expect(note(0))
+        #expect(!note(0))
+        w.startedAt = at(-5) // moved start: still the same stretch
+        #expect(!note(1))
+        WorkoutPause.pause(w, now: at(10))
+        #expect(!note(11)) // paused: never
+        WorkoutPause.resume(w, now: at(40))
+        #expect(note(40))
+        #expect(!note(40))
+        w.endedAt = at(50)
+        #expect(!note(50))
+        for _ in 0..<100 where calls < 2 { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(calls == 2)
+    }
+
+    @Test func hungLaunchStopsAtTwoPerStretch() {
+        var policy = WatchWakePolicy()
+        let id = UUID()
+        for (n, stretch) in [WatchWakePolicy.Stretch(workoutID: id), .init(workoutID: id, resumedAt: at(100))].enumerated() {
+            let t = Double(n * 100)
+            var tries = 0
+            for m in 0..<8 where policy.shouldTry(stretch, startedAt: at(t), lastTick: m == 0 ? nil : at(t + Double(m)), now: at(t + Double(m))) { tries += 1 }
+            #expect(tries == 2)
+        }
     }
 
     @Test func boundedCallTakesOnlyTheFirstAnswer() async {
