@@ -91,6 +91,26 @@ public struct WatchSnapshot: Codable, Equatable, Sendable {
         }
     }
 
+    /// A workout that is over: when it really ended (Finish may put that in the past, `ForgottenWorkout`), or that it was
+    /// discarded. With what the watch writes on its Health workout.
+    public struct EndedWorkout: Codable, Equatable, Sendable {
+        public var id: UUID
+        /// nil: discarded, nothing of it may stay in Health.
+        public var endedAt: Date?
+        public var name: String
+        public var setCount: Int
+        /// lb, like the phone's summary.
+        public var volume: Double
+
+        public init(id: UUID, endedAt: Date?, name: String = "", setCount: Int = 0, volume: Double = 0) {
+            self.id = id
+            self.endedAt = endedAt
+            self.name = name
+            self.setCount = setCount
+            self.volume = volume
+        }
+    }
+
     /// The set the watch is on: first unfinished set in workout order.
     public struct Position: Equatable, Sendable {
         public var exerciseIndex: Int
@@ -109,10 +129,14 @@ public struct WatchSnapshot: Codable, Equatable, Sendable {
     public var generatedAt: Date
     /// Paused workouts (nil from phones before pausing existed).
     public var paused: [PausedWorkout]?
+    /// The last few workouts that were finished or discarded, newest last (nil from phones before this existed).
+    public var ended: [EndedWorkout]?
 
     public init(templates: [Template] = [], active: ActiveWorkout? = nil, rest: RestTimerState? = nil,
-                processedCommandIDs: [UUID] = [], generatedAt: Date = Date(), paused: [PausedWorkout]? = nil) {
+                processedCommandIDs: [UUID] = [], generatedAt: Date = Date(), paused: [PausedWorkout]? = nil,
+                ended: [EndedWorkout]? = nil) {
         self.paused = paused
+        self.ended = ended
         self.templates = templates
         self.active = active
         self.rest = rest

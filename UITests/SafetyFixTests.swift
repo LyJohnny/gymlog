@@ -83,14 +83,30 @@ final class SafetyFixTests: GymLogUITestCase {
         XCTAssert(hero.contains("72"), hero)
     }
 
-    /// A long session with a set just now: no question.
+    /// A long session with a set just now and no break over 3 h: no question.
     func testLongSessionWithAFreshSetIsNotAsked() {
-        startWorkout(ticks: 1, ["-gymlogAgeWorkout", "12600"]) // 3.5 h
+        startWorkout(ticks: 1, ["-gymlogAgeWorkout", "10200"]) // 2 h 50
         app.buttons["check-0-1"].tap()
         sleep(1)
         finish()
-        XCTAssert(hero.contains("3"), hero)
+        XCTAssert(hero.contains("2"), hero)
         XCTAssertFalse(app.buttons["endAtLastSet"].exists)
+    }
+
+    /// Two sets three days ago, one more just now: still asked, and the default ends it three days ago with all three sets.
+    func testASetAfterABreakDoesNotHideTheBreak() {
+        startWorkout(ticks: 2, ["-gymlogAgeWorkout", "259200"])
+        app.buttons["check-0-2"].tap()
+        XCTAssert(waitUntil { self.isTicked(2) })
+        sleep(1)
+        finish()
+        let end = wait(app.buttons["endAtLastSet"], 5, "no choice of end time")
+        XCTAssert(end.label.hasPrefix("End at "), end.label)
+        XCTAssertFalse(end.label.contains("last set"), end.label)
+        shotS("finish-after-break")
+        end.tap()
+        XCTAssertFalse(hero.contains("72:") || hero.contains("72h") || hero.contains("72 h"), hero)
+        XCTAssert(hero.contains("3"), hero)
     }
 
     // MARK: B: Finish while saves fail

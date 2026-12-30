@@ -54,6 +54,7 @@ struct RootView: View {
             WorkoutDebug.apply(session: session, context: context, tab: $tab)
             #endif
         }
+        .onReceive(NotificationCenter.default.publisher(for: .gymlogOpenStart)) { _ in tab = .start }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { session.reloadRestTimerFromStore() }
             // Keypad digits are kept in memory until focus moves (`setWeight(commit: false)`): leaving the app saves them.
