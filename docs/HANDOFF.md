@@ -546,8 +546,10 @@ Next: iCloud backup on (when Johnny says "iCloud is on"), then `docs/PLAN-FEATUR
   a time. Simulator: week about 50 ms, month 150 ms, year 570 ms.
 - **Gains are real sets** (Johnny, 2026-12-30: an estimated max was confusing). `LiftChange` in the engine: the best set (heaviest,
   then most reps) of the first fifth of a lift's sessions against the last fifth. Listed only if it got heavier, or kept its weight
-  with more reps; ranked by weight in percent, then reps. The line is the heaviest weight of each session. 2026: Lateral Raise
-  10 lb × 10 → 15 lb × 7, Hammer Curl 15 × 12 → 20 × 8, Hip Adductor 100 × 15 → 130 × 12. Ranking by percent favours light lifts.
+  with more reps; ranked by pounds added, then percent, then reps. When the last fifth is 3+ sessions, its weight must have been
+  used in 2 of them, so one heavy day is no gain (without this Hip Adductor 130 and Hack Squat 155, one day each, led 2026).
+  The line is the heaviest weight of each session. 2026: Seated Row 85 lb × 10 → 100 lb × 8, Hip Adductor 100 × 15 → 115 × 15,
+  Triceps Extension 50 × 7 → 60 × 11. The records list says "Best set" for a best estimated max.
 - **Comparisons:** "vs this point last month" while a period runs, otherwise the real name ("vs October").
 - **During a break:** Profile says "No workouts this week. Last: Dec 11."; the "Week streak" tile and the widget's streak are
   hidden at 0.

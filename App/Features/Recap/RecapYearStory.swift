@@ -147,7 +147,7 @@ struct RecapYearStory: View {
 
     private var gainsPage: some View {
         VStack(alignment: .leading, spacing: 32) {
-            title("Biggest gains", "Your heaviest set in your first sessions, then in your last. The line: heaviest weight each time.")
+            title("Biggest gains", "Your heaviest set in your first sessions, then in your last, one-off heavy days left out. The line: heaviest weight each time.")
             ForEach(s.gains.prefix(3)) { LiftTrendRow(lift: $0) }
         }
     }

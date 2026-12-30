@@ -97,7 +97,8 @@ public struct LiftPoint: Identifiable, Equatable, Sendable {
 /// An exercise that went up within a period, told in real sets: a heavier weight, or more reps at the same weight.
 public struct LiftChange: Identifiable, Equatable, Sendable {
     public let name: String
-    /// The best set (heaviest, then most reps) of the first and of the last fifth of its sessions.
+    /// The best set (heaviest, then most reps) of the first and of the last fifth of its sessions. When that last fifth is
+    /// 3 sessions or more, only weights used in at least 2 of them count for `to`: one heavy day is not a gain yet.
     public let from: LiftSet
     public let to: LiftSet
     /// One per session, oldest first.
@@ -316,28 +317,35 @@ public enum RecapStats {
     private static func gains(_ workouts: [Workout], kind: RecapKind) -> [LiftChange] {
         guard let minimum = minimumSessions(kind) else { return [] }
         func isBetter(_ a: LiftSet, than b: LiftSet) -> Bool { (a.weight, a.reps) > (b.weight, b.reps) }
-        var sessions: [String: [(date: Date, best: LiftSet)]] = [:]
+        func best(_ sets: [LiftSet]) -> LiftSet? { sets.max { isBetter($1, than: $0) } }
+        var sessions: [String: [(date: Date, sets: [LiftSet])]] = [:]
         for w in workouts {
-            var best: [String: LiftSet] = [:]
+            var done: [String: [LiftSet]] = [:]
             for entry in w.entries {
                 guard let exercise = entry.exercise, exercise.category != .assistedBodyweight else { continue }
                 for set in entry.sets where Stats.counts(set) {
                     guard let weight = set.weight, weight > 0, let reps = set.reps else { continue }
-                    let done = LiftSet(weight: weight, reps: reps)
-                    if best[exercise.name].map({ isBetter(done, than: $0) }) ?? true { best[exercise.name] = done }
+                    done[exercise.name, default: []].append(LiftSet(weight: weight, reps: reps))
                 }
             }
-            for (name, set) in best { sessions[name, default: []].append((w.startedAt, set)) }
+            for (name, sets) in done { sessions[name, default: []].append((w.startedAt, sets)) }
         }
         return sessions.compactMap { name, list -> LiftChange? in
             guard list.count >= minimum else { return nil }
             let fifth = max(1, list.count / 5)
-            guard let from = list.prefix(fifth).map(\.best).max(by: { isBetter($1, than: $0) }),
-                  let to = list.suffix(fifth).map(\.best).max(by: { isBetter($1, than: $0) }),
-                  isBetter(to, than: from) else { return nil }
-            return LiftChange(name: name, from: from, to: to, points: list.map { LiftPoint(date: $0.date, weight: $0.best.weight) })
+            let last = list.suffix(fifth).map(\.sets)
+            var candidates = last.flatMap { $0 }
+            if fifth >= 3 {
+                candidates.removeAll { set in last.filter { $0.contains { $0.weight == set.weight } }.count < 2 }
+            }
+            guard let from = best(list.prefix(fifth).flatMap(\.sets)), let to = best(candidates), isBetter(to, than: from) else { return nil }
+            let points = list.map { LiftPoint(date: $0.date, weight: $0.sets.map(\.weight).max() ?? 0) }
+            return LiftChange(name: name, from: from, to: to, points: points)
         }
         .sorted { a, b in
+            // By pounds: percent would put a 5 lb step on a light lift first.
+            let (pa, pb) = (a.to.weight - a.from.weight, b.to.weight - b.from.weight)
+            if pa != pb { return pa > pb }
             if a.percent != b.percent { return a.percent > b.percent }
             let (ra, rb) = (a.to.reps - a.from.reps, b.to.reps - b.from.reps)
             return ra != rb ? ra > rb : a.name < b.name

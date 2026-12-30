@@ -229,8 +229,26 @@ private func period(_ kind: RecapKind, _ day: String) -> RecapPeriod {
         lift("Help", four((50, 8), (80, 8)), category: .assistedBodyweight)
         lift("Three", [[(100, 8)], [(110, 8)], [(120, 8)]])
         let g = try summary(.month, "2026-03-15").gains
-        #expect(g.map(\.name) == ["Big", "Small", "More reps", "Reps"]) // by weight in percent, then by reps
+        #expect(g.map(\.name) == ["Big", "Small", "More reps", "Reps"]) // more weight first, then more reps
         #expect(g.map(\.percent).last == 0 && g.last?.from.reps == 8 && g.last?.to.reps == 10)
+    }
+
+    @Test func gainsRankByPoundsThenPercent() throws {
+        func four(_ from: Double, _ to: Double) -> [[(Double?, Int)]] { [[(from, 8)], [(5, 8)], [(5, 8)], [(to, 8)]] }
+        lift("Light", four(10, 15)) // +5 lb, 50%
+        lift("Heavy", four(100, 110)) // +10 lb, 10%
+        lift("Middle", four(50, 55)) // +5 lb, 10%
+        #expect(try summary(.month, "2026-03-15").gains.map(\.name) == ["Heavy", "Light", "Middle"])
+    }
+
+    @Test func aOneOffHeavyDayIsNotAGain() throws {
+        // 15 sessions, so the last three are compared: 60 on one day only (twice), 55 on two days.
+        lift("Repeated", [[(50, 8)]] + (0..<11).map { _ in [(50, 5)] } + [[(55, 8)], [(60, 5), (60, 5)], [(55, 10), (50, 12)]])
+        lift("Never repeated", [[(50, 8)]] + (0..<11).map { _ in [(50, 5)] } + [[(60, 8)], [(70, 8)], [(80, 8)]])
+        lift("Back to normal", [[(50, 8)]] + (0..<11).map { _ in [(50, 5)] } + [[(50, 8)], [(70, 8)], [(50, 8)]])
+        let g = try summary(.year, "2026-06-01").gains
+        #expect(g.map(\.name) == ["Repeated"])
+        #expect(g.first?.to == LiftSet(weight: 55, reps: 10) && g.first?.points.map(\.weight).max() == 60)
     }
 
     @Test func gainsPickRealWeightedSets() throws {

@@ -50,10 +50,12 @@ private func period(_ kind: RecapKind, _ day: String) -> RecapPeriod {
         #expect(s.busiestWeekday == 4) // Wednesday
         #expect(s.buckets.count == 12)
         // Real sets, checked by a script over the CSV.
-        #expect(s.gains.prefix(3).map(\.name) == ["Lateral Raise (Cable)", "Hammer Curl (Dumbbell)", "Hip Adductor (Machine)"])
-        #expect(s.gains.prefix(3).map(\.from) == [LiftSet(weight: 10, reps: 10), LiftSet(weight: 15, reps: 12), LiftSet(weight: 100, reps: 15)])
-        #expect(s.gains.prefix(3).map(\.to) == [LiftSet(weight: 15, reps: 7), LiftSet(weight: 20, reps: 8), LiftSet(weight: 130, reps: 12)])
-        #expect(s.gains.prefix(3).map(\.sessions) == [35, 10, 38])
+        #expect(s.gains.prefix(3).map(\.name) == ["Seated Row (Cable)", "Hip Adductor (Machine)", "Triceps Extension"])
+        #expect(s.gains.prefix(3).map(\.from) == [LiftSet(weight: 85, reps: 10), LiftSet(weight: 100, reps: 15), LiftSet(weight: 50, reps: 7)])
+        #expect(s.gains.prefix(3).map(\.to) == [LiftSet(weight: 100, reps: 8), LiftSet(weight: 115, reps: 15), LiftSet(weight: 60, reps: 11)])
+        #expect(s.gains.prefix(3).map(\.sessions) == [38, 38, 34])
+        // One heavy day at the end does not count: 155 lb on Hack Squat was a single session.
+        #expect(!s.gains.contains { $0.name == "Hack Squat" })
         let october = RecapStats.summary(workouts, period: period(.month, "2026-10-15"), calendar: cal).gains
         #expect(october.map(\.name) == ["Hip Adductor (Machine)", "Chest Press (Machine)", "Preacher Curl (Machine)"])
         #expect(october.last?.from == LiftSet(weight: 70, reps: 10) && october.last?.to == LiftSet(weight: 70, reps: 12))

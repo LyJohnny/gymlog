@@ -264,7 +264,7 @@ struct LiftTrendRow: View {
     }
 }
 
-/// Heaviest weights and best estimated maxes of the period, newest first.
+/// The sets that were his heaviest weight or best set so far, newest first.
 struct RecapRecords: View {
     let records: [RecentPR]
     private static let shown = 5
@@ -274,7 +274,7 @@ struct RecapRecords: View {
             VStack(spacing: 16) {
                 ForEach(records.prefix(Self.shown)) { pr in
                     RecapRow(title: pr.exerciseName,
-                             sub: "\(pr.kinds.contains("Weight") ? "Heaviest weight" : "Best estimated max") · \(RecapText.format(pr.date, "MMM d"))",
+                             sub: "\(pr.kinds.contains("Weight") ? "Heaviest weight" : "Best set") · \(RecapText.format(pr.date, "MMM d"))",
                              value: Fmt.set(weight: pr.weight, reps: pr.reps).timesSign, nameLeads: true)
                 }
                 if records.count > Self.shown {
