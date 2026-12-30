@@ -1,0 +1,274 @@
+import Foundation
+import SwiftData
+import Testing
+@testable import GymCore
+
+private var cal: Calendar {
+    var c = Stats.calendar
+    c.timeZone = newYork
+    return c
+}
+
+private func date(_ s: String) -> Date { StrongColumns.dateFormatter(newYork).date(from: s)! }
+
+private func period(_ kind: RecapKind, _ day: String) -> RecapPeriod {
+    .containing(date("\(day) 12:00:00"), kind: kind, calendar: cal)
+}
+
+@Suite struct RecapTests {
+    let ctx: ModelContext
+    let row: Exercise
+
+    init() throws {
+        ctx = try makeContext()
+        row = Exercise(name: "Row", category: .machine, bodyPart: .back)
+        ctx.insert(row)
+    }
+
+    @discardableResult
+    private func workout(_ start: String, _ exercise: Exercise? = nil, minutes: Double = 10, sets: Int = 3, weight: Double = 100,
+                         reps: Int = 10, finished: Bool = true) -> Workout {
+        let s = date(start)
+        let w = Workout(name: "Any name", startedAt: s, endedAt: finished ? s.addingTimeInterval(minutes * 60) : nil)
+        ctx.insert(w)
+        let e = WorkoutExercise(order: 0, exercise: exercise ?? row)
+        w.entries.append(e)
+        for i in 0..<sets { e.sets.append(SetEntry(order: i, weight: weight, reps: reps, completedAt: s)) }
+        return w
+    }
+
+    private func all() throws -> [Workout] { try ctx.fetch(FetchDescriptor<Workout>(sortBy: [SortDescriptor(\.startedAt)])) }
+
+    private func summary(_ kind: RecapKind, _ day: String) throws -> PeriodSummary {
+        RecapStats.summary(try all(), period: period(kind, day), calendar: cal)
+    }
+
+    private func recap(_ kind: RecapKind, _ day: String, now: String) throws -> Recap {
+        RecapStats.recap(try all(), period: period(kind, day), now: date(now), calendar: cal)
+    }
+
+    private func headline(_ kind: RecapKind, _ day: String, now: String) throws -> String {
+        RecapStats.headline(try recap(kind, day, now: now), now: date(now), calendar: cal)
+    }
+
+    // MARK: Periods
+
+    @Test func containingPreviousAndNextRoundTrip() {
+        // DST weeks: Mar 2-8 2026 has 167 hours, Oct 26 - Nov 1 2026 has 169.
+        #expect(period(.week, "2026-03-05").interval.duration == 167 * 3600)
+        #expect(period(.week, "2026-10-28").interval.duration == 169 * 3600)
+        for kind in RecapKind.allCases {
+            var p = period(kind, "2023-12-31")
+            for _ in 0..<170 {
+                let next = p.next(calendar: cal)
+                #expect(next.interval.start == p.interval.end)
+                #expect(next.previous(calendar: cal) == p)
+                #expect(RecapPeriod.containing(p.interval.start, kind: kind, calendar: cal) == p)
+                #expect(RecapPeriod.containing(p.interval.end.addingTimeInterval(-1), kind: kind, calendar: cal) == p)
+                let buckets = p.bucketIntervals(calendar: cal)
+                #expect(buckets.first?.start == p.interval.start && buckets.last?.end == p.interval.end)
+                #expect(zip(buckets, buckets.dropFirst()).allSatisfy { $0.end == $1.start })
+                if kind == .week { #expect(buckets.count == 7) }
+                if kind == .month { #expect((4...6).contains(buckets.count)) }
+                if kind == .year { #expect(buckets.count == 12) }
+                p = next
+            }
+        }
+    }
+
+    @Test func weeksStartMondayWhateverTheCalendarSays() {
+        var sunday = cal
+        sunday.firstWeekday = 1
+        #expect(RecapPeriod.containing(date("2026-11-29 12:00:00"), kind: .week, calendar: sunday).interval.start == date("2026-11-23 00:00:00"))
+    }
+
+    @Test func runningIncludesTheStartAndNotTheEnd() {
+        let p = period(.week, "2026-11-25")
+        #expect(p.isRunning(now: date("2026-11-23 00:00:00")) && p.isRunning(now: date("2026-11-29 23:59:59")))
+        #expect(!p.isRunning(now: date("2026-11-30 00:00:00")) && !p.isRunning(now: date("2026-11-22 23:59:59")))
+    }
+
+    @Test func titles() {
+        func title(_ kind: RecapKind, _ day: String, now: String = "2026-12-29 12:00:00") -> String {
+            period(kind, day).title(now: date(now), calendar: cal)
+        }
+        #expect(title(.week, "2026-12-29") == "This week")
+        #expect(title(.week, "2026-11-25") == "Nov 23 – 29")
+        #expect(title(.week, "2026-12-02") == "Nov 30 – Dec 6")
+        #expect(title(.week, "2025-11-26") == "Nov 24 – 30, 2025")
+        #expect(title(.week, "2026-01-01") == "Dec 29, 2025 – Jan 4, 2026")
+        #expect(title(.month, "2026-11-25") == "November 2026")
+        #expect(title(.month, "2026-12-25") == "December 2026")
+        #expect(title(.year, "2026-11-25") == "2026")
+    }
+
+    // MARK: What belongs where
+
+    @Test func weekAcrossNewYear() throws {
+        workout("2025-12-30 10:00:00"); workout("2026-01-02 10:00:00")
+        #expect(try summary(.week, "2026-01-01").totals.gymDays == 2)
+        #expect(try summary(.week, "2026-01-01").buckets.map(\.gymDays) == [0, 1, 0, 0, 1, 0, 0])
+        #expect(try summary(.year, "2025-06-01").totals.gymDays == 1)
+        #expect(try summary(.month, "2026-01-15").totals.gymDays == 1)
+        #expect(try summary(.month, "2026-01-15").buckets.map(\.gymDays) == [1, 0, 0, 0, 0])
+    }
+
+    @Test func aWorkoutBelongsToThePeriodItStartsIn() throws {
+        workout("2026-11-30 23:50:00", minutes: 30) // Monday; ends Dec 1
+        #expect(try summary(.month, "2026-11-15").totals.workouts == 1)
+        #expect(try summary(.month, "2026-12-15").isEmpty)
+        #expect(try summary(.week, "2026-11-30").buckets[0].workouts == 1)
+    }
+
+    @Test func mondayMidnightSplitsWeeks() throws {
+        workout("2026-11-29 23:59:59", sets: 1); workout("2026-11-30 00:00:00", sets: 2)
+        #expect(try summary(.week, "2026-11-23").totals.sets == 1)
+        #expect(try summary(.week, "2026-11-30").totals.sets == 2)
+    }
+
+    @Test func theTimeZoneDecidesTheDay() throws {
+        workout("2026-11-30 23:50:00") // 8:50 PM in Los Angeles, already December in London
+        for (zone, inNovember) in [("America/Los_Angeles", true), ("Europe/London", false)] {
+            var c = cal
+            c.timeZone = TimeZone(identifier: zone)!
+            let november = RecapPeriod.containing(date("2026-11-15 12:00:00"), kind: .month, calendar: c)
+            #expect(RecapStats.summary(try all(), period: november, calendar: c).isEmpty == !inNovember)
+        }
+    }
+
+    @Test func unfinishedAndPausedWorkoutsAreIgnored() throws {
+        workout("2026-11-24 10:00:00", finished: false)
+        workout("2026-11-24 11:00:00", finished: false).pausedAt = date("2026-11-24 11:05:00")
+        let r = try recap(.week, "2026-11-24", now: "2026-11-25 12:00:00")
+        #expect(r.current.isEmpty && r.lastWorkout == nil && r.lastActive == nil)
+        // Next to a finished one they add nothing either.
+        workout("2026-11-25 10:00:00", minutes: 10, sets: 2, reps: 5)
+        let s = try summary(.week, "2026-11-24")
+        #expect(s.totals == PeriodTotals(gymDays: 1, workouts: 1, sets: 2, volume: 1000))
+        #expect(s.reps == 10 && s.activeTime == 600 && s.trainedDays.count == 1)
+    }
+
+    @Test func zeroWeightSetsCountWithoutVolume() throws {
+        workout("2026-11-24 10:00:00", sets: 3, weight: 0, reps: 12)
+        let s = try summary(.week, "2026-11-24")
+        #expect(s.totals == PeriodTotals(gymDays: 1, workouts: 1, sets: 3, volume: 0) && s.reps == 36)
+    }
+
+    // MARK: Time
+
+    @Test func aForgottenWorkoutIsCapped() throws {
+        let long = workout("2026-11-24 10:00:00", minutes: 300 * 60, sets: 4)
+        #expect(RecapStats.cappedDuration(long) == 40 * 60)
+        #expect(RecapStats.cappedDuration(workout("2026-11-25 10:00:00", minutes: 25, sets: 4)) == 25 * 60)
+        #expect(RecapStats.cappedDuration(workout("2026-11-26 10:00:00", minutes: 25, sets: 0)) == 0)
+        let paused = workout("2026-11-27 10:00:00", minutes: 60, sets: 6)
+        paused.pausedSeconds = 30 * 60
+        #expect(RecapStats.cappedDuration(paused) == 30 * 60)
+        #expect(try summary(.week, "2026-11-24").activeTime == 95 * 60)
+    }
+
+    // MARK: Records and gains
+
+    @Test func theFirstSessionIsNotARecord() throws {
+        workout("2026-11-02 10:00:00", weight: 100)
+        workout("2026-11-04 10:00:00", weight: 110)
+        workout("2026-11-06 10:00:00", weight: 105, reps: 10) // only a rep record
+        Stats.computePRs(try all())
+        let s = try summary(.month, "2026-11-15")
+        #expect(s.records.map(\.weight) == [110] && s.records.first?.kinds == ["1RM", "Weight"])
+        // The first session is looked up in the whole history, also when only this week's workouts are passed in.
+        let week = RecapStats.summary(try all().filter { $0.startedAt > date("2026-11-03 00:00:00") }, period: period(.week, "2026-11-04"), calendar: cal)
+        #expect(week.records.map(\.weight) == [110])
+    }
+
+    @Test func aRecordShowsTheRecordSetNotABetterLookingOne() throws {
+        workout("2026-11-02 10:00:00", weight: 100, reps: 10) // est. 133
+        let w = workout("2026-11-04 10:00:00", sets: 0)
+        w.entries[0].sets.append(SetEntry(order: 0, weight: 90, reps: 11, completedAt: w.startedAt)) // est. 125, rep record only
+        w.entries[0].sets.append(SetEntry(order: 1, weight: 105, reps: 1, completedAt: w.startedAt)) // heaviest
+        Stats.computePRs(try all())
+        let r = try summary(.month, "2026-11-15").records
+        #expect(r.count == 1 && r.first?.weight == 105 && r.first?.kinds == ["Weight"])
+    }
+
+    @Test func gainsCompareFirstAndLastFifth() throws {
+        let assisted = Exercise(name: "Help", category: .assistedBodyweight, bodyPart: .back)
+        let rare = Exercise(name: "Rare", category: .machine, bodyPart: .back)
+        let down = Exercise(name: "Down", category: .machine, bodyPart: .back)
+        [assisted, rare, down].forEach(ctx.insert)
+        for i in 0..<10 {
+            let day = String(format: "2026-03-%02d", i + 1), w = [100.0, 100, 500, 1, 1, 1, 1, 500, 120, 130][i]
+            workout("\(day) 10:00:00", weight: w, reps: 1)
+            workout("\(day) 11:00:00", assisted, weight: 50 + Double(i), reps: 1)
+            workout("\(day) 12:00:00", down, weight: 100 - Double(i), reps: 1)
+            if i < 9 { workout("\(day) 13:00:00", rare, weight: 50 + Double(i), reps: 1) }
+        }
+        let g = try summary(.year, "2026-06-01").gains
+        #expect(g.map(\.name) == ["Row"]) // Rare has 9 sessions: too few for a year
+        #expect(g.first?.from == 100 && g.first?.to == 125 && g.first?.sessions == 10)
+        #expect(abs((g.first?.percent ?? 0) - 25) < 0.001)
+        #expect(try summary(.month, "2026-03-15").gains.map(\.name) == ["Row", "Rare"])
+        #expect(try summary(.week, "2026-03-04").gains.isEmpty)
+    }
+
+    // MARK: Rhythm
+
+    @Test func rhythm() throws {
+        // Mon, Wed, Wed, Mon: 2 each, Monday wins the tie. Days off: 1, 6, 11.
+        for d in ["2026-03-02", "2026-03-04", "2026-03-11", "2026-03-23"] { workout("\(d) 18:10:00") }
+        let s = try summary(.month, "2026-03-15")
+        #expect(s.busiestWeekday == 2 && s.usualStartHour == 18)
+        #expect(s.longestWeekRun == 2 && s.longestBreakDays == 11)
+        #expect(s.trainedDays.first == date("2026-03-02 00:00:00") && s.trainedDays.count == 4)
+    }
+
+    // MARK: Empty periods, comparison, headline
+
+    @Test func emptyPeriodPointsAtTheLastActiveOne() throws {
+        workout("2026-12-11 19:00:00")
+        workout("2026-11-02 10:00:00")
+        let r = try recap(.week, "2026-12-29", now: "2026-12-29 12:00:00")
+        #expect(r.current.isEmpty && r.previous == nil)
+        #expect(r.lastWorkout == date("2026-12-11 19:00:00") && r.lastActive == period(.week, "2026-12-11"))
+        #expect(r.current.activeTime == 0 && r.current.busiestWeekday == nil && r.current.usualStartHour == nil)
+        #expect(r.current.buckets == [PeriodTotals](repeating: PeriodTotals(), count: 7))
+        // Browsing back to an empty week: the last one before it, not after.
+        #expect(try recap(.week, "2026-11-18", now: "2026-12-29 12:00:00").lastActive == period(.week, "2026-11-02"))
+        #expect(try recap(.week, "2026-10-01", now: "2026-12-29 12:00:00").lastActive == nil)
+    }
+
+    @Test func aRunningPeriodComparesUpToTheSamePoint() throws {
+        workout("2026-12-01 10:00:00", sets: 2); workout("2026-12-04 10:00:00", sets: 9) // Tue, Fri
+        workout("2026-12-08 09:00:00", sets: 3)                                           // Tue
+        #expect(try recap(.week, "2026-12-08", now: "2026-12-08 12:00:00").previous?.totals.sets == 2)
+        #expect(try recap(.week, "2026-12-08", now: "2026-12-14 12:00:00").previous?.totals.sets == 11) // over: all of it
+        #expect(try recap(.week, "2026-12-01", now: "2026-12-14 12:00:00").previous == nil) // nothing before
+        // Late in a long month: all of the short one before. A year: same date, also after a leap day.
+        workout("2027-02-28 23:00:00"); workout("2027-03-01 10:00:00")
+        #expect(try recap(.month, "2027-03-01", now: "2027-03-31 08:00:00").previous?.totals.workouts == 1)
+        workout("2028-12-10 10:00:00", sets: 1); workout("2028-12-12 10:00:00", sets: 1); workout("2029-01-05 10:00:00")
+        #expect(try recap(.year, "2029-01-05", now: "2029-12-11 10:00:00").previous?.totals.sets == 1)
+    }
+
+    @Test func headlines() throws {
+        #expect(try headline(.week, "2026-12-29", now: "2026-12-29 12:00:00") == "No workouts yet.")
+        #expect(try headline(.month, "2026-10-29", now: "2026-12-29 12:00:00") == "No workouts in October 2026.")
+        workout("2026-12-11 19:00:00"); workout("2026-12-10 19:00:00"); workout("2026-12-10 19:30:00")
+        #expect(try headline(.week, "2026-12-11", now: "2026-12-11 21:00:00") == "2 gym days this week")
+        #expect(try headline(.week, "2026-12-11", now: "2026-12-29 12:00:00") == "2 gym days, Dec 7 – 13")
+        #expect(try headline(.month, "2026-12-11", now: "2026-12-29 12:00:00") == "2 gym days this month")
+        #expect(try headline(.year, "2026-12-11", now: "2027-01-02 12:00:00") == "2 gym days in 2026")
+        #expect(try headline(.week, "2026-12-29", now: "2026-12-29 12:00:00") == "No workouts this week. Last workout: Dec 11.")
+        #expect(try headline(.year, "2027-01-02", now: "2027-01-02 12:00:00") == "No workouts this year. Last workout: Dec 11, 2026.")
+        #expect(try headline(.week, "2026-12-15", now: "2026-12-29 12:00:00") == "No workouts, Dec 14 – 20. Last workout before that: Dec 11.")
+        workout("2026-06-01 10:00:00")
+        #expect(try headline(.month, "2026-06-01", now: "2026-12-29 12:00:00") == "1 gym day in June 2026")
+    }
+
+    @Test func muscleScoresOnlyWhenAsked() throws {
+        workout("2026-11-24 10:00:00", sets: 4)
+        let p = period(.week, "2026-11-24")
+        #expect(RecapStats.summary(try all(), period: p, calendar: cal).muscleScores.isEmpty)
+        #expect(RecapStats.summary(try all(), period: p, calendar: cal) { MuscleCoverage.muscles(for: $0, media: nil) }.muscleScores == [.upperBack: 4])
+    }
+}
