@@ -8,11 +8,13 @@ import SwiftUI
 final class ProfileDashboardModel {
     static let shared = ProfileDashboardModel()
     private(set) var dashboard: ProfileDashboard?
+    /// Start of the newest finished workout.
+    private(set) var lastWorkout: Date?
     private var key: String?
     private var loading = false
 
     /// Everything was replaced (backup restored): the change check below could miss it.
-    func reset() { key = nil; dashboard = nil }
+    func reset() { key = nil; dashboard = nil; RecapStore.shared.reset() }
 
     /// Cheap change check: finished-workout count + newest end time (+ the day, so "this week" rolls over).
     func refresh(container: ModelContainer) async {
@@ -21,13 +23,17 @@ final class ProfileDashboardModel {
         var newest = FetchDescriptor<Workout>(predicate: #Predicate { $0.endedAt != nil },
                                               sortBy: [SortDescriptor(\.endedAt, order: .reverse)])
         newest.fetchLimit = 1
-        let last = (try? context.fetch(newest).first?.endedAt?.timeIntervalSince1970) ?? 0
-        let newKey = "\(count)|\(last)|\(Stats.calendar.startOfDay(for: Date()).timeIntervalSince1970)"
+        let now = RecapClock.now()
+        RecapStore.shared.prepare(context, now: now)
+        let latest = (try? context.fetch(newest))?.first
+        let last = latest?.endedAt?.timeIntervalSince1970 ?? 0
+        let newKey = "\(count)|\(last)|\(Stats.calendar.startOfDay(for: now).timeIntervalSince1970)"
         guard newKey != key, !loading else { return }
         loading = true
         defer { loading = false }
-        if let d = try? await ProfileStats.loadDashboard(container: container, media: MediaLibrary.media) {
+        if let d = try? await ProfileStats.loadDashboard(container: container, now: now, media: MediaLibrary.media) {
             dashboard = d
+            lastWorkout = RecapStore.shared.newest
             key = newKey
         }
     }
@@ -47,6 +53,7 @@ struct ProfileView: View {
     @State private var model = ProfileDashboardModel.shared
     @State private var countMode: CountMode = .gymDays
     @State private var showSettings = false
+    @State private var showRecap = false
     @State private var path = NavigationPath()
     @State private var partsRange: StatsRange = .weeks4
     @State private var topRange: StatsRange = .months3
@@ -64,6 +71,7 @@ struct ProfileView: View {
                             }
                         }
                         .padding(.bottom, -8)
+                        if model.dashboard?.totals.workouts != 0 { RecapCard { showRecap = true } }
                         BodyCard()
                         if let d = model.dashboard {
                             if d.totals.workouts == 0 {
@@ -106,6 +114,7 @@ struct ProfileView: View {
             .sheet(isPresented: $showSettings) {
                 ProfileSettingsView()
             }
+            .sheet(isPresented: $showRecap) { RecapView() }
             #if DEBUG
             .task {
                 let screen = UserDefaults.standard.string(forKey: "gymlogScreen")
@@ -117,12 +126,12 @@ struct ProfileView: View {
                 // `-gymlogScreen settings...` (`SettingsRoute.debugPath`): a restored workout sheet is up at launch and
                 // SwiftUI drops a second sheet presented over it, so wait until it is minimised (WorkoutDebug does
                 // that) and gone.
-                guard screen?.hasPrefix("settings") == true else { return }
+                guard screen?.hasPrefix("settings") == true || RecapDebug.kind != nil else { return }
                 while session.isExpanded || session.presentedSummary != nil { try? await Task.sleep(for: .milliseconds(200)) }
                 // 1.5 s: since pass 4 the tab is a TabView page built when selected, and a sheet asked for before it
                 // is on screen is dropped.
                 try? await Task.sleep(for: .milliseconds(1500))
-                showSettings = true
+                if RecapDebug.kind != nil { showRecap = true } else { showSettings = true }
             }
             #endif
             // Refreshes each time the tab comes into view or Settings closes (and once when the page is first built, so
@@ -161,7 +170,7 @@ struct ProfileView: View {
                 }
             }
             if isEmpty {
-                Text(Self.emptyWeek(last))
+                Text(Self.emptyWeek(last, lastWorkout: model.lastWorkout))
                     .appFont(15).foregroundStyle(Theme.textDim)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .accessibilityIdentifier("emptyWeek")
@@ -178,10 +187,14 @@ struct ProfileView: View {
         .cardStyle()
     }
 
-    /// "No workouts yet. Last week: 3 gym days, 41 sets."
-    private static func emptyWeek(_ last: PeriodTotals) -> String {
-        guard last.workouts > 0 else { return "No workouts yet." }
-        return "No workouts yet. Last week: \(HistoryFmt.plural(last.gymDays, "gym day")), \(HistoryFmt.plural(last.sets, "set"))."
+    /// "No workouts this week. Last week: 3 gym days, 41 sets.", after a longer break "No workouts this week. Last: Dec 11."
+    private static func emptyWeek(_ last: PeriodTotals, lastWorkout: Date?) -> String {
+        guard last.workouts > 0 else {
+            guard let lastWorkout else { return "No workouts this week." }
+            let sameYear = Stats.calendar.isDate(lastWorkout, equalTo: RecapClock.now(), toGranularity: .year)
+            return "No workouts this week. Last: \(RecapText.format(lastWorkout, sameYear ? "MMM d" : "MMM d, yyyy"))."
+        }
+        return "No workouts this week. Last week: \(HistoryFmt.plural(last.gymDays, "gym day")), \(HistoryFmt.plural(last.sets, "set"))."
     }
 
     private func weekChart(_ d: ProfileDashboard) -> some View {
@@ -242,17 +255,21 @@ struct ProfileView: View {
     }
 
     private func statsGrid(_ d: ProfileDashboard) -> some View {
-        LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
-            StatTile(value: "\(d.weekStreak)", label: "Week streak", icon: "flame.fill")
-            StatTile(value: "\(d.longestStreak)", label: "Longest streak", icon: "trophy")
-            StatTile(value: Fmt.weight(Double(d.totals.gymDays)), label: "Gym days", icon: "figure.strengthtraining.traditional")
-            StatTile(value: Fmt.weight(Double(d.totals.workouts)), label: "Workouts", icon: "list.bullet")
-            StatTile(value: d.averageVisit.map(Fmt.duration) ?? "-", label: "Average visit", icon: "stopwatch")
-            StatTile(value: d.usualStartHour.map(Self.hourRange) ?? "-", label: "Usual start time", icon: "sun.max")
-            StatTile(value: "\(d.gymDaysThisMonth)", label: "Gym days this month", icon: "calendar")
-            StatTile(value: Fmt.weight(Double(d.totalSets)), label: "Total sets", icon: "square.stack.3d.up")
-            StatTile(value: Self.shortVolume(d.totals.volume), label: "Total volume", icon: "scalemass")
-            StatTile(value: Self.hours(d.totals.duration), label: "Total time", icon: "clock")
+        let time = StatTile(value: Self.hours(d.totals.duration), label: "Total time", icon: "clock")
+        return VStack(spacing: 10) {
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
+                if d.weekStreak > 0 { StatTile(value: "\(d.weekStreak)", label: "Week streak", icon: "flame.fill") }
+                StatTile(value: "\(d.longestStreak)", label: "Longest streak", icon: "trophy")
+                StatTile(value: Fmt.weight(Double(d.totals.gymDays)), label: "Gym days", icon: "figure.strengthtraining.traditional")
+                StatTile(value: Fmt.weight(Double(d.totals.workouts)), label: "Workouts", icon: "list.bullet")
+                StatTile(value: d.averageVisit.map(Fmt.duration) ?? "-", label: "Average visit", icon: "stopwatch")
+                StatTile(value: d.usualStartHour.map(Self.hourRange) ?? "-", label: "Usual start time", icon: "sun.max")
+                StatTile(value: "\(d.gymDaysThisMonth)", label: "Gym days this month", icon: "calendar")
+                StatTile(value: Fmt.weight(Double(d.totalSets)), label: "Total sets", icon: "square.stack.3d.up")
+                StatTile(value: Self.shortVolume(d.totals.volume), label: "Total volume", icon: "scalemass")
+                if d.weekStreak > 0 { time }
+            }
+            if d.weekStreak == 0 { time } // nine tiles: the last one takes the full width
         }
     }
 

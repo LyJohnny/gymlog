@@ -24,10 +24,12 @@ struct ThisWeekView: View {
             }
             .frame(maxWidth: .infinity)
             .padding(.vertical, 2)
-            Label("\(snapshot.weekStreak) wk streak", systemImage: "flame.fill")
-                .font(.caption.bold())
-                .foregroundStyle(snapshot.weekStreak > 0 ? WidgetColors.streak : WidgetColors.textDim)
-                .frame(maxWidth: .infinity)
+            if snapshot.weekStreak > 0 {
+                Label("\(snapshot.weekStreak) wk streak", systemImage: "flame.fill")
+                    .font(.caption.bold())
+                    .foregroundStyle(WidgetColors.streak)
+                    .frame(maxWidth: .infinity)
+            }
         }
     }
 }
@@ -90,8 +92,10 @@ struct MonthCalendarView: View {
                     Text("\(snapshot.workoutDaysInMonth.count)").font(.largeTitle.bold()).foregroundStyle(WidgetColors.good)
                     Text("gym days").font(.caption).foregroundStyle(WidgetColors.textDim)
                     Spacer(minLength: 0)
-                    Label("\(snapshot.weekStreak) wk streak", systemImage: "flame.fill")
-                        .font(.caption.bold()).foregroundStyle(WidgetColors.streak)
+                    if snapshot.weekStreak > 0 {
+                        Label("\(snapshot.weekStreak) wk streak", systemImage: "flame.fill")
+                            .font(.caption.bold()).foregroundStyle(WidgetColors.streak)
+                    }
                 }
                 .frame(width: 96, alignment: .leading)
             }

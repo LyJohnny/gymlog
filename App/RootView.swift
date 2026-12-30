@@ -44,7 +44,7 @@ struct RootView: View {
             #if DEBUG
             switch WorkoutDebug.screen {
             case "profile", "measure", "measureDetail", "muscles", "profilePRs", "profileParts", "profileTop", "profileBottom",
-                 _ where WorkoutDebug.screen?.hasPrefix("settings") == true: tab = .profile
+                 _ where WorkoutDebug.screen?.hasPrefix("settings") == true || RecapDebug.kind != nil: tab = .profile
             case "history": tab = .history
             case "start": tab = .start
             case "exercises": tab = .exercises
