@@ -544,13 +544,13 @@ Next: iCloud backup on (when Johnny says "iCloud is on"), then `docs/PLAN-FEATUR
   In Year a swipe turns the story's page, so only the arrows change the year.
 - **Cache:** one result per period in memory (`RecapStore`), dropped on every save, on a new day and on restore. Loads run one at
   a time. Simulator: week about 50 ms, month 150 ms, year 570 ms.
-- **Strength lines:** `RecapStats.load` gives only from/to, so `LiftPoints` collects each workout's best estimated max inside the
-  muscle lookup `load` calls on its private copy. Cleaner later: let the engine return the points.
+- **Gains are real sets** (Johnny, 2026-12-30: an estimated max was confusing). `LiftChange` in the engine: the best set (heaviest,
+  then most reps) of the first fifth of a lift's sessions against the last fifth. Listed only if it got heavier, or kept its weight
+  with more reps; ranked by weight in percent, then reps. The line is the heaviest weight of each session. 2026: Lateral Raise
+  10 lb × 10 → 15 lb × 7, Hammer Curl 15 × 12 → 20 × 8, Hip Adductor 100 × 15 → 130 × 12. Ranking by percent favours light lifts.
 - **Comparisons:** "vs this point last month" while a period runs, otherwise the real name ("vs October").
 - **During a break:** Profile says "No workouts this week. Last: Dec 11."; the "Week streak" tile and the widget's streak are
   hidden at 0.
 - **Debug:** `-gymlogScreen recapWeek|recapMonth|recapYear|recapEmpty`, `-gymlogNow 2026-11-27` pins now (Profile too),
   `-gymlogRecapDate 2026-10-15`, `-gymlogRecapPage 0...5`, `-gymlogRecapFail YES`, `-gymlogRecapShareOut <path>`.
 - Tests: `UITests/RecapTests.swift`. Pictures: `docs/reference/shots/recap1-*.png`. Tool: Claude Code.
-- `UITests/Pass6ShotsTests.swift:130` still looks for the "Week streak" tile, hidden while the streak is 0: it fails during a break
-  until it looks for "Longest streak" instead.

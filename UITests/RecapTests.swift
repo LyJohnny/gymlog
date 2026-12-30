@@ -125,6 +125,17 @@ final class RecapTests: GymLogUITestCase {
         XCTAssertEqual(page.value as? String, "1 of 6", "another year starts at its first page")
     }
 
+    /// Gains are sets he really did, never an estimate.
+    func testGainsShowRealSets() {
+        open("recapYear", ["-gymlogRecapPage", "3"])
+        XCTAssert(waitUntil(20) { self.app.staticTexts["Biggest gains"].exists })
+        let lifts = app.descendants(matching: .any).matching(identifier: "liftTrend")
+        XCTAssertEqual(lifts.count, 3)
+        XCTAssertEqual(lifts.element(boundBy: 0).label, "Lateral Raise (Cable)")
+        XCTAssertEqual(lifts.element(boundBy: 0).value as? String, "From 10 reps at 10 pounds to 7 reps at 15 pounds. +5 lb")
+        XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] 'one-rep'")).firstMatch.exists)
+    }
+
     func testShareSheetOpensAndCancels() {
         open("recapYear", ["-gymlogRecapPage", "5"])
         let share = wait(app.buttons["recapShare"], 20)
@@ -177,6 +188,7 @@ final class RecapTests: GymLogUITestCase {
                                             ("ax-week", "recapWeek", ["-gymlogRecapDate", "2026-11-25"] + big, 4),
                                             ("ax-month", "recapMonth", ["-gymlogRecapDate", "2026-11-15"] + big, 4),
                                             ("ax-year", "recapYear", big, 1),
+                                            ("ax-year-gains", "recapYear", ["-gymlogRecapPage", "3"] + big, 2),
                                             ("ax-year-rhythm", "recapYear", ["-gymlogRecapPage", "4"] + big, 1),
                                             ("ax-empty", "recapEmpty", big, 1)] {
             open(screen, args)
