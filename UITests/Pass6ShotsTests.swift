@@ -127,7 +127,7 @@ final class Pass6ShotsTests: XCTestCase {
         XCTAssert(app.staticTexts["This week"].firstMatch.waitForExistence(timeout: 30))
         bringUp(app.staticTexts["This week"].firstMatch)
         shot("profile-week")
-        bringUp(app.staticTexts["Week streak"].firstMatch)
+        bringUp(app.staticTexts["Longest streak"].firstMatch)
         shot("profile-stats")
 
         // Workout states.
