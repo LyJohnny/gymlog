@@ -10,9 +10,9 @@ final class Pass5Tests: GymLogUITestCase {
         XCTAssert(((day.value as? String) ?? "").hasPrefix("Main: "), "day figures value: \(day.value ?? "")")
         // Weeks: the newest week with workouts has a figure in its (combined) label.
         app.buttons["seg-Weeks"].tap()
-        // (The current week is listed first and is empty on a Monday before the first workout, so skip empty weeks.)
+        // (The newest weeks are empty on a Monday before the first workout and during a break from the gym, so skip empty weeks.)
         wait(app.buttons.matching(identifier: "historyWeek").firstMatch, 10)
-        let weeks = app.buttons.matching(identifier: "historyWeek").allElementsBoundByIndex.prefix(3)
+        let weeks = app.buttons.matching(identifier: "historyWeek").allElementsBoundByIndex.prefix(12)
         let week = weeks.first(where: { !$0.label.contains("No workouts") }) ?? weeks[0]
         XCTAssert(week.label.contains("Muscles that week:"), week.label)
         // Workout detail.

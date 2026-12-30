@@ -657,3 +657,23 @@ Fixed 2026-12-30 (with Health 1):
   allow Health on the watch once, drive the phone with `simctl launch` (an `xcodebuild test` reinstalls the phone app and
   the link then says "not installed"). Keep the Mac awake (`caffeinate`): both simulators freeze when it sleeps.
 - Tests: `HealthRecorderTests.swift` (two suites), `UITests/HealthTests.swift`.
+
+## Recap 1 / Safety 1 / Health 1: combined run on `recap1` (Claude, 2026-12-30)
+
+- `recap1` = master `ed97c24` + plan doc + recap engine and screens + safety fixes + phone Health entitlement + Health 1
+  (watch workout start, "Start Workout" shortcut, forgotten-workout rule). Not on master, not in TestFlight.
+- Verifier on Health 1: first pass BROKEN (P1: `HKHealthStore.authorizationStatus` ran on the main thread on every
+  session change; with the Health service slow or frozen the phone froze and a ticked set could be lost). Fixed in
+  `aabf03e` (all phone Health calls go through `App/Health/PhoneHealth.swift` on their own queue; cheap checks first).
+  Second pass HOLDS at `aabf03e`: real frozen `healthd`, ticks saved in every case.
+- Full run on the merged branch (simulator, iOS 27.2): core "Test run with 330 tests in 48 suites passed" and
+  "Executed 82 tests, with 1 test skipped and 0 failures"; UI "Executed 176 tests, with 18 tests skipped and 1 failure".
+  The one failure was `Pass5Tests.testHistoryDiagrams`: it looked for a workout in the newest 3 weeks and the last
+  workout was Dec 11. Test now looks at 12 weeks; rerun alone: "Executed 1 test, with 0 failures".
+  The full 176 were not rerun after that one-line test change.
+- Open P3s from the second verifier pass: the frozen-Health UI test also passes on the old app unless the new fake is
+  added there; a workout with nothing ticked that was paused at its start can still come out 0 min; start moved past the
+  early ticks then sets days later ends "now" without asking; Settings shows the watch switch Off while Health hangs.
+- Open, watch side: `WorkoutManager.mayStart` still asks Health on the watch's main thread; the 0.5 s late-reason case.
+- Never run on a real phone or watch. Archive signing with the phone Health entitlement is unproven.
+- Landing needs Johnny's yes (touches `project.yml`, entitlements, `Info.plist`, backup code). Next build number: 10.
