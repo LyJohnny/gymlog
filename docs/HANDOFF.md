@@ -677,3 +677,13 @@ Fixed 2026-12-30 (with Health 1):
 - Open, watch side: `WorkoutManager.mayStart` still asks Health on the watch's main thread; the 0.5 s late-reason case.
 - Never run on a real phone or watch. Archive signing with the phone Health entitlement is unproven.
 - Landing needs Johnny's yes (touches `project.yml`, entitlements, `Info.plist`, backup code). Next build number: 10.
+
+## Build 10 uploaded (Claude, 2026-12-30)
+
+- Johnny said "Ship" in chat. `recap1` merged into `master` (`60145e3`); `scripts/testflight.sh 10`: "checks OK: build 10",
+  EXPORT SUCCEEDED, "Uploaded GymLog". Archive signing with the phone Health entitlement worked.
+- Build 10 = build 9 + recaps (card on Profile) + safety fixes + Apple Watch workout start + "Start Workout" shortcut.
+- First real test: open GymLog on the watch once (allow Health + notifications), turn on Settings > Workouts >
+  Record on Apple Watch, start a workout on the phone with the watch app closed, pause/resume, finish, check Fitness.
+- Next: H2 (heart rate and calories in recaps, fallback plain workout write), iCloud backup once Johnny says
+  "iCloud is on", a 60-day rebuild cadence for the 90-day TestFlight limit, open P3s listed above.
