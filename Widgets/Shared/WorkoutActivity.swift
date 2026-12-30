@@ -177,9 +177,14 @@ enum LockScreenActions {
         guard !SharedStoreAccess.isReplacing else { return }
         let store = RestTimerStore()
         let old = store.load()
-        if let context = try? SharedStoreAccess.writeContext() {
+        var used: ModelContext?
+        do {
+            let context = try SharedStoreAccess.writeContext()
+            used = context
             QuickSet.recordRestTaken(old, in: context, now: now)
-            try? context.save()
+            try context.save()
+        } catch {
+            saveFailed(error, setID: nil, in: used)
         }
         store.save(nil)
         RestNotifications.cancel()
@@ -187,10 +192,19 @@ enum LockScreenActions {
     }
 
     static func completeSet(id: UUID, now: Date = Date()) async {
+        guard !SharedStoreAccess.isReplacing else { return }
         let store = RestTimerStore()
-        guard let context = try? SharedStoreAccess.writeContext(),
-              case .completed(let timer) = (try? QuickSet.completeFromLockScreen(setID: id, in: context, currentTimer: store.load(), now: now))
-        else { return } // already done / not found: replays are harmless
+        let timer: RestTimerState?
+        var used: ModelContext?
+        do {
+            let context = try SharedStoreAccess.writeContext()
+            used = context
+            guard case .completed(let next) = try QuickSet.completeFromLockScreen(setID: id, in: context, currentTimer: store.load(), now: now)
+            else { return } // already done / not found: replays are harmless
+            timer = next
+        } catch {
+            return saveFailed(error, setID: id, in: used)
+        }
         store.save(timer)
         if timer == nil { RestNotifications.cancel() }
         await finish(timer: timer, now: now)
@@ -198,10 +212,24 @@ enum LockScreenActions {
 
     /// A button on the "Rest complete" notification, on the phone or on the watch it is mirrored to.
     static func respond(to action: String, userInfo: [AnyHashable: Any], now: Date = Date()) async {
+        guard !SharedStoreAccess.isReplacing else { return }
         let store = RestTimerStore()
-        guard let context = try? SharedStoreAccess.writeContext(),
-              (try? RestNotice.perform(action, userInfo: userInfo, in: context, store: store, now: now)) == true else { return }
+        var used: ModelContext?
+        do {
+            let context = try SharedStoreAccess.writeContext()
+            used = context
+            guard try RestNotice.perform(action, userInfo: userInfo, in: context, store: store, now: now) else { return }
+        } catch {
+            return saveFailed(error, setID: RestNotice.nextSetID(in: userInfo), in: used)
+        }
         await finish(timer: store.load(), now: now)
+    }
+
+    /// The change stays in memory (the app's context) and the app tries again (`SaveFailures`); the note in the App Group
+    /// is for when iOS ends the process first, or this ran outside the app.
+    private static func saveFailed(_ error: Error, setID: UUID?, in context: ModelContext?) {
+        LockScreenFailureStore().record(setID: setID)
+        SaveReport.report(error, in: context)
     }
 
     private static func finish(timer: RestTimerState?, now: Date) async {

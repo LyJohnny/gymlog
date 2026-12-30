@@ -94,27 +94,30 @@ final class BackupCenter {
         }
     }
 
-    private var workoutIsActive: Bool {
-        container.map { QuickSet.activeWorkout(in: $0.mainContext) != nil } ?? false
+    /// Not while he trains (every tick is a save, and finishing makes a backup anyway), but a workout left open for
+    /// 30 minutes holds nothing up (`OpenWorkoutBackup`). It is in the backup with its sets.
+    private var mayRunNow: Bool {
+        guard let container else { return true }
+        let open = QuickSet.activeWorkout(in: container.mainContext)
+        return OpenWorkoutBackup.mayRun(open, lastEdit: open.flatMap { LastEditStore().load(for: $0.id) })
     }
 
-    /// History, templates, exercises, measurements, photos. Not during a workout: every tick is a save, and finishing
-    /// makes a backup anyway.
+    /// History, templates, exercises, measurements, photos, and the open workout once it is idle.
     private func dataChanged() {
         guard isAutomatic, BundledImport.isDone(AppStore.importDefaults), let when = throttle.changed() else { return }
         update { $0.markDue() }
         changeTask?.cancel()
         changeTask = Task {
             try? await Task.sleep(for: .seconds(max(0, when.timeIntervalSinceNow)))
-            // Until the workout is finished (its own backup cancels this), cancelled or paused.
-            while !Task.isCancelled, workoutIsActive { try? await Task.sleep(for: .seconds(60)) }
+            // Until the workout is finished (its own backup cancels this), cancelled, paused or idle.
+            while !Task.isCancelled, !mayRunNow { try? await Task.sleep(for: .seconds(60)) }
             guard !Task.isCancelled, throttle.isPending else { return }
             request()
         }
     }
 
     private func leftApp() {
-        guard throttle.isPending, !workoutIsActive else { return }
+        guard throttle.isPending, mayRunNow else { return }
         request()
     }
 
@@ -238,6 +241,9 @@ final class BackupCenter {
                 let data = try BackupFile.encode(payload, origin: origin)
                 let name = BackupName(origin: origin, workouts: payload.counts.workouts)
                 func save(_ folder: URL, inCloud: Bool) throws -> BackupStatus.Success {
+                    #if DEBUG
+                    try SafetyDebug.failBackupIfAsked()
+                    #endif
                     try BackupFolder(folder).write(data, name: name)
                     return .init(date: origin.createdAt, bytes: data.count, workouts: name.workouts, inCloud: inCloud, fileName: name.fileName)
                 }

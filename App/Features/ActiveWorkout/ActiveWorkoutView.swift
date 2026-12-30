@@ -62,6 +62,10 @@ struct ActiveWorkoutView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @State private var askFinish = false
+    /// "End at last set" or "End now", asked when the workout was forgotten.
+    @State private var askEnd = false
+    @State private var forgottenEnd: ForgottenWorkout.End?
+    @State private var discardsUnfinished = false
     @State private var askCancel = false
     @State private var renaming = false
     @State private var nameDraft = ""
@@ -147,7 +151,8 @@ struct ActiveWorkoutView: View {
         .onDisappear { session.commitPendingEdits() }
         // Ask for rest-alert permission when a workout starts, not in the middle of the first set (S4).
         .task { await RestNotifications.requestPermissionIfNeeded() }
-        .appPrompt(isPresented: $askFinish, .finishWorkout { finish(discard: $0) })
+        .appPrompt(isPresented: $askFinish, .finishWorkout { finishOrAskEnd(discard: $0) })
+        .appPrompt(isPresented: $askEnd, forgottenEnd.map { endPrompt($0) })
         .appPrompt(isPresented: $askCancel, AppPrompt(
             title: "Cancel Workout?",
             message: "Are you sure you want to cancel this workout? All progress will be lost.",
@@ -278,7 +283,7 @@ struct ActiveWorkoutView: View {
             .accessibilityIdentifier("pauseButton")
             Button {
                 screen.focus = nil
-                if hasUnfinishedSets { askFinish = true } else { finish(discard: false) }
+                if hasUnfinishedSets { askFinish = true } else { finishOrAskEnd(discard: false) }
             } label: {
                 // Drawn inside the label: outside it, only the word took taps, not the green capsule.
                 Text("Finish")
@@ -376,9 +381,28 @@ struct ActiveWorkoutView: View {
         session.pause()
     }
 
-    private func finish(discard: Bool) {
+    private func finish(discard: Bool, endNow: Bool = false) {
         screen.focus = nil
-        withAnimation(Motion.finish(reduceMotion)) { _ = session.finish(discardUnfinished: discard) }
+        withAnimation(Motion.finish(reduceMotion)) { _ = session.finish(discardUnfinished: discard, endNow: endNow) }
+    }
+
+    private func finishOrAskEnd(discard: Bool) {
+        // Nothing ticked and nothing completed: the workout is thrown away, there is no end to choose.
+        let keepsSets = !discard || workout.entries.contains { $0.sets.contains(where: \.isCompleted) }
+        guard keepsSets, let end = session.forgottenEnd() else { return finish(discard: discard) }
+        forgottenEnd = end
+        discardsUnfinished = discard
+        askEnd = true
+    }
+
+    private func endPrompt(_ end: ForgottenWorkout.End) -> AppPrompt {
+        let what = end.isSet ? "set" : "change"
+        let day = Calendar.current.isDateInToday(end.date) ? "" : "on \(end.date.formatted(.dateTime.month(.abbreviated).day())), "
+        return AppPrompt(title: "When did you finish?",
+                         message: "Your last \(what) was \(day)more than 3 hours ago.",
+                         actions: [.init(title: "End at last \(what) (\(end.date.formatted(date: .omitted, time: .shortened)))", identifier: "endAtLastSet") { finish(discard: discardsUnfinished) },
+                                   .init(title: "End now", identifier: "endNow") { finish(discard: discardsUnfinished, endNow: true) },
+                                   .init(title: "Cancel", role: .cancel)])
     }
 }
 
