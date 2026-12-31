@@ -129,7 +129,8 @@ final class SaveFailures {
     private func saved(_ saved: ModelContext) {
         if retry.phase != .idle, saved === context {
             stop()
-            LockScreenFailureStore().clear() // its tick was among the changes
+            LockScreenFailureStore().settle(in: saved) // its tick was among the changes; one from an earlier run may not be
+            DispatchQueue.main.async { self.checkLockScreen() }
         } else if lost != nil {
             DispatchQueue.main.async { self.checkLockScreen() } // he may just have ticked it again
         }

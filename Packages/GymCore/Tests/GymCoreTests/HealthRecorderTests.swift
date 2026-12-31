@@ -194,6 +194,23 @@ private func at(_ minutes: Double) -> Date { t0.addingTimeInterval(minutes * 60)
         #expect(r.update(snap(24, active(a, start: 0, done: 1)), now: at(24)) == [.start(at: at(20))])
     }
 
+    /// The watch slept through hours (no clock ticks), then sees the workout gone and the phone never says how it ended:
+    /// it left at the last set, not when the watch noticed.
+    @Test func goneAfterABreakEndsAtTheLastSet() {
+        var r = started()
+        #expect(r.update(snap(300, ended: nil), now: at(300)).isEmpty)
+        #expect(r.tick(now: at(300)).isEmpty) // waits for the phone's word first
+        #expect(end(r.tick(now: at(303))) == at(10))
+        // The phone does answer: its end wins.
+        var told = started()
+        _ = told.update(snap(300, ended: nil), now: at(300))
+        #expect(end(told.update(snap(301, ended: [.init(id: a, endedAt: at(12))]), now: at(301))) == at(12))
+        // Nothing ticked before the break: nothing to keep.
+        var empty = started(done: 0)
+        _ = empty.update(snap(300, ended: nil), now: at(300))
+        #expect(empty.tick(now: at(303)) == [.discard])
+    }
+
     @Test func wokenWithoutASnapshot() {
         var r = HealthRecorder()
         #expect(r.woken(WatchSnapshot(generatedAt: at(-60)), now: at(0)) == [.start(at: at(0))])
