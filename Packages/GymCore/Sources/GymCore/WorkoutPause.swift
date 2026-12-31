@@ -57,14 +57,17 @@ public enum WorkoutPause {
     }
 
     /// Repairs "two active workouts" (should never happen; e.g. a crash between steps): keeps the newest active and
-    /// pauses the others at their last activity (not at launch, which would invent hours of workout). Returns how
-    /// many were paused. Does not save.
+    /// pauses the others at their last activity (not at launch, which would invent hours of workout), or before a break
+    /// where Finish would end them (`ForgottenWorkout`). Returns how many were paused. Does not save.
     @discardableResult
-    public static func enforceSingleActive(in context: ModelContext) -> Int {
+    public static func enforceSingleActive(in context: ModelContext, now: Date = Date()) -> Int {
         let d = FetchDescriptor<Workout>(predicate: #Predicate { $0.endedAt == nil && $0.pausedAt == nil },
                                          sortBy: [SortDescriptor(\.startedAt, order: .reverse)])
         let active = (try? context.fetch(d)) ?? []
-        for workout in active.dropFirst() { pause(workout, now: lastActivity(workout)) }
+        for workout in active.dropFirst() {
+            let end = ForgottenWorkout.end(of: workout, planned: nil, lastEdit: nil, now: now)?.date
+            pause(workout, now: end ?? lastActivity(workout))
+        }
         return max(0, active.count - 1)
     }
 

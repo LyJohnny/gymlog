@@ -151,4 +151,26 @@ final class LockScreenFailureTests: XCTestCase {
         store.clear()
         XCTAssertFalse(store.isNoted)
     }
+
+    /// A save in the app went through: notes whose set is now ticked (or gone) are settled, and the skipped rest it carried
+    /// too. A set noted by an earlier run, still not ticked, is not (verifier P3, 2026-12-30: every note was cleared).
+    func testASaveSettlesOnlyWhatItSaved() throws {
+        let name = "test.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
+        defer { UserDefaults().removePersistentDomain(forName: name) }
+        let store = LockScreenFailureStore(defaults: defaults)
+        let context = ModelContext(try GymStore.makeContainer(inMemory: true))
+        let ticked = SetEntry(order: 0), earlier = SetEntry(order: 1), gone = SetEntry(order: 2)
+        context.insert(ticked); context.insert(earlier); context.insert(gone)
+        for set in [ticked, earlier, gone] { store.record(setID: set.id) }
+        store.record(setID: nil)
+        ticked.completedAt = Date()
+        context.delete(gone)
+        store.settle(in: context)
+        XCTAssertTrue(store.isNoted)
+        XCTAssertEqual(store.missing(in: context), .set)
+        earlier.completedAt = Date()
+        store.settle(in: context)
+        XCTAssertFalse(store.isNoted)
+    }
 }

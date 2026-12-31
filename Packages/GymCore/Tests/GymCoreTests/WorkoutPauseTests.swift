@@ -138,6 +138,20 @@ import Testing
         #expect(QuickSet.activeWorkout(in: f.context)?.id == c.id)
     }
 
+    /// Repair of a forgotten one: sets ticked, a break of hours, one more set: paused before the break, like Finish ends it.
+    @Test func repairPausesAForgottenWorkoutBeforeItsBreak() throws {
+        let f = try fixture()
+        let old = start(f, at: at(0))
+        let sets = old.entries[0].sortedSets
+        sets[0].completedAt = at(5)
+        sets[1].completedAt = at(10)
+        sets[2].completedAt = at(10 + 2 * 24 * 60)
+        let newer = start(f, at: at(20))
+        try f.context.save()
+        #expect(WorkoutPause.enforceSingleActive(in: f.context, now: at(3 * 24 * 60)) == 1)
+        #expect(newer.isActive && old.pausedAt == at(10))
+    }
+
     @Test func setsText() throws {
         let f = try fixture()
         let w = start(f, at: at(0))

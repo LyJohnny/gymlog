@@ -116,6 +116,8 @@ public struct HealthRecorder: Codable, Equatable, Sendable {
         }
         if let goneAt = r.goneAt {
             guard now.timeIntervalSince(goneAt) > Self.confirmWindow else { return [] }
+            // Noticed only after a break (the watch slept): he left at the last set, like the cap.
+            if goneAt.timeIntervalSince(r.lastActivity) > Self.quietCap { return [finishAtLastSet(r, stretch, now: now)] }
             return [finish(r, at: goneAt, Self.summary(r, stretch), now: now)]
         }
         guard now.timeIntervalSince(r.lastActivity) > Self.quietCap else { return [] }
