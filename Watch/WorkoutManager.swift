@@ -49,6 +49,10 @@ final class WorkoutManager: NSObject {
     @ObservationIgnored private var needsForeground = false
     /// When the phone last woke the app: only then may it start a session in the background.
     @ObservationIgnored private var wokenAt = Date.distantPast
+    /// Whether GymLog may save workouts, as last read; nil: not read yet. Reading it can block for as long as Health hangs,
+    /// so it is never read on the main thread (`readAccess`).
+    @ObservationIgnored private var access: HKAuthorizationStatus?
+    @ObservationIgnored private var isReading = false
     @ObservationIgnored private let log = Logger(subsystem: "com.johnnyly.gymlog.watchkitapp", category: "health")
 
     private static let key = "healthRecorder"
@@ -66,6 +70,7 @@ final class WorkoutManager: NSObject {
     /// Once per launch, with or without a screen: picks up a session a crash left behind, then follows the snapshots.
     func launch() {
         guard !isAutomated, follower == nil else { return }
+        readAccess()
         if recorder.mayNeedRecovery { recover() }
         follower = Task { [weak self] in
             for await _ in Observations({ WatchStore.shared.snapshot }) { self?.sync() }
@@ -90,7 +95,7 @@ final class WorkoutManager: NSObject {
     func becameActive() {
         guard !isAutomated else { return }
         needsForeground = false
-        askIfNeeded() // now, not in the middle of the first set
+        readAccess { $0.askIfNeeded() } // now, not in the middle of the first set
         sync()
     }
 
@@ -159,20 +164,42 @@ final class WorkoutManager: NSObject {
         guard !isRecovering, !needsForeground, HKHealthStore.isHealthDataAvailable() else { return false }
         // Woken, the snapshot can be here before `handle` is called; watchOS refuses a session started in between.
         guard WKApplication.shared().applicationState != .background || Date().timeIntervalSince(wokenAt) < 30 else { return false }
-        if store.authorizationStatus(for: .workoutType()) == .sharingAuthorized { return true }
+        guard let access else {
+            readAccess()
+            return false
+        }
+        if access == .sharingAuthorized { return true }
         if WatchStore.shared.snapshot.active != nil { askIfNeeded() }
         return false
     }
 
+    /// Reads `access` off the main thread, then `then`. Once it is allowed, follows the snapshot right away.
+    private func readAccess(then: ((WorkoutManager) -> Void)? = nil) {
+        guard !isReading, HKHealthStore.isHealthDataAvailable() else { return }
+        isReading = true
+        let store = store
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let status = store.authorizationStatus(for: .workoutType())
+            Task { @MainActor in
+                guard let self else { return }
+                let wasAllowed = self.access == .sharingAuthorized
+                self.isReading = false
+                self.access = status
+                then?(self)
+                if status == .sharingAuthorized, !wasAllowed { self.sync() }
+            }
+        }
+    }
+
     /// Asks once; HealthKit shows nothing when he has already answered. Nothing waits for the answer.
     private func askIfNeeded() {
-        guard !isAsking, HKHealthStore.isHealthDataAvailable(), store.authorizationStatus(for: .workoutType()) == .notDetermined else { return }
+        guard !isAsking, access == .notDetermined else { return }
         isAsking = true
         store.requestAuthorization(toShare: [.workoutType()], read: [HKQuantityType(.heartRate), HKQuantityType(.activeEnergyBurned)]) { [weak self] _, _ in
             Task { @MainActor in
                 self?.isAsking = false
                 // Still not answered (sheet closed): not again before the app is opened again.
-                if self?.store.authorizationStatus(for: .workoutType()) != .notDetermined { self?.sync() }
+                self?.readAccess()
             }
         }
     }
@@ -336,6 +363,15 @@ final class WorkoutManager: NSObject {
     private func ended(_ recording: Recording) {
         guard !recording.isEnding else { return }
         isRunning = false
+        guard recording.wasRunning else {
+            // It never ran, so no other app took it over: refused (in the background its reason can come late). Not blocked;
+            // tried again at the next wake or when the app is in front.
+            log.info("never ran: try again later")
+            needsForeground = true
+            recorder.forgetRunning()
+            discard()
+            return
+        }
         perform(recorder.lost(recorded: Date().timeIntervalSince(recording.createdAt)))
     }
 

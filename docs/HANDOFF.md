@@ -698,3 +698,23 @@ Fixed 2026-12-30 (with Health 1):
   (integration/`recap1`, the refine2, sweep1 and this round's agent branches), a scratch worktree `wt-b5` in the
   session scratchpad, and untracked `docs/reference/shots/pass9-iconset-*.png` and `pass10-iconset-*.png`.
 - Verifier evidence was in a temp folder and may be gone; the findings that matter are written above.
+
+## Leftovers 1: open P2/P3s from the build 10 verifiers (Claude, 2026-12-31, branch `leftovers1`)
+
+- **Watch, P2:** a session that ended before it ever ran (watchOS refused it, its reason late) was read as "another app took
+  over" and blocked for the stretch. Now: never ran = refused, not blocked; tried again at the next wake or when the app is
+  in front (`WorkoutManager.ended`). A session that ran and was ended is still left alone.
+- **Watch:** Health permission is read off the main thread (`WorkoutManager.readAccess`, cached in `access`); `mayStart`
+  and `askIfNeeded` use the cached value.
+- **Watch, P3:** workout gone with no word from the phone, noticed only after a 3 h+ break (watch asleep): ends at the last
+  set, not when noticed (`HealthRecorder.tick`, test `goneAfterABreakEndsAtTheLastSet`).
+- **P3:** two active workouts at launch: the older is paused before its break, like Finish would end it
+  (`WorkoutPause.enforceSingleActive`, test `repairPausesAForgottenWorkoutBeforeItsBreak`, seen failing first).
+- **P3:** a successful retry save no longer clears every lock-screen "not saved" note: only the ones it settled
+  (`LockScreenFailureStore.settle`, test `testASaveSettlesOnlyWhatItSaved`).
+- **Left as accepted, with reasons:** 0 min for a workout paused by a pre-spans build (needs `Models.swift`, never-land; no
+  such workout can still be open); start moved past early ticks / paused at its start with nothing ticked (needs a hand-edited
+  start, rare); Settings switch shows Off while Health hangs (only with a frozen health service); rest overstated after a
+  failed lock-screen Done (cosmetic); no note for in-app changes lost to a kill while saves fail (he saw the banner);
+  frozen-Health UI test weakness (test-only).
+- Never run on a real watch. Only a watch can confirm the refused-start retry.

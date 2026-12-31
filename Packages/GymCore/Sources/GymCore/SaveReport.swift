@@ -95,6 +95,18 @@ public struct LockScreenFailureStore {
     public var isNoted: Bool { !notes.isEmpty }
     public func clear() { defaults.removeObject(forKey: Self.key) }
 
+    /// A save of `context` went through: drops the notes it settled (sets ticked by now or gone, and a skipped rest, which
+    /// cannot be looked up). A set still not ticked stays noted. Unreadable: everything stays.
+    public func settle(in context: ModelContext) {
+        let open = notes.compactMap(UUID.init(uuidString:)).filter { id in
+            var d = FetchDescriptor<SetEntry>(predicate: #Predicate { $0.id == id })
+            d.fetchLimit = 1
+            guard let sets = try? context.fetch(d) else { return true }
+            return sets.first.map { !$0.isCompleted } ?? false
+        }
+        if open.isEmpty { clear() } else { defaults.set(open.map(\.uuidString), forKey: Self.key) }
+    }
+
     public enum Missing: Equatable, Sendable { case set, rest }
 
     /// What is still missing in the store: a noted set counts until it is ticked after all, or gone.
