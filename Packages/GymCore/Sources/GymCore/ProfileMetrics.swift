@@ -126,12 +126,15 @@ extension ProfileStats {
         return days.reduce(0) { $0 + $1.duration } / Double(days.count)
     }
 
-    /// The hour (0-23) the first workout of a gym day most often starts in; ties go to the earlier hour.
+    /// The hour (0-23) the first workout of a gym day most often starts in, on the clock where it was done (a 5 PM
+    /// workout stays 5 PM after flying to another zone); ties go to the earlier hour.
     public static func usualStartHour(_ workouts: [Workout], calendar: Calendar = Stats.calendar) -> Int? {
         var counts: [Int: Int] = [:]
         for day in Stats.gymDays(workouts.filter { $0.endedAt != nil }, calendar: calendar) {
             guard let first = day.workouts.first else { continue }
-            counts[calendar.component(.hour, from: first.startedAt), default: 0] += 1
+            var local = calendar
+            local.timeZone = first.timeZone
+            counts[local.component(.hour, from: first.startedAt), default: 0] += 1
         }
         return counts.max { a, b in a.value != b.value ? a.value < b.value : a.key > b.key }?.key
     }

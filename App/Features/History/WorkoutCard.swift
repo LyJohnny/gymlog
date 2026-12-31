@@ -55,11 +55,11 @@ struct WorkoutCard: View {
                 .foregroundStyle(Theme.text)
                 .lineLimit(2)
                 .padding(.trailing, 44)
-            Text(underDayHeader ? HistoryFmt.time(workout.startedAt) : HistoryFmt.cardDate(workout.startedAt))
+            Text(underDayHeader ? HistoryFmt.time(workout) : HistoryFmt.cardDate(workout.startedAt))
                 .appFont(15)
                 .foregroundStyle(Theme.textDim)
                 .padding(.top, 4)
-                .accessibilityLabel(underDayHeader ? "\(HistoryFmt.cardDate(workout.startedAt)) at \(HistoryFmt.time(workout.startedAt))"
+                .accessibilityLabel(underDayHeader ? "\(HistoryFmt.cardDate(workout.startedAt)) at \(HistoryFmt.time(workout))"
                                                    : HistoryFmt.cardDate(workout.startedAt))
             stats {
                 Text(Fmt.duration(workout.duration()))

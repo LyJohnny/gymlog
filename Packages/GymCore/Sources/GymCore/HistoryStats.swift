@@ -94,6 +94,8 @@ public enum HistoryStats {
         public let id: PersistentIdentifier
         public let workoutName: String
         public let date: Date
+        /// The zone the workout was done in (`Workout.timeZone`).
+        public let timeZone: TimeZone
         public let sets: [SetLine]
     }
 
@@ -111,7 +113,8 @@ public enum HistoryStats {
                                                oneRM: estimate.flatMap { $0 > 0 ? "1RM \(Fmt.weight($0.rounded()))" : nil })
             }
             return ExerciseSession(id: entry.persistentModelID, workoutName: entry.workout?.name ?? "",
-                                   date: entry.workout?.startedAt ?? .distantPast, sets: lines)
+                                   date: entry.workout?.startedAt ?? .distantPast,
+                                   timeZone: entry.workout?.timeZone ?? Workout.homeTimeZone, sets: lines)
         }
     }
 

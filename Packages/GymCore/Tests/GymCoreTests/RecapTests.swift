@@ -29,7 +29,8 @@ private func period(_ kind: RecapKind, _ day: String) -> RecapPeriod {
     private func workout(_ start: String, _ exercise: Exercise? = nil, minutes: Double = 10, sets: Int = 3, weight: Double = 100,
                          reps: Int = 10, finished: Bool = true) -> Workout {
         let s = date(start)
-        let w = Workout(name: "Any name", startedAt: s, endedAt: finished ? s.addingTimeInterval(minutes * 60) : nil)
+        let w = Workout(name: "Any name", startedAt: s, endedAt: finished ? s.addingTimeInterval(minutes * 60) : nil,
+                        timeZoneID: newYork.identifier)
         ctx.insert(w)
         let e = WorkoutExercise(order: 0, exercise: exercise ?? row)
         w.entries.append(e)

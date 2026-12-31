@@ -193,6 +193,8 @@ public struct BackupPayload: Codable, Sendable {
         public var pausedSeconds: Double?
         public var pauseSpans: [Date]?
         public var resumedAt: Date?
+        /// nil in backups made before zones were recorded.
+        public var timeZoneID: String?
         public var exercises: [WorkoutExerciseItem]
     }
 

@@ -153,7 +153,7 @@ final class BackupTests: XCTestCase {
             "WorkoutTemplate": ["id", "name", "folderName", "notes", "sortOrder", "createdAt", "lastPerformedAt", "exercises"],
             "TemplateExercise": ["uid", "order", "exercise", "template", "notes", "sets"],
             "TemplateSet": ["uid", "order", "typeRaw", "weight", "reps", "seconds", "restSeconds", "templateExercise"],
-            "Workout": ["id", "name", "startedAt", "endedAt", "notes", "templateID", "pausedAt", "pausedSeconds", "pauseSpans", "resumedAt", "entries"],
+            "Workout": ["id", "name", "startedAt", "endedAt", "notes", "templateID", "pausedAt", "pausedSeconds", "pauseSpans", "resumedAt", "timeZoneID", "entries"],
             "WorkoutExercise": ["order", "exercise", "workout", "notes", "sets", "templateExerciseID"],
             "SetEntry": ["id", "order", "typeRaw", "weight", "reps", "distance", "seconds", "rpe", "completedAt", "restSeconds", "restTakenSeconds",
                          "isWeightPR", "isOneRMPR", "isVolumePR", "isRepPR", "workoutExercise", "templateSetID"],
@@ -176,6 +176,7 @@ final class BackupTests: XCTestCase {
         let before = try p.payload()
         XCTAssertEqual(before.counts.workouts, 1358)
         XCTAssertGreaterThan(before.counts.sets, 5000)
+        XCTAssertTrue(before.workouts.allSatisfy { $0.timeZoneID == TimeZone.current.identifier }, "import records its zone")
         let data = try file(before)
         print("[backup] real history: \(data.count) bytes, \(before.counts)")
         try DataReset.deleteAll(context: ModelContext(p.container), photosDirectory: p.around.photosDirectory)

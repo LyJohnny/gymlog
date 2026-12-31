@@ -95,7 +95,7 @@ public enum BackupExport {
 
     static func item(_ w: Workout) -> BackupPayload.WorkoutItem {
         .init(id: w.id, name: w.name, startedAt: w.startedAt, endedAt: w.endedAt, notes: w.notes, templateID: w.templateID,
-              pausedAt: w.pausedAt, pausedSeconds: w.pausedSeconds, pauseSpans: w.pauseSpans, resumedAt: w.resumedAt,
+              pausedAt: w.pausedAt, pausedSeconds: w.pausedSeconds, pauseSpans: w.pauseSpans, resumedAt: w.resumedAt, timeZoneID: w.timeZoneID,
               exercises: w.entries.map { e in
                   .init(order: e.order, exercise: e.exercise?.name, notes: e.notes, templateExerciseID: e.templateExerciseID,
                         sets: e.sets.map {
@@ -233,7 +233,8 @@ public enum BackupRestore {
     }
 
     static func restoreWorkout(_ w: BackupPayload.WorkoutItem, exercises: [String: Exercise], context: ModelContext) {
-        let workout = Workout(name: w.name, startedAt: w.startedAt, endedAt: w.endedAt, notes: w.notes, templateID: w.templateID)
+        let workout = Workout(name: w.name, startedAt: w.startedAt, endedAt: w.endedAt, notes: w.notes, templateID: w.templateID,
+                              timeZoneID: w.timeZoneID)
         workout.id = w.id
         workout.pausedAt = w.pausedAt
         workout.pausedSeconds = w.pausedSeconds

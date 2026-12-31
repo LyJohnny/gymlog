@@ -34,6 +34,17 @@ enum HistoryFmt {
     static func time(_ d: Date) -> String { timeOnly.string(from: d) }
     /// "Tue, Nov 24, 2026, 6:05 PM"
     static func dateTime(_ d: Date) -> String { dateTime.string(from: d) }
+    /// "6:05 PM" on the clock where the workout was done; "6:05 PM EST" when that zone isn't the phone's now.
+    static func time(_ w: Workout) -> String { zoned(timeOnly, w.startedAt, w.timeZone) }
+    /// "Tue, Nov 24, 2026, 6:05 PM", zoned like `time(_:)`.
+    static func dateTime(_ w: Workout) -> String { zoned(dateTime, w.startedAt, w.timeZone) }
+    static func dateTime(_ d: Date, in zone: TimeZone) -> String { zoned(dateTime, d, zone) }
+    private static func zoned(_ f: DateFormatter, _ d: Date, _ zone: TimeZone) -> String {
+        guard zone.secondsFromGMT(for: d) != TimeZone.current.secondsFromGMT(for: d) else { return f.string(from: d) }
+        let local = f.copy() as! DateFormatter
+        local.timeZone = zone
+        return local.string(from: d) + " " + (zone.abbreviation(for: d) ?? zone.identifier)
+    }
     /// "11/24/26" style short date for chart/records rows ("Nov 24, 26")
     static func short(_ d: Date) -> String { shortDate.string(from: d) }
 
