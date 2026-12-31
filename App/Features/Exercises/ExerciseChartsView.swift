@@ -8,7 +8,16 @@ struct ExerciseChartsView: View {
 
     let points: [HistoryStats.SessionPoint]
     @State private var range: Range = .threeMonths
-    @Environment(\.dynamicTypeSize) private var typeSize
+
+    init(points: [HistoryStats.SessionPoint]) {
+        self.points = points
+        #if DEBUG
+        // `-gymlogChartRange 3M|1Y|All` (screenshots).
+        if let raw = UserDefaults.standard.string(forKey: "gymlogChartRange"), let r = Range(rawValue: raw) {
+            _range = State(initialValue: r)
+        }
+        #endif
+    }
 
     private var visible: [HistoryStats.SessionPoint] {
         let cal = Calendar.current
@@ -23,7 +32,7 @@ struct ExerciseChartsView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            if !points.isEmpty { PillPicker(selection: $range, items: Range.allCases.map { ($0, $0.rawValue) }) }
+            if !points.isEmpty { PillPicker(selection: $range.animation(.smooth(duration: 0.4)), items: Range.allCases.map { ($0, $0.rawValue) }) }
 
             let data = visible
             if points.isEmpty {
@@ -33,58 +42,112 @@ struct ExerciseChartsView: View {
                 EmptyStateView(icon: "chart.xyaxis.line", title: "No sessions in this range",
                                hint: range == .threeMonths ? "Try 1Y or All." : "Try All.")
             } else {
-                chart("Best Set (Est. 1RM)", unit: "lb", data.compactMap { p in p.bestOneRM.map { (p.date, $0) } },
-                      emptyNote: "Every set had more than 12 reps, so there is no 1RM estimate.")
-                chart("Max Weight", unit: "lb", data.map { ($0.date, $0.maxWeight) })
-                chart("Session Volume", unit: "lb", data.map { ($0.date, $0.volume) })
-                chart("Best Set Reps", unit: "reps", data.map { ($0.date, Double($0.bestSetReps)) })
+                ProgressChart(title: "Best Set (Est. 1RM)", unit: "lb", range: range,
+                              values: data.compactMap { p in p.bestOneRM.map { (p.date, $0) } },
+                              emptyNote: "Every set had more than 12 reps, so there is no 1RM estimate.")
+                ProgressChart(title: "Max Weight", unit: "lb", range: range, values: data.map { ($0.date, $0.maxWeight) })
+                ProgressChart(title: "Session Volume", unit: "lb", range: range, values: data.map { ($0.date, $0.volume) })
+                ProgressChart(title: "Best Set Reps", unit: "reps", range: range, values: data.map { ($0.date, Double($0.bestSetReps)) })
+            }
+        }
+    }
+}
+
+/// One chart card. A finger on the chart picks the nearest session: a guide line, that session's dot, and its value and
+/// date in the header where the latest value sits. Letting go goes back to the latest.
+private struct ProgressChart: View {
+    let title: String
+    let unit: String
+    let range: ExerciseChartsView.Range
+    let values: [(Date, Double)]
+    var emptyNote = ""
+
+    @State private var touched: Date?
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    /// The session nearest the finger, snapped to a real point.
+    private var picked: (Date, Double)? {
+        guard let touched else { return nil }
+        return values.min { abs($0.0.timeIntervalSince(touched)) < abs($1.0.timeIntervalSince(touched)) }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            header
+            if values.isEmpty {
+                Text(emptyNote).appFont(14).foregroundStyle(Theme.textDim)
+            } else {
+                chart
+            }
+        }
+        .cardStyle(padding: 14)
+        #if DEBUG
+        .onAppear {
+            // `-gymlogChartScrub 2026-11-20` holds a finger there on the first chart (screenshots).
+            if title.hasPrefix("Best Set ("), let raw = UserDefaults.standard.string(forKey: "gymlogChartScrub") {
+                touched = ISO8601DateFormatter().date(from: raw + "T12:00:00Z")
+            }
+        }
+        #endif
+    }
+
+    private var header: some View {
+        AdaptiveStack {
+            Text(title).sectionTitle().frame(maxWidth: .infinity, alignment: .leading)
+            if let shown = picked ?? values.last {
+                VStack(alignment: .trailing, spacing: 1) {
+                    Text("\(Fmt.weight(shown.1.rounded())) \(unit)")
+                        .appFont(15, .semibold, mono: true).foregroundStyle(Theme.text)
+                    Text(picked == nil ? "Latest" : shown.0.formatted(.dateTime.month(.abbreviated).day().year()))
+                        .appFont(12).foregroundStyle(Theme.textDim)
+                }
+                .contentTransition(.numericText())
             }
         }
     }
 
-    private func chart(_ title: String, unit: String, _ values: [(Date, Double)], emptyNote: String = "") -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            AdaptiveStack {
-                Text(title).sectionTitle().frame(maxWidth: .infinity, alignment: .leading)
-                if let last = values.last {
-                    Text("\(Fmt.weight(last.1.rounded())) \(unit)")
-                        .appFont(15, .semibold, mono: true).foregroundStyle(Theme.text)
-                }
+    private var chart: some View {
+        let picked = picked
+        return Chart {
+            ForEach(values, id: \.0) { date, value in
+                LineMark(x: .value("Date", date), y: .value(title, value))
+                    .foregroundStyle(Theme.accent.opacity(picked == nil ? 1 : 0.45))
+                    .lineStyle(StrokeStyle(lineWidth: 2.5, lineCap: .round, lineJoin: .round))
+                    .interpolationMethod(.linear)
+                PointMark(x: .value("Date", date), y: .value(title, value))
+                    .foregroundStyle(Theme.accent.opacity(picked == nil ? 1 : 0.45))
+                    .symbolSize(values.count > 60 ? 14 : 30)
             }
-            if values.isEmpty {
-                Text(emptyNote).appFont(14).foregroundStyle(Theme.textDim)
-            } else {
-                Chart(values, id: \.0) { date, value in
-                    LineMark(x: .value("Date", date), y: .value(title, value))
-                        .foregroundStyle(Theme.accent)
-                        .lineStyle(StrokeStyle(lineWidth: 2.5, lineCap: .round, lineJoin: .round))
-                        .interpolationMethod(.linear)
-                    PointMark(x: .value("Date", date), y: .value(title, value))
-                        .foregroundStyle(Theme.accent)
-                        .symbolSize(values.count > 60 ? 14 : 30)
-                }
-                .chartYScale(domain: .automatic(includesZero: false))
-                .chartXAxis {
-                    AxisMarks(values: .automatic(desiredCount: typeSize.isAccessibilitySize ? 2 : 4)) { _ in
-                        AxisGridLine().foregroundStyle(Theme.field)
-                        AxisValueLabel(format: range == .threeMonths ? .dateTime.month(.abbreviated).day()
-                                                                     : .dateTime.month(.abbreviated).year(.twoDigits))
-                            .foregroundStyle(Theme.textDim)
-                    }
-                }
-                .chartYAxis {
-                    AxisMarks(position: .leading, values: .automatic(desiredCount: 4)) { value in
-                        AxisGridLine().foregroundStyle(Theme.field)
-                        AxisValueLabel {
-                            if let v = value.as(Double.self) { Text(Fmt.weight(v)).foregroundStyle(Theme.textDim) }
-                        }
-                    }
-                }
-                // Axis labels stop growing before they run into each other; the value above the chart keeps growing.
-                .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-                .frame(height: 170)
+            if let picked {
+                RuleMark(x: .value("Date", picked.0))
+                    .foregroundStyle(Theme.textDim.opacity(0.6))
+                    .lineStyle(StrokeStyle(lineWidth: 1))
+                PointMark(x: .value("Date", picked.0), y: .value(title, picked.1))
+                    .foregroundStyle(Theme.accent)
+                    .symbolSize(110)
             }
         }
-        .cardStyle(padding: 14)
+        .chartXSelection(value: $touched)
+        .chartYScale(domain: .automatic(includesZero: false))
+        .chartXAxis {
+            AxisMarks(values: .automatic(desiredCount: typeSize.isAccessibilitySize ? 2 : 4)) { _ in
+                AxisGridLine().foregroundStyle(Theme.field)
+                AxisValueLabel(format: range == .threeMonths ? .dateTime.month(.abbreviated).day()
+                                                             : .dateTime.month(.abbreviated).year(.twoDigits))
+                    .foregroundStyle(Theme.textDim)
+            }
+        }
+        .chartYAxis {
+            AxisMarks(position: .leading, values: .automatic(desiredCount: 4)) { value in
+                AxisGridLine().foregroundStyle(Theme.field)
+                AxisValueLabel {
+                    if let v = value.as(Double.self) { Text(Fmt.weight(v)).foregroundStyle(Theme.textDim) }
+                }
+            }
+        }
+        // Axis labels stop growing before they run into each other; the value above the chart keeps growing.
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+        .frame(height: 170)
+        .sensoryFeedback(.selection, trigger: picked?.0)
     }
 }
