@@ -65,12 +65,6 @@ struct ProfileView: View {
             ScrollViewReader { proxy in
                 ScrollView {
                     VStack(alignment: .leading, spacing: 24) {
-                        ScreenHeader(title: "Profile") {
-                            HeaderIconButton(systemImage: "gearshape", label: "Settings", identifier: "settingsButton") {
-                                showSettings = true
-                            }
-                        }
-                        .padding(.bottom, -8)
                         if model.dashboard?.totals.workouts != 0 { RecapCard { showRecap = true } }
                         BodyCard()
                         if let d = model.dashboard {
@@ -91,6 +85,13 @@ struct ProfileView: View {
                         }
                     }
                     .padding(16)
+                }
+                .pinnedTopBar("Profile") {
+                    TopBarButton(symbol: "gearshape", label: "Settings") { showSettings = true }
+                    TopBarButton(symbol: "sparkles", label: "Recap") { showRecap = true }
+                } right: {
+                    TopBarButton(symbol: "plus", label: "New template") {}
+                    TopBarButton(symbol: "magnifyingglass", label: "Search") {}
                 }
                 .onAppear {
                     #if DEBUG

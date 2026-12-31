@@ -106,16 +106,6 @@ struct StartView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
-                    ScreenHeader(title: "Start Workout", overline: HeaderDate.today()) {
-                        HeaderIconButton(systemImage: searching ? "xmark" : "magnifyingglass",
-                                         label: searching ? "Close search" : "Search templates") {
-                            withAnimation {
-                                searching.toggle()
-                                if !searching { search = "" }
-                            }
-                            searchFocused = searching
-                        }
-                    }
                     if searching { searchField }
                     if searching {
                         Overline("Results (\(shown.count))")
@@ -153,6 +143,19 @@ struct StartView: View {
                 }
                 .padding(.horizontal, 16)
                 .padding(.bottom, 24)
+            }
+            .pinnedTopBar("Start Workout") {
+                TopBarButton(symbol: "gearshape", label: "Settings") {}
+                TopBarButton(symbol: "sparkles", label: "Recap") {}
+            } right: {
+                TopBarButton(symbol: "plus", label: "New template") {}
+                TopBarButton(symbol: searching ? "xmark" : "magnifyingglass", label: searching ? "Close search" : "Search templates") {
+                    withAnimation {
+                        searching.toggle()
+                        if !searching { search = "" }
+                    }
+                    searchFocused = searching
+                }
             }
             .scrollDismissesKeyboard(.immediately)
             .background(Theme.bg)
