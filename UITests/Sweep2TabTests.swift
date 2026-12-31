@@ -63,7 +63,8 @@ final class Sweep2TabTests: GymLogUITestCase {
         launch()
         tab("Exercises")
         rest(1)
-        let title = el("screenTitle-Exercises")
+        // The title is pinned in the top bar; the search field under it marks the scroll position.
+        let title = el("searchField")
         let top = wait(title, 5).frame.minY
         app.swipeUp()
         rest(1)
