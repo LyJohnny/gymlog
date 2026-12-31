@@ -1,38 +1,5 @@
 import SwiftUI
 
-/// Root-screen title row (Start, History, Profile, Exercises): an optional overline over a bold title (`screenTitle`), with
-/// trailing buttons. The first item inside the screen's scroll view, so it scrolls away (no sticky bar). Root screens
-/// hide the system navigation bar.
-struct ScreenHeader<Trailing: View>: View {
-    let title: String
-    var overline: String? = nil
-    @ViewBuilder var trailing: () -> Trailing
-
-    var body: some View {
-        HStack(alignment: .bottom, spacing: 8) {
-            VStack(alignment: .leading, spacing: 2) {
-                if let overline { Overline(overline) }
-                Text(title)
-                    .screenTitle()
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
-                    .accessibilityAddTraits(.isHeader)
-                    .accessibilityIdentifier("screenTitle-\(title)")
-            }
-            Spacer(minLength: 8)
-            trailing()
-        }
-        .padding(.top, 8)
-        .padding(.bottom, 12)
-    }
-}
-
-extension ScreenHeader where Trailing == EmptyView {
-    init(title: String, overline: String? = nil) {
-        self.init(title: title, overline: overline) { EmptyView() }
-    }
-}
-
 /// 40 pt round icon button in the field colour (header actions: search, new, settings); 44 pt tap area.
 struct HeaderIconButton: View {
     let systemImage: String
@@ -53,16 +20,6 @@ struct HeaderIconButton: View {
         .buttonStyle(.pressable)
         .accessibilityLabel(label)
         .accessibilityIdentifier(identifier ?? label)
-    }
-}
-
-/// Today as "THU · DEC 10" for header overlines.
-enum HeaderDate {
-    static func today(_ date: Date = Date()) -> String {
-        let f = DateFormatter()
-        f.locale = Locale(identifier: "en_US")
-        f.dateFormat = "EEE · MMM d"
-        return f.string(from: date).uppercased()
     }
 }
 

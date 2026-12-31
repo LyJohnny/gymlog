@@ -50,12 +50,7 @@ struct ExercisesView: View {
             // Not at accessibility text sizes: the names need the width.
             let showIndex = letters.count > 1 && !searchFocused && !typeSize.isAccessibilitySize
             List {
-                VStack(spacing: 4) {
-                    ScreenHeader(title: "Exercises") {
-                        HeaderIconButton(systemImage: "plus", label: "New", identifier: "newExercise") { creating = true }
-                    }
-                    SearchField(prompt: "Search exercises", text: $search, focused: $searchFocused)
-                }
+                SearchField(prompt: "Search exercises", text: $search, focused: $searchFocused)
                 .listRowBackground(Theme.bg)
                 .listRowSeparator(.hidden)
                 .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 4, trailing: 16))
@@ -92,6 +87,9 @@ struct ExercisesView: View {
             .scrollContentBackground(.hidden)
             .background(Theme.bg)
             .scrollDismissesKeyboard(.immediately)
+            .pinnedTopBar("Exercises") {
+                TopBarButton(symbol: "plus", scale: 1.1, label: "New exercise", identifier: "newExercise") { creating = true }
+            }
             .overlay {
                 if showIndex {
                     ExerciseIndexStrip(letters: letters) { proxy.scrollTo("section-\($0)", anchor: .top) }
