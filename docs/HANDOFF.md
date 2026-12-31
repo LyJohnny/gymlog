@@ -722,3 +722,15 @@ Fixed 2026-12-30 (with Health 1):
   starts the session when a slow read lands (only 4-30 s after the wake, after the snapshot has had its chance to backdate the start). Accepted: a workout resumed after its break is paused at the resume, not before
   the break (still better than before); a skipped-rest note from an earlier run goes with any good retry save (as before).
 - Never run on a real watch. Only a watch can confirm the refused-start retry and the permission timing.
+
+## Build 11 uploaded (Claude, 2026-12-31)
+
+- Johnny said "land it and ship build 11". `build11` = master + `leftovers1` (verifier HOLDS at d93fd5b after two fix rounds)
+  + `charts1` (chart scrub + range reshape), fast-forwarded onto `master` (`aa850ee`).
+- Checks on the merged branch: GymCore "Test run with 332 tests in 48 suites passed", XCTest "Executed 83 tests, with 1 test
+  skipped and 0 failures"; full UI run "Executed 176 tests, with 18 tests skipped and 0 failures", TEST SUCCEEDED.
+- `scripts/testflight.sh 11`: "checks OK: build 11", EXPORT SUCCEEDED, "Uploaded GymLog".
+- Try on your phone: drag a finger across an exercise chart (Charts tab); the watch fixes only show on a real watch.
+- Next: build 12 = the MoneyHabits-style top bar (branch `bars1`, Johnny chose "the mix": Settings + Recap left on every
+  tab, each tab's own buttons right). Waiting on Johnny: time zone of start times (shown in the phone's current zone; he
+  is on Pacific now, history is Eastern) and "Longest streak" wording.
