@@ -734,3 +734,20 @@ Fixed 2026-12-30 (with Health 1):
 - Next: build 12 = the MoneyHabits-style top bar (branch `bars1`, Johnny chose "the mix": Settings + Recap left on every
   tab, each tab's own buttons right). Waiting on Johnny: time zone of start times (shown in the phone's current zone; he
   is on Pacific now, history is Eastern) and "Longest streak" wording.
+
+## Build 12 uploaded: top bar after MoneyHabits (Claude, 2026-12-31)
+
+- Johnny chose "the mix": a small pinned title between two glass pills (`App/UI/TopBar.swift`, `.pinnedTopBar`). Left on every
+  tab: Settings and Recap (`RootSheets`, presented once by `RootTabs`). Right: Start = search templates + new template (moved
+  up from the Templates row), Exercises = new exercise, History and Profile = nothing. History has no calendar button (its
+  List / Calendar / Weeks switch covers it). The big scrolling titles and the date line above "Start Workout" are gone;
+  `ScreenHeader` and `HeaderDate` were removed (`HeaderIconButton` and `SearchField` live on in `HeaderControls.swift`).
+- Identifiers kept: `screenTitle-<title>`, `settingsButton`, `newExercise`, "Search templates", "New template". Two
+  `Sweep2TabTests` now mark scroll position by the first item on the page, not the pinned title.
+- Full UI run on `bars1`: "Executed 176 tests, with 18 tests skipped and 1 failure" (`testRetapPopsPushedScreen`, the pinned
+  title again); fixed in the test only, `Sweep2TabTests` rerun: "Executed 6 tests, with 0 failures". The app binary did not
+  change after the full run. `scripts/testflight.sh 12`: "checks OK: build 12", EXPORT SUCCEEDED, "Uploaded GymLog".
+- **Lesson:** a first full run overnight crawled (tests 26 s → 950 s, "Wait for app to idle" timeouts) because the Mac
+  slept. Run long UI suites under `caffeinate -dims`. Also: a UI run rewrites `docs/reference/shots/*.png`; never
+  `git add -A` after one.
+- Waiting on Johnny: time zone of "Usual start time" (phone's current zone; history is Eastern) and "Longest streak" wording.
