@@ -35,11 +35,11 @@ enum HistoryFmt {
     /// "Tue, Nov 24, 2026, 6:05 PM"
     static func dateTime(_ d: Date) -> String { dateTime.string(from: d) }
     /// "6:05 PM" on the clock where the workout was done; "6:05 PM EST" when that zone isn't the phone's now.
-    static func time(_ w: Workout) -> String { zoned(timeOnly, w) }
+    static func time(_ w: Workout) -> String { zoned(timeOnly, w.startedAt, w.timeZone) }
     /// "Tue, Nov 24, 2026, 6:05 PM", zoned like `time(_:)`.
-    static func dateTime(_ w: Workout) -> String { zoned(dateTime, w) }
-    private static func zoned(_ f: DateFormatter, _ w: Workout) -> String {
-        let zone = w.timeZone, d = w.startedAt
+    static func dateTime(_ w: Workout) -> String { zoned(dateTime, w.startedAt, w.timeZone) }
+    static func dateTime(_ d: Date, in zone: TimeZone) -> String { zoned(dateTime, d, zone) }
+    private static func zoned(_ f: DateFormatter, _ d: Date, _ zone: TimeZone) -> String {
         guard zone.secondsFromGMT(for: d) != TimeZone.current.secondsFromGMT(for: d) else { return f.string(from: d) }
         let local = f.copy() as! DateFormatter
         local.timeZone = zone

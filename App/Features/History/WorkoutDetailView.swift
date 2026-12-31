@@ -258,6 +258,7 @@ struct WorkoutDetailView: View {
                 TextField("Notes", text: binding.notes, axis: .vertical)
                     .lineLimit(1...5)
             }
+            .environment(\.timeZone, workout.timeZone) // the clock it was done on, like the header
             .listRowBackground(Theme.card)
             ForEach(binding.entries) { $entry in
                 Section(entry.entry.exercise?.name ?? "Deleted exercise") {

@@ -111,7 +111,7 @@ private struct ExerciseHistoryList: View {
             ForEach(sessions) { session in
                 VStack(alignment: .leading, spacing: 4) {
                     Text(session.workoutName).appFont(17, .semibold).foregroundStyle(Theme.text)
-                    Text(HistoryFmt.dateTime(session.date))
+                    Text(HistoryFmt.dateTime(session.date, in: session.timeZone))
                         .appFont(13).foregroundStyle(Theme.textDim)
                     ForEach(session.sets) { set in SessionSetRow(set: set) }
                 }
