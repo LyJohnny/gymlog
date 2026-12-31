@@ -717,4 +717,8 @@ Fixed 2026-12-30 (with Health 1):
   start, rare); Settings switch shows Off while Health hangs (only with a frozen health service); rest overstated after a
   failed lock-screen Done (cosmetic); no note for in-app changes lost to a kill while saves fail (he saw the banner);
   frozen-Health UI test weakness (test-only).
-- Never run on a real watch. Only a watch can confirm the refused-start retry.
+- Verifier (Opus) on 36c4931: HOLDS, no P0-P2. Its P3s fixed after: reads that overlap no longer drop what waits on them
+  (the permission ask on opening the app), a wake re-reads the permission (he may have allowed it in Settings since) and
+  starts the session when a slow read lands. Accepted: a workout resumed after its break is paused at the resume, not before
+  the break (still better than before); a skipped-rest note from an earlier run goes with any good retry save (as before).
+- Never run on a real watch. Only a watch can confirm the refused-start retry and the permission timing.

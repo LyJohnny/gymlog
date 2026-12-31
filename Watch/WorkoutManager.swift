@@ -53,6 +53,8 @@ final class WorkoutManager: NSObject {
     /// so it is never read on the main thread (`readAccess`).
     @ObservationIgnored private var access: HKAuthorizationStatus?
     @ObservationIgnored private var isReading = false
+    /// What waits for the read in flight.
+    @ObservationIgnored private var afterRead: [(WorkoutManager) -> Void] = []
     @ObservationIgnored private let log = Logger(subsystem: "com.johnnyly.gymlog.watchkitapp", category: "health")
 
     private static let key = "healthRecorder"
@@ -84,12 +86,19 @@ final class WorkoutManager: NSObject {
         needsForeground = false
         wokenAt = Date()
         launch()
+        // Read again: he may have allowed it in Settings since. A slow read still starts the session once it lands.
+        readAccess { $0.startFromWake() }
         sync()
         Task {
             for _ in 0..<20 where recorder.isRunning == false { try? await Task.sleep(for: .milliseconds(200)) }
-            guard mayStart() else { return }
-            perform(recorder.woken(WatchStore.shared.snapshot))
+            startFromWake()
         }
+    }
+
+    /// Starts the session of a wake, with or without a snapshot; nothing when one runs already (`HealthRecorder.woken`).
+    private func startFromWake() {
+        guard mayStart() else { return }
+        perform(recorder.woken(WatchStore.shared.snapshot))
     }
 
     func becameActive() {
@@ -175,7 +184,9 @@ final class WorkoutManager: NSObject {
 
     /// Reads `access` off the main thread, then `then`. Once it is allowed, follows the snapshot right away.
     private func readAccess(then: ((WorkoutManager) -> Void)? = nil) {
-        guard !isReading, HKHealthStore.isHealthDataAvailable() else { return }
+        guard HKHealthStore.isHealthDataAvailable() else { return }
+        if let then { afterRead.append(then) }
+        guard !isReading else { return }
         isReading = true
         let store = store
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
@@ -185,7 +196,9 @@ final class WorkoutManager: NSObject {
                 let wasAllowed = self.access == .sharingAuthorized
                 self.isReading = false
                 self.access = status
-                then?(self)
+                let waiting = self.afterRead
+                self.afterRead = []
+                waiting.forEach { $0(self) }
                 if status == .sharingAuthorized, !wasAllowed { self.sync() }
             }
         }

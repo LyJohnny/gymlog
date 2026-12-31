@@ -95,8 +95,9 @@ public struct LockScreenFailureStore {
     public var isNoted: Bool { !notes.isEmpty }
     public func clear() { defaults.removeObject(forKey: Self.key) }
 
-    /// A save of `context` went through: drops the notes it settled (sets ticked by now or gone, and a skipped rest, which
-    /// cannot be looked up). A set still not ticked stays noted. Unreadable: everything stays.
+    /// A save of `context` went through: drops the notes it settled (sets ticked by now or gone). A skipped rest cannot be
+    /// looked up, so its note goes too, even one from an earlier run (as `clear()` did). A set still not ticked stays
+    /// noted. Unreadable: the set notes stay.
     public func settle(in context: ModelContext) {
         let open = notes.compactMap(UUID.init(uuidString:)).filter { id in
             var d = FetchDescriptor<SetEntry>(predicate: #Predicate { $0.id == id })
