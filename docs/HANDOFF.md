@@ -751,3 +751,23 @@ Fixed 2026-12-30 (with Health 1):
   slept. Run long UI suites under `caffeinate -dims`. Also: a UI run rewrites `docs/reference/shots/*.png`; never
   `git add -A` after one.
 - Waiting on Johnny: time zone of "Usual start time" (phone's current zone; history is Eastern) and "Longest streak" wording.
+
+## Build 13: workouts record their time zone (Claude, 2026-12-31)
+
+- Johnny: "Usual start time" showed 2–3 PM; he trains around 5 PM Eastern, and the phone is on Pacific now. Root cause:
+  stats and History read clock times in the phone's current zone. Fix (branch `tz1`, merged `7f1883e`):
+  - `Workout.timeZoneID` (optional, lightweight migration). New workouts save the phone's zone; the Strong import saves
+    its parse zone (New York); backups carry it (old backups restore as nil). nil reads as `Workout.homeTimeZone` (New
+    York): Johnny confirmed the workouts he logged in GymLog before this were Eastern too.
+  - Usual start hour, History cards and detail, exercise History and the Edit sheet's Start/End use the workout's
+    zone. History adds the zone ("7:33 PM EST") when it isn't the phone's.
+  - Profile "Longest streak" → "Most weeks in a row".
+- Not changed: which day or week a workout counts in still follows the phone's zone. That only matters near midnight while
+  travelling; none of his history starts 9 PM–4 AM.
+- Verifier on 599b6d2: BROKEN, P2 (exercise History and the Edit sheet still used the phone's zone). Fixed in cdce657.
+  Migration, old backups, re-import idempotency and rollback to build 12 all checked by the verifier.
+- Checks: GymCore "Test run with 334 tests in 48 suites passed", XCTest "Executed 83 tests, with 1 test skipped and 0
+  failures"; full UI run "Executed 176 tests, with 18 tests skipped and 1 failure": `RecapTests.testShareSheetOpensAndCancels`
+  ("still on the summary" right after the share sheet closed). It passed 3/3 alone and in the earlier Recap-only run, and
+  it doesn't touch this change. Treated as a flake; watch it.
+- `scripts/testflight.sh 13`: "checks OK: build 13", EXPORT SUCCEEDED, "Uploaded GymLog".
