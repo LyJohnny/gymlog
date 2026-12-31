@@ -52,8 +52,7 @@ struct ProfileView: View {
     @AppStorage(AppSettings.Key.weeklyGoal, store: GymStore.sharedDefaults) private var weeklyGoal = 3
     @State private var model = ProfileDashboardModel.shared
     @State private var countMode: CountMode = .gymDays
-    @State private var showSettings = false
-    @State private var showRecap = false
+    @Environment(RootSheets.self) private var sheets
     @State private var path = NavigationPath()
     @State private var partsRange: StatsRange = .weeks4
     @State private var topRange: StatsRange = .months3
@@ -65,13 +64,7 @@ struct ProfileView: View {
             ScrollViewReader { proxy in
                 ScrollView {
                     VStack(alignment: .leading, spacing: 24) {
-                        ScreenHeader(title: "Profile") {
-                            HeaderIconButton(systemImage: "gearshape", label: "Settings", identifier: "settingsButton") {
-                                showSettings = true
-                            }
-                        }
-                        .padding(.bottom, -8)
-                        if model.dashboard?.totals.workouts != 0 { RecapCard { showRecap = true } }
+                        if model.dashboard?.totals.workouts != 0 { RecapCard { sheets.shown = .recap } }
                         BodyCard()
                         if let d = model.dashboard {
                             if d.totals.workouts == 0 {
@@ -101,6 +94,7 @@ struct ProfileView: View {
                     }
                     #endif
                 }
+                .pinnedTopBar("Profile")
             }
             .background(Theme.bg)
             .toolbar(.hidden, for: .navigationBar)
@@ -111,10 +105,6 @@ struct ProfileView: View {
                 }
             }
             .navigationDestination(for: MeasurementKind.self) { MeasureDetailView(kind: $0) }
-            .sheet(isPresented: $showSettings) {
-                ProfileSettingsView()
-            }
-            .sheet(isPresented: $showRecap) { RecapView() }
             #if DEBUG
             .task {
                 let screen = UserDefaults.standard.string(forKey: "gymlogScreen")
@@ -131,12 +121,12 @@ struct ProfileView: View {
                 // 1.5 s: since pass 4 the tab is a TabView page built when selected, and a sheet asked for before it
                 // is on screen is dropped.
                 try? await Task.sleep(for: .milliseconds(1500))
-                if RecapDebug.kind != nil { showRecap = true } else { showSettings = true }
+                sheets.shown = RecapDebug.kind != nil ? .recap : .settings
             }
             #endif
             // Refreshes each time the tab comes into view or Settings closes (and once when the page is first built, so
             // a swipe from History already shows numbers).
-            .task(id: showSettings) { if !showSettings { await model.refresh(container: context.container) } }
+            .task(id: sheets.shown == .settings) { if sheets.shown != .settings { await model.refresh(container: context.container) } }
             .onTabShown { await model.refresh(container: context.container) }
         }
     }

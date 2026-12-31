@@ -88,7 +88,7 @@ struct HistoryView: View {
             // position. (It used to sit in each view's own top inset under a collapsing large title and a search
             // drawer that hid on scroll, so it jumped between three heights.)
             VStack(spacing: 0) {
-                ScreenHeader(title: "History").padding(.horizontal, Theme.margin)
+                TopBar(title: "History")
                 modePicker
                 if mode == .list {
                     searchField

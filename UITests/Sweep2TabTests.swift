@@ -40,9 +40,10 @@ final class Sweep2TabTests: GymLogUITestCase {
     func testRetapScrollsToTop() {
         launch()
         let full = tabBar.frame.width
-        for (id, title) in [("start", "Start Workout"), ("history", "History"), ("profile", "Profile"), ("exercises", "Exercises")] {
+        // The titles are pinned in the top bar, so the first thing in each page marks the scroll position.
+        for (id, first) in [("start", "startEmpty"), ("history", "historyCard"), ("profile", "recapCard"), ("exercises", "searchField")] {
             if selectedTab() != id { tabButton(id).tap(); rest(1.5) }
-            let mark = id == "history" ? app.buttons.matching(identifier: "historyCard").firstMatch : el("screenTitle-\(title)")
+            let mark = app.descendants(matching: .any).matching(identifier: first).firstMatch
             wait(mark, 10)
             let y = mark.frame.minY
             for _ in 0..<3 { app.swipeUp(velocity: .fast) }
@@ -62,7 +63,8 @@ final class Sweep2TabTests: GymLogUITestCase {
         launch()
         tab("Exercises")
         rest(1)
-        let title = el("screenTitle-Exercises")
+        // The title is pinned in the top bar; the search field under it marks the scroll position.
+        let title = el("searchField")
         let top = wait(title, 5).frame.minY
         app.swipeUp()
         rest(1)

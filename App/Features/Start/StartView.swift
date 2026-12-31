@@ -106,16 +106,6 @@ struct StartView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
-                    ScreenHeader(title: "Start Workout", overline: HeaderDate.today()) {
-                        HeaderIconButton(systemImage: searching ? "xmark" : "magnifyingglass",
-                                         label: searching ? "Close search" : "Search templates") {
-                            withAnimation {
-                                searching.toggle()
-                                if !searching { search = "" }
-                            }
-                            searchFocused = searching
-                        }
-                    }
                     if searching { searchField }
                     if searching {
                         Overline("Results (\(shown.count))")
@@ -153,6 +143,17 @@ struct StartView: View {
                 }
                 .padding(.horizontal, 16)
                 .padding(.bottom, 24)
+            }
+            .pinnedTopBar("Start Workout") {
+                TopBarButton(symbol: searching ? "xmark" : "magnifyingglass",
+                             label: searching ? "Close search" : "Search templates") {
+                    withAnimation {
+                        searching.toggle()
+                        if !searching { search = "" }
+                    }
+                    searchFocused = searching
+                }
+                TopBarButton(symbol: "plus", scale: 1.1, label: "New template") { editing = EditorTarget(template: nil) }
             }
             .scrollDismissesKeyboard(.immediately)
             .background(Theme.bg)
@@ -323,35 +324,20 @@ struct StartView: View {
         if typeSize.isAccessibilitySize {
             VStack(alignment: .leading, spacing: 4) {
                 title
-                HStack(spacing: 8) { newTemplateButton; templateMenu }
+                templateMenu
             }
             .padding(.top, 10)
         } else {
             HStack(spacing: 8) {
                 title
                 Spacer()
-                newTemplateButton
                 templateMenu.padding(.trailing, -5)
             }
             .padding(.top, 10)
         }
     }
 
-    private var newTemplateButton: some View {
-        Button { editing = EditorTarget(template: nil) } label: {
-            Image(systemName: "plus")
-                .font(.system(size: 15, weight: .semibold))
-                .foregroundStyle(Theme.text)
-                .frame(width: 36, height: 36)
-                .background(Theme.field, in: Circle())
-                .frame(width: 44, height: 44)
-                .contentShape(Circle())
-        }
-        .buttonStyle(.pressable)
-        .accessibilityLabel("New template")
-    }
-
-    /// One heading row: "Templates 21", "+ Template", and one "..." menu with every list option (one-tap start,
+    /// One heading row: "Templates 21" and one "..." menu with every list option (one-tap start,
     /// grouping, sort order).
     private var templateMenu: some View {
         Menu {

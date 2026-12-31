@@ -89,6 +89,7 @@ private struct RootTabs: View {
     /// Height of the bars from the screen's bottom edge to just above the topmost one.
     @State private var barsHeight: CGFloat = GymTabBar.barHeight + GymTabBar.bottomGap + 8
     @State private var pageWidth: CGFloat = 402
+    @State private var sheets = RootSheets()
     @Environment(\.modelContext) private var context
     @Environment(WorkoutSession.self) private var session
 
@@ -98,6 +99,7 @@ private struct RootTabs: View {
                 TabPager(selection: $tab, model: pager, bottomInset: barsHeight) { t in
                     AnyView(screen(t)
                         .environment(session)
+                        .environment(sheets)
                         .modelContext(context)
                         .tint(Theme.accent))
                 }
@@ -124,6 +126,12 @@ private struct RootTabs: View {
             .animation(.spring(response: 0.3, dampingFraction: 0.85), value: showsMiniBar)
             // Placed from the screen's bottom edge; the keyboard covers the bars instead of lifting them.
             .ignoresSafeArea(.all, edges: .bottom)
+        }
+        .sheet(item: $sheets.shown) { sheet in
+            switch sheet {
+            case .settings: ProfileSettingsView()
+            case .recap: RecapView()
+            }
         }
         .onChange(of: tab) {
             Haptics.selection()
@@ -168,10 +176,10 @@ private struct LaunchFrame: View {
         ZStack(alignment: .top) {
             Theme.bg.ignoresSafeArea()
             if showsTitle {
-                ScreenHeader(title: "Start Workout", overline: HeaderDate.today()) {
-                    HeaderIconButton(systemImage: "magnifyingglass", label: "Search templates") {}
+                TopBar(title: "Start Workout") {
+                    TopBarButton(symbol: "magnifyingglass", label: "Search templates") {}
+                    TopBarButton(symbol: "plus", label: "New template") {}
                 }
-                .padding(.horizontal, Theme.margin)
             }
         }
         .allowsHitTesting(false)
