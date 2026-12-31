@@ -60,6 +60,8 @@ final class WorkoutManager: NSObject {
     private static let key = "healthRecorder"
     /// Health answers in well under a second; after this the next step goes on without it.
     private static let patience: TimeInterval = 10
+    /// Woken: how long the phone's snapshot gets to arrive before the session starts without it.
+    private static let wakeWait: TimeInterval = 4
 
     override init() {
         recorder = UserDefaults.standard.data(forKey: Self.key)
@@ -86,11 +88,15 @@ final class WorkoutManager: NSObject {
         needsForeground = false
         wokenAt = Date()
         launch()
-        // Read again: he may have allowed it in Settings since. A slow read still starts the session once it lands.
-        readAccess { $0.startFromWake() }
+        // Read again: he may have allowed it in Settings since. A read slower than the wait below still starts the session,
+        // but only shortly after the wake: the snapshot, when there is one, comes first and backdates the start.
+        readAccess { manager in
+            let waited = Date().timeIntervalSince(manager.wokenAt)
+            if waited >= Self.wakeWait, waited < 30 { manager.startFromWake() }
+        }
         sync()
         Task {
-            for _ in 0..<20 where recorder.isRunning == false { try? await Task.sleep(for: .milliseconds(200)) }
+            for _ in 0..<Int(Self.wakeWait * 5) where recorder.isRunning == false { try? await Task.sleep(for: .milliseconds(200)) }
             startFromWake()
         }
     }
@@ -196,10 +202,11 @@ final class WorkoutManager: NSObject {
                 let wasAllowed = self.access == .sharingAuthorized
                 self.isReading = false
                 self.access = status
+                // The snapshot first (it knows when the workout began), then what waited for this read.
+                if status == .sharingAuthorized, !wasAllowed { self.sync() }
                 let waiting = self.afterRead
                 self.afterRead = []
                 waiting.forEach { $0(self) }
-                if status == .sharingAuthorized, !wasAllowed { self.sync() }
             }
         }
     }

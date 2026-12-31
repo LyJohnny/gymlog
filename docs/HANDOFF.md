@@ -719,6 +719,6 @@ Fixed 2026-12-30 (with Health 1):
   frozen-Health UI test weakness (test-only).
 - Verifier (Opus) on 36c4931: HOLDS, no P0-P2. Its P3s fixed after: reads that overlap no longer drop what waits on them
   (the permission ask on opening the app), a wake re-reads the permission (he may have allowed it in Settings since) and
-  starts the session when a slow read lands. Accepted: a workout resumed after its break is paused at the resume, not before
+  starts the session when a slow read lands (only 4-30 s after the wake, after the snapshot has had its chance to backdate the start). Accepted: a workout resumed after its break is paused at the resume, not before
   the break (still better than before); a skipped-rest note from an earlier run goes with any good retry save (as before).
 - Never run on a real watch. Only a watch can confirm the refused-start retry and the permission timing.
