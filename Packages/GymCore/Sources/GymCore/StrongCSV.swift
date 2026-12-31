@@ -412,7 +412,7 @@ public enum StrongCSVImporter {
         for (i, (g, sets)) in newGroups.enumerated() {
             let notes = g.blocks.lazy.flatMap(\.rows).map { value($0, "Workout Notes") }.first { !$0.isEmpty } ?? ""
             let workout = Workout(name: g.name, startedAt: g.date, endedAt: g.date.addingTimeInterval(duration(g)),
-                                  notes: unescape(notes), templateID: templateIDByKey[g.key])
+                                  notes: unescape(notes), templateID: templateIDByKey[g.key], timeZoneID: timeZone.identifier)
             context.insert(workout)
             if let template = workout.templateID.flatMap({ templateByID[$0] }), (template.lastPerformedAt ?? .distantPast) < g.date {
                 template.lastPerformedAt = g.date

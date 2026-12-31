@@ -31,7 +31,7 @@ final class RecapTests: GymLogUITestCase {
         XCTAssert(waitUntil(20) { self.el("emptyWeek").exists })
         XCTAssertEqual(el("emptyWeek").label, "No workouts this week. Last: Dec 11.")
         XCTAssertFalse(app.staticTexts["Week streak"].exists, "a streak of 0 is not shown")
-        XCTAssert(app.staticTexts["Longest streak"].exists)
+        XCTAssert(app.staticTexts["Most weeks in a row"].exists)
         card.tap()
         wait(app.navigationBars["Recap"], 10)
         expectPeriod("This week")

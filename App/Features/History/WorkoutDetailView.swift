@@ -76,7 +76,7 @@ struct WorkoutDetailView: View {
                 VStack(alignment: .leading, spacing: 6) {
                     Text(workout.name)
                         .screenTitle()
-                    Label(HistoryFmt.dateTime(workout.startedAt), systemImage: "calendar")
+                    Label(HistoryFmt.dateTime(workout), systemImage: "calendar")
                     AdaptiveStack(spacing: 18) {
                         Label(Fmt.duration(workout.duration()), systemImage: "clock.fill")
                         Label("\(Fmt.weight(Stats.volume(workout))) lb", systemImage: "scalemass.fill")

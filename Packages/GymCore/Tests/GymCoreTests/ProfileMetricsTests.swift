@@ -17,7 +17,8 @@ private func date(_ s: String) -> Date { StrongColumns.dateFormatter(newYork).da
 private func workout(_ ctx: ModelContext, _ exercise: Exercise, _ start: String, minutes: Double = 10, sets: Int = 3,
                      weight: Double = 100, reps: Int = 10, warmups: Int = 0, finished: Bool = true) -> Workout {
     let s = date(start)
-    let w = Workout(name: exercise.name, startedAt: s, endedAt: finished ? s.addingTimeInterval(minutes * 60) : nil)
+    let w = Workout(name: exercise.name, startedAt: s, endedAt: finished ? s.addingTimeInterval(minutes * 60) : nil,
+                    timeZoneID: newYork.identifier)
     ctx.insert(w)
     let e = WorkoutExercise(order: 0, exercise: exercise)
     w.entries.append(e)
@@ -116,6 +117,29 @@ private func all(_ ctx: ModelContext) throws -> [Workout] { try ctx.fetch(FetchD
         #expect(ProfileStats.usualStartHour(try all(ctx), calendar: cal) == 7) // 7 and 18 tie: earlier wins
         workout(ctx, chest, "2026-12-05 18:00:00")
         #expect(ProfileStats.usualStartHour(try all(ctx), calendar: cal) == 18)
+    }
+
+    /// Profile showed "2-3 PM" for 5 PM workouts once the phone was set to Pacific: the hour is read where it was done.
+    @Test func usualStartHourIsReadOnTheClockWhereItWasDone() throws {
+        let (ctx, chest, _) = try setup()
+        var pacific = cal
+        pacific.timeZone = TimeZone(identifier: "America/Los_Angeles")!
+        workout(ctx, chest, "2026-12-01 17:30:00"); workout(ctx, chest, "2026-12-02 17:10:00")
+        #expect(ProfileStats.usualStartHour(try all(ctx), calendar: pacific) == 17)
+        // Not recorded (saved before zones were): the Strong export's zone.
+        for w in try all(ctx) { w.timeZoneID = nil }
+        #expect(ProfileStats.usualStartHour(try all(ctx), calendar: pacific) == 17)
+        // Three workouts done in Pacific at 2 PM there.
+        for day in ["2026-12-03", "2026-12-04", "2026-12-05"] {
+            workout(ctx, chest, "\(day) 17:00:00").timeZoneID = "America/Los_Angeles"
+        }
+        #expect(ProfileStats.usualStartHour(try all(ctx), calendar: pacific) == 14)
+    }
+
+    @Test func aNewWorkoutRecordsThePhonesZone() {
+        #expect(Workout(name: "Any").timeZoneID == TimeZone.current.identifier)
+        #expect(Workout(name: "Any", timeZoneID: nil).timeZone == Workout.homeTimeZone)
+        #expect(Workout(name: "Any", timeZoneID: "Not/AZone").timeZone == Workout.homeTimeZone)
     }
 
     @Test func rangeStarts() {

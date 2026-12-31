@@ -54,6 +54,7 @@ let header = "Date,Workout Name,Duration,Exercise Name,Set Order,Weight,Reps,Dis
         let context = try makeContext()
         let summary = try StrongCSVImporter.run(text, context: context, timeZone: newYork)
         #expect(summary.workouts == 1358)
+        #expect(try context.fetch(FetchDescriptor<Workout>()).allSatisfy { $0.timeZoneID == "America/New_York" })
         #expect(summary.sets == 5841)
         #expect(summary.exercises == 21)
         #expect(summary.templates == 21)

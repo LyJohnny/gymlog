@@ -249,7 +249,7 @@ struct ProfileView: View {
         return VStack(spacing: 10) {
             LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
                 if d.weekStreak > 0 { StatTile(value: "\(d.weekStreak)", label: "Week streak", icon: "flame.fill") }
-                StatTile(value: "\(d.longestStreak)", label: "Longest streak", icon: "trophy")
+                StatTile(value: "\(d.longestStreak)", label: "Most weeks in a row", icon: "trophy")
                 StatTile(value: Fmt.weight(Double(d.totals.gymDays)), label: "Gym days", icon: "figure.strengthtraining.traditional")
                 StatTile(value: Fmt.weight(Double(d.totals.workouts)), label: "Workouts", icon: "list.bullet")
                 StatTile(value: d.averageVisit.map(Fmt.duration) ?? "-", label: "Average visit", icon: "stopwatch")

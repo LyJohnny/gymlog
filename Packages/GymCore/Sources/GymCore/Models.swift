@@ -151,17 +151,27 @@ public final class Workout {
     /// When the current active stretch began (the last resume); nil if never resumed. The watch's Health session for
     /// this stretch starts here (`HealthSessionPlan`).
     public var resumedAt: Date?
+    /// Time zone it was done in (`TimeZone.identifier`), so its clock time and day stay right after travel. nil for
+    /// workouts saved before this was recorded: read as `homeTimeZone`.
+    public var timeZoneID: String?
 
     @Relationship(deleteRule: .cascade, inverse: \WorkoutExercise.workout)
     public var entries: [WorkoutExercise] = []
 
-    public init(name: String, startedAt: Date = Date(), endedAt: Date? = nil, notes: String = "", templateID: UUID? = nil) {
+    public init(name: String, startedAt: Date = Date(), endedAt: Date? = nil, notes: String = "", templateID: UUID? = nil,
+                timeZoneID: String? = TimeZone.current.identifier) {
         self.name = name
+        self.timeZoneID = timeZoneID
         self.startedAt = startedAt
         self.endedAt = endedAt
         self.notes = notes
         self.templateID = templateID
     }
+
+    /// Where workouts without a recorded zone were done: the Strong export's zone (its times are that wall clock).
+    public static let homeTimeZone = BundledImport.fileTimeZone
+    /// The zone it was done in (`homeTimeZone` when not recorded).
+    public var timeZone: TimeZone { timeZoneID.flatMap(TimeZone.init(identifier:)) ?? Self.homeTimeZone }
 
     public var sortedEntries: [WorkoutExercise] { entries.sorted { $0.order < $1.order } }
     /// Unfinished and not paused.
