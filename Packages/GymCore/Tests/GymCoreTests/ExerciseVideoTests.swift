@@ -49,14 +49,16 @@ import Testing
     }
 
     @Test func searchURLEncodesNameHowToAndChannel() {
-        let url = ExerciseVideo.searchURL(exerciseName: "Curl & Press + (Cable)", channel: " Jeremy Ethier ")
+        let url = ExerciseVideo.searchURL(exerciseName: "Curl & Press + (Cable)", channel: " Some Channel ")
         #expect(url.absoluteString ==
-            "https://www.youtube.com/results?search_query=Curl%20%26%20Press%20%2B%20%28Cable%29%20how%20to%20Jeremy%20Ethier")
+            "https://www.youtube.com/results?search_query=Curl%20%26%20Press%20%2B%20%28Cable%29%20how%20to%20Some%20Channel")
         #expect(URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first?.value
-                == "Curl & Press + (Cable) how to Jeremy Ethier")
+                == "Curl & Press + (Cable) how to Some Channel")
         #expect(ExerciseVideo.searchURL(exerciseName: "Leg Press", channel: "").absoluteString
                 == "https://www.youtube.com/results?search_query=Leg%20Press%20how%20to")
         #expect(ExerciseVideo.searchURL(exerciseName: "Leg Press", channel: nil).absoluteString.hasSuffix("how%20to"))
+        // Out of the box: a plain YouTube search, no channel.
+        #expect(ExerciseVideo.defaultChannel.isEmpty)
     }
 
     @Test func pinnedIDPrefersTheUsersLinkThenTheDefault() {

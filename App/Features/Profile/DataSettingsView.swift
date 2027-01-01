@@ -29,7 +29,7 @@ struct DataSettingsView: View {
             SettingsPage("Data") {
                 // One thing at a time: no restore, export or delete while an import (or a delete) runs.
                 BackupSettingsCard().disabled(isBusy)
-                SettingsCard("Import & export", footer: "Import reads a Strong CSV export. Workouts you already have are skipped.") {
+                SettingsCard("Import & export", footer: "Pick the workout CSV you exported from your old app. Workouts you already have are skipped.") {
                     importRow
                     Button { showExport = true } label: {
                         SettingsActionLabel("Export data", systemImage: "square.and.arrow.up")
@@ -92,7 +92,7 @@ struct DataSettingsView: View {
             importResult = nil
             showImporter = true
         } label: {
-            SettingsActionLabel("Import Strong CSV", systemImage: "square.and.arrow.down")
+            SettingsActionLabel("Import Strong or Hevy CSV", systemImage: "square.and.arrow.down")
         }
         .buttonStyle(.pressable)
         .disabled(isBusy)
@@ -157,9 +157,12 @@ struct DataSettingsView: View {
                     defer { if scoped { url.stopAccessingSecurityScopedResource() } }
                     return try String(contentsOf: url, encoding: .utf8)
                 }.value
-                let summary = try await StrongCSVImporter.importCSV(text, into: container) { value in
+                let progress: @Sendable (Double) -> Void = { value in
                     Task { @MainActor in importProgress = max(importProgress ?? 0, value) }
                 }
+                let summary = HevyCSV.isHevy(text)
+                    ? try await HevyCSV.importCSV(text, into: container, progress: progress)
+                    : try await StrongCSVImporter.importCSV(text, into: container, progress: progress)
                 importResult = summary.text
                 if summary.workouts > 0 { BackupCenter.shared.request() }
             } catch {
