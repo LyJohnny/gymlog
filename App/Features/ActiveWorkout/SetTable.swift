@@ -64,6 +64,7 @@ struct ExerciseSection: View {
     @State private var restTarget: SetEntry?
     @State private var showsDetail = false
     @State private var showsHowTo = false
+    @State private var showsPlates = false
     @State private var editingSettings = false
     @State private var settingsDraft = ""
     @Environment(\.modelContext) private var context
@@ -91,6 +92,12 @@ struct ExerciseSection: View {
                     Button("Cancel", role: .cancel) {}
                 } message: {
                     Text("Shown under the exercise name every time you do it.")
+                }
+                .sheet(isPresented: $showsPlates) {
+                    // The next set to do (typed weight, else its placeholder).
+                    let next = sets.firstIndex { !$0.isCompleted } ?? 0
+                    PlateCalculatorSheet(pounds: sets.indices.contains(next)
+                        ? sets[next].weight ?? (next < placeholders.count ? placeholders[next].weight : nil) : nil)
                 }
                 .sheet(isPresented: $replacing) {
                     ExercisePickerView(title: "Replace Exercise", multiple: false) { picked in
@@ -207,6 +214,9 @@ struct ExerciseSection: View {
                             settingsDraft = entry.exercise?.pinnedNote ?? ""
                             editingSettings = true
                         }
+                    }
+                    if entry.exercise?.category == .barbell {
+                        Button("Plate Calculator", systemImage: "circle.grid.2x1") { screen.focus = nil; showsPlates = true }
                     }
                     Button("Replace Exercise", systemImage: "arrow.triangle.2.circlepath") { replacing = true }
                     Button("Set Rest Timer for All Sets", systemImage: "timer") { settingRestForAll = true }

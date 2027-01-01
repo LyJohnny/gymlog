@@ -64,6 +64,10 @@ public struct AppSettings {
         public static let weeklyGoal = "weeklyGoal"
         public static let sound = "timerSound"
         public static let haptics = "timerHaptics"
+        /// "lb" (default) or "kg". Stored weights stay in lb; only display and input convert.
+        public static let weightUnit = "weightUnit"
+        /// "ftin" (default) or "cm".
+        public static let heightUnit = "heightUnit"
     }
 
     public static let defaultValues: [String: Any] = [
