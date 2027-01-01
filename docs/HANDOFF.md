@@ -822,3 +822,40 @@ combined on `launch`, with the verifiers' fixes, plus `launch-kg`.
   - Changing kg/lb during an open workout shows the old unit until reopened.
   - The Hevy importer can put a warm-up on the wrong block when an exercise repeats back to back.
   - The rest alert card can be skipped if Start is tapped within moments of the welcome.
+
+## Build 15: new colour theme, a colour per tab (Claude, 2027-01-01)
+
+Johnny wanted a new look without losing the layout he knows: "it was just the ui wise like the theme i guess i wanted
+to update". Layout changes, a condensed font, a paper "logbook" look and an all-grey theme were all tried in mock-ups or
+on a branch and rejected. What shipped is colour and depth only. Decision record: `docs/PLAN-HEALTH-ACTIVITIES.md`,
+"Design direction". Built by an Opus agent on `theme-iron`, checked by a separate verifier, merged as `b2b1d94`.
+
+- **Base:** graphite `18191B` and chalk text `F1EFEA`. Cards are shaded with a lit top edge and a soft shadow
+  (`cardStyle`); each screen has a glow at the top in its colour (`screenBackground()`).
+- **A colour per tab, live:** Profile and Recap pink `F07FD0`; Start, the workout sheet, the finish screen and the
+  welcome sky `4FA8FF`; History and Exercises indigo `8590FF`. The selected tab's icon and label take the colour.
+  - One palette per colour and a `\.accentPalette` environment value in `App/Theme.swift`; `.accentPalette(_:)` also
+    sets the system tint. Set per tab page in `RootView`, on the root sheets and on the workout sheet.
+  - Views read `Theme.tabAccent`. `Theme.accent` stays as fixed sky for the backup, import and data-settings files,
+    which were not edited, so Settings > Data shows a sky progress bar even when opened from Profile.
+  - Settings takes the colour of the tab it was opened from. Recap is always pink. The workout sheet is always sky.
+  - Widgets, the Live Activity, the watch app and the AccentColor asset are fixed sky.
+- **Ruled out as accents:** violet (same hue as the drop-set purple) and teal or cyan (too close to done green).
+- **Meaning colours:** danger red, warm-up orange and drop-set purple are unchanged. Done green (`34D17A` to `3CCB7F`)
+  and record gold (`FFC233` to `E9B949`) are slightly softer; Johnny said to keep them.
+- **Copy:** the body map line is now "Brighter = more sets" (it said "Brighter blue").
+- **Checks:**
+  - GymCore: "Test run with 378 tests in 55 suites passed".
+  - Verifier: HOLDS. Release simulator build succeeded with the watch app and widgets; no protected file touched.
+  - Scrolling, `Sweep2FrameTests` twice on master and twice on the branch: History list down 26 and 19 slow frames
+    before, 24 and 22 after. No measurable cost from the shadows.
+  - Full UI run on `e7fd10b`: "Executed 179 tests, with 18 tests skipped and 0 failures", TEST SUCCEEDED.
+- `scripts/testflight.sh 15`: "checks OK: build 15", EXPORT SUCCEEDED, "Uploaded GymLog" (5:10 AM ET).
+- **Try on the phone:** widgets, the Live Activity rest bar and the watch in sky; fast tab switching.
+- **Known P3s:**
+  - Settings opened from Profile turns sky if the Start Workout shortcut fires while it is open.
+  - The in-workout exercise card has shading but no drop shadow (List rows clip it).
+  - `Sweep2FrameTests.testWeeksToggle` crashes when the newest three weeks of the test data have no workouts (line
+    72, also on master). It is opt-in and not part of the normal run.
+- **Next:** Apple Health workouts (`docs/PLAN-HEALTH-ACTIVITIES.md`): core logic is on `health-core` (`ea8364f`), the
+  reader and Settings choice are being built on `health`. Not merged.
