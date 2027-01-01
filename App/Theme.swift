@@ -2,10 +2,10 @@ import GymCore
 import SwiftUI
 import UIKit
 
-/// The one accent colour on the graphite base. DEBUG: `-gymlogAccent indigo|green|blue` picks it at launch (preview
-/// of the "Iron + accent" theme); otherwise indigo.
+/// The one accent colour on the graphite base. DEBUG: `-gymlogAccent <case>` picks it at launch (preview of the
+/// "Iron + accent" theme and of per-tab colours: violet/sky/cyan and pink/teal are the tab previews); otherwise indigo.
 enum AccentVariant: String {
-    case indigo, green, blue
+    case indigo, green, blue, violet, sky, cyan, pink, teal
 
     static let current: AccentVariant = {
         #if DEBUG
@@ -21,6 +21,11 @@ enum AccentVariant: String {
         case .indigo: (0x8590FF, 0x96A0FF, 0x33364B, 0xA4ACFF, 0x4E5487, 0x494E7C, 0x5F66AC, 0xBCC2FF)
         case .green: (0x3CCB7F, 0x57D291, 0x264034, 0x3CCB7F, 0x2D6E4D, 0x2C6648, 0x328B5C, 0x94E2B9)
         case .blue: (0x3EA6FF, 0x59B2FF, 0x263A4B, 0x65B8FF, 0x2E5D87, 0x2D577C, 0x3374AC, 0x95CEFF)
+        case .violet: (0xB08CFF, 0xBB9CFF, 0x3B354B, 0xC0A3FF, 0x615287, 0x5A4C7C, 0x7A64AC, 0xD4C0FF)
+        case .sky: (0x4FA8FF, 0x68B4FF, 0x293A4B, 0x72B9FF, 0x365E87, 0x33587C, 0x3E75AC, 0x9ECFFF)
+        case .cyan: (0x45D0E6, 0x5FD7EA, 0x274147, 0x45D0E6, 0x31707B, 0x2F6872, 0x378E9C, 0x99E5F1)
+        case .pink: (0xF07FD0, 0xF291D7, 0x463343, 0xF292D7, 0x7E4C71, 0x744769, 0xA15C8F, 0xF7B9E5)
+        case .teal: (0x3FD0C9, 0x5AD7D1, 0x264142, 0x3FD0C9, 0x2E706E, 0x2D6866, 0x348E8A, 0x95E5E1)
         }
     }
 }
@@ -251,12 +256,12 @@ struct PrimaryButtonStyle: ButtonStyle {
     }
 }
 
-/// `Theme.bg` with the accent at 11% in a wide ellipse at the top, clear by ~40% of the screen height.
+/// `Theme.bg` with the accent at 17% in a wide ellipse (chalk text on its peak >= 10.8:1, textDim >= 4.8:1) at the top, clear by ~40% of the screen height.
 struct ScreenGlow: View {
     var body: some View {
         GeometryReader { geo in
             // Ellipse centred on the top edge: 1.6 x the width, reaching 40% of the height.
-            EllipticalGradient(colors: [Theme.accent.opacity(0.11), Theme.accent.opacity(0)], center: .center,
+            EllipticalGradient(colors: [Theme.accent.opacity(0.17), Theme.accent.opacity(0)], center: .center,
                                startRadiusFraction: 0, endRadiusFraction: 0.5)
                 .frame(width: geo.size.width * 1.6, height: geo.size.height * 0.8)
                 .position(x: geo.size.width / 2, y: 0)
