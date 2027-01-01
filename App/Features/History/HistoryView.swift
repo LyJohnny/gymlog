@@ -207,7 +207,7 @@ struct HistoryView: View {
                         GroupLabel(HistoryFmt.monthHeader(month.date))
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .padding(.vertical, 6)
-                            .background(Theme.bg)
+                            .screenStripBackground()
                     }
                 }
             }
@@ -249,7 +249,7 @@ struct HistoryView: View {
                 if filter != nil {
                     Button("Clear filter") { filter = nil }
                         .appFont(15, .semibold)
-                        .foregroundStyle(Theme.accent)
+                        .foregroundStyle(Theme.tabAccent)
                         .frame(minHeight: 44)
                 }
             }
@@ -324,7 +324,7 @@ struct HistoryView: View {
             .padding(.horizontal, Theme.margin)
             .padding(.bottom, 24)
         }
-        .background(Theme.bg)
+        .screenBackground()
         .navigationTitle(HistoryFmt.cardDate(date))
         .navigationBarTitleDisplayMode(.inline)
     }
@@ -360,6 +360,7 @@ private struct HistoryWeekRow: View {
     let expanded: Bool
     var toggle: () -> Void
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.accentPalette) private var palette
 
     var body: some View {
         let t = week.totals
@@ -388,7 +389,7 @@ private struct HistoryWeekRow: View {
                 }
                 if t.workouts > 0 {
                     // Same tiers as Profile's "This week so far".
-                    MuscleFigureImage(fills: MuscleDiagram.tierFills(week.muscleScores), spacing: 4,
+                    MuscleFigureImage(fills: MuscleDiagram.tierFills(week.muscleScores, palette: palette), spacing: 4,
                                       size: CGSize(width: 80, height: 72))
                         .accessibilityElement()
                         .accessibilityLabel("Muscles that week: \(MuscleDiagram.spoken(scores: week.muscleScores))")
@@ -415,7 +416,7 @@ private struct DotStrip: View {
         HStack(spacing: 4) {
             ForEach(0..<7, id: \.self) { i in
                 Circle()
-                    .fill(days[i] ? Theme.accent : Theme.field)
+                    .fill(days[i] ? AnyShapeStyle(Theme.tabAccent) : AnyShapeStyle(Theme.field))
                     .frame(width: 8, height: 8)
             }
         }

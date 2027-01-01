@@ -32,7 +32,7 @@ struct PausedWorkoutCard: View {
                     .appFont(15, .semibold)
                     .foregroundStyle(Theme.onAccent)
                     .frame(maxWidth: .infinity, minHeight: 40)
-                    .background(Theme.accent, in: Capsule())
+                    .background(Theme.tabAccent, in: Capsule())
                     .accessibilityHidden(true)
             }
             .cardStyle(padding: 16)

@@ -15,9 +15,10 @@ struct WorkoutMuscleStrip: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var showsDetail = false
 
-    static let doneNowColor = Theme.accent
-    static let earlierColor = Theme.heat4
-    static let toDoColor = Theme.muscleSecondary
+    // The workout sheet is always the Start (sky) colour.
+    static let doneNowColor = AccentPalette.sky.accent
+    static let earlierColor = AccentPalette.sky.heat4
+    static let toDoColor = AccentPalette.sky.secondary
 
     /// Opening and closing the figures.
     static let fold = Animation.easeInOut(duration: 0.22)
@@ -244,7 +245,7 @@ private struct WorkoutMusclesSheet: View {
                 }
                 .padding(16)
             }
-            .background(Theme.bg)
+            .screenBackground()
             .navigationTitle("Muscles Today")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { SheetCloseItem { dismiss() } }

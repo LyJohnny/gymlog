@@ -21,17 +21,49 @@ enum CardPart { case top, middle, bottom }
 extension View {
     /// A row of an exercise card in the active workout: card fill, inset from the screen edges, no separators.
     func workoutCardRow(_ part: CardPart) -> some View {
-        let r = Theme.cornerRadius
         let gap = part == .top ? SetColumns.cardMargin : 0
-        let shape = UnevenRoundedRectangle(topLeadingRadius: part == .top ? r : 0, bottomLeadingRadius: part == .bottom ? r : 0,
-                                           bottomTrailingRadius: part == .bottom ? r : 0, topTrailingRadius: part == .top ? r : 0,
-                                           style: .continuous)
         return self
             .padding(.top, gap)
             .listRowInsets(EdgeInsets(top: 0, leading: SetColumns.cardMargin, bottom: 0, trailing: SetColumns.cardMargin))
             .listRowSeparator(.hidden)
-            .listRowBackground(shape.fill(Theme.card).padding(.horizontal, SetColumns.cardMargin).padding(.top, gap))
+            .listRowBackground(WorkoutCardPiece(part: part).padding(.horizontal, SetColumns.cardMargin).padding(.top, gap))
             .buttonStyle(.borderless)
+    }
+}
+
+/// One row's share of an exercise card, with the same depth as `cardStyle` split over the rows (a row can't know the
+/// card's height): the top row lightens from the card colour to `cardTop` with the lit edge, the bottom row darkens
+/// to `cardBottom`, middle rows are the plain card with faint side edges.
+private struct WorkoutCardPiece: View {
+    let part: CardPart
+
+    var body: some View {
+        let r = Theme.cornerRadius
+        let shape = UnevenRoundedRectangle(topLeadingRadius: part == .top ? r : 0, bottomLeadingRadius: part == .bottom ? r : 0,
+                                           bottomTrailingRadius: part == .bottom ? r : 0, topTrailingRadius: part == .top ? r : 0,
+                                           style: .continuous)
+        let (fill, edge): ([Color], [Color]) = switch part {
+        case .top: ([Theme.cardTop, Theme.card], [.white.opacity(0.09), .white.opacity(0.04)])
+        case .middle: ([Theme.card, Theme.card], [.white.opacity(0.04), .white.opacity(0.03)])
+        case .bottom: ([Theme.card, Theme.cardBottom], [.white.opacity(0.03), .white.opacity(0.02)])
+        }
+        shape.fill(LinearGradient(colors: fill, startPoint: .top, endPoint: .bottom))
+            .overlay {
+                // Middle rows: only the side edges (a full outline would draw lines between rows).
+                if part == .middle {
+                    HStack {
+                        Rectangle().fill(edge[0]).frame(width: 1)
+                        Spacer(minLength: 0)
+                        Rectangle().fill(edge[0]).frame(width: 1)
+                    }
+                } else {
+                    shape.strokeBorder(LinearGradient(colors: edge, startPoint: .top, endPoint: .bottom), lineWidth: 1)
+                        .mask(alignment: part == .top ? .top : .bottom) {
+                            // Drop the stroke's seam along the edge that joins the next row.
+                            Rectangle().padding(part == .top ? .bottom : .top, 1)
+                        }
+                }
+            }
     }
 }
 
@@ -421,14 +453,14 @@ struct SetRow: View {
                     .foregroundStyle(Theme.text)
                     .frame(width: SetColumns.pill, height: 30)
                 if let rpe {
-                    Text("@\(Fmt.plain(rpe))").appFont(9, .bold).foregroundStyle(set.isCompleted ? Theme.doneAccent : Theme.accent).padding(2)
+                    Text("@\(Fmt.plain(rpe))").appFont(9, .bold).foregroundStyle(set.isCompleted ? Theme.doneAccent : Theme.tabAccent).padding(2)
                 }
             }
             .background(set.isCompleted && !focused ? .clear : Theme.field, in: RoundedRectangle(cornerRadius: Theme.fieldRadius, style: .continuous))
             // The reference's focus ring fades out over ~150 ms when the set is ticked.
             // (the field stays focused until the rest takes over a moment later, but its ring goes with the tick).
             .overlay(RoundedRectangle(cornerRadius: Theme.fieldRadius, style: .continuous)
-                .stroke(focused && !set.isCompleted ? Theme.accent : .clear, lineWidth: 2)
+                .stroke(focused && !set.isCompleted ? AnyShapeStyle(Theme.tabAccent) : AnyShapeStyle(Color.clear), lineWidth: 2)
                 .animation(reduceMotion ? nil : Motion.fade, value: focused && !set.isCompleted))
             .frame(height: 44)
             .contentShape(Rectangle())
@@ -539,9 +571,9 @@ struct RestBar: View {
             GeometryReader { geo in
                 let fill = geo.size.width * progress
                 ZStack(alignment: .leading) {
-                    Theme.accentTrack
-                    label.foregroundStyle(Theme.accent).frame(maxWidth: .infinity, maxHeight: .infinity)
-                    Theme.accent.frame(width: fill)
+                    Rectangle().fill(Theme.accentTrack)
+                    label.foregroundStyle(Theme.tabAccent).frame(maxWidth: .infinity, maxHeight: .infinity)
+                    Rectangle().fill(Theme.tabAccent).frame(width: fill)
                     label.foregroundStyle(Theme.onAccent).frame(width: geo.size.width, height: geo.size.height)
                         .mask(alignment: .leading) { Rectangle().frame(width: fill) }
                 }

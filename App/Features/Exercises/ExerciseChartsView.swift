@@ -112,11 +112,11 @@ private struct ProgressChart: View {
         return Chart {
             ForEach(values, id: \.0) { date, value in
                 LineMark(x: .value("Date", date), y: .value(title, value))
-                    .foregroundStyle(Theme.accent.opacity(picked == nil ? 1 : 0.45))
+                    .foregroundStyle(Theme.tabAccent.opacity(picked == nil ? 1 : 0.45))
                     .lineStyle(StrokeStyle(lineWidth: 2.5, lineCap: .round, lineJoin: .round))
                     .interpolationMethod(.linear)
                 PointMark(x: .value("Date", date), y: .value(title, value))
-                    .foregroundStyle(Theme.accent.opacity(picked == nil ? 1 : 0.45))
+                    .foregroundStyle(Theme.tabAccent.opacity(picked == nil ? 1 : 0.45))
                     .symbolSize(values.count > 60 ? 14 : 30)
             }
             if let picked {
@@ -124,7 +124,7 @@ private struct ProgressChart: View {
                     .foregroundStyle(Theme.textDim.opacity(0.6))
                     .lineStyle(StrokeStyle(lineWidth: 1))
                 PointMark(x: .value("Date", picked.0), y: .value(title, picked.1))
-                    .foregroundStyle(Theme.accent)
+                    .foregroundStyle(Theme.tabAccent)
                     .symbolSize(110)
             }
         }

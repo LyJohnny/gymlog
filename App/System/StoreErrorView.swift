@@ -42,7 +42,7 @@ struct StoreErrorView: View {
             }
             .padding(24)
         }
-        .background(Theme.bg)
+        .screenBackground()
         .accessibilityIdentifier("storeErrorView")
     }
 }
@@ -215,7 +215,7 @@ struct SaveErrorBanner: View {
                 if notice == .gaveUp {
                     Button("Retry") { failures.retryNow() }
                         .appFont(15, .semibold)
-                        .foregroundStyle(Theme.accent)
+                        .foregroundStyle(Theme.tabAccent)
                         .frame(minWidth: 44, minHeight: 44)
                         .contentShape(Rectangle())
                         .padding(.vertical, -10)

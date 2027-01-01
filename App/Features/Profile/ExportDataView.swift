@@ -65,7 +65,7 @@ struct ExportDataView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(Theme.margin)
             }
-            .background(Theme.bg)
+            .screenBackground()
             .navigationTitle("Export data")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { SheetCloseItem { dismiss() } }

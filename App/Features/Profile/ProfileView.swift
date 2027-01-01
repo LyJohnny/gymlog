@@ -46,6 +46,7 @@ enum ProfileRoute: Hashable {
 }
 
 struct ProfileView: View {
+    @Environment(\.accentPalette) private var palette
     @Environment(\.modelContext) private var context
     @Environment(WorkoutSession.self) private var session
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -300,7 +301,7 @@ struct ProfileView: View {
                         Text(row.bodyPart.displayName).font(.subheadline).foregroundStyle(Theme.text)
                             .frame(minWidth: typeSize.isAccessibilitySize ? nil : partLabelWidth, alignment: .leading)
                         HStack(spacing: 8) {
-                            MeterBar(fraction: Double(row.sets) / scale, color: Theme.accent, height: 10)
+                            MeterBar(fraction: Double(row.sets) / scale, color: palette.accent, height: 10)
                             Text("\(row.sets)").font(.subheadline.monospacedDigit())
                                 .foregroundStyle(row.sets == 0 ? Theme.textDim : Theme.text)
                                 .frame(minWidth: 30, alignment: .trailing)
@@ -469,6 +470,7 @@ private struct MeterBar: View {
 
 /// "Muscles this week": counted sets per body part this week vs the 4-week average.
 private struct MusclesSection: View {
+    @Environment(\.accentPalette) private var palette
     let rows: [BodyPartSets]
     let scores: [MuscleRegion: Double]
 
@@ -492,14 +494,14 @@ private struct MusclesSection: View {
                             Text("avg \(Self.avg(row.average))").font(.caption.monospacedDigit()).foregroundStyle(Theme.textDim)
                                 .frame(minWidth: 52, alignment: .trailing)
                         }
-                        MeterBar(fraction: Double(row.thisWeek) / scale, color: Theme.accent, height: 10)
+                        MeterBar(fraction: Double(row.thisWeek) / scale, color: palette.accent, height: 10)
                         MeterBar(fraction: row.average / scale, color: Theme.chartSecondary, height: 4)
                     }
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel("\(row.bodyPart.displayName): \(row.thisWeek) sets this week, 4-week average \(Self.avg(row.average))")
                 }
                 HStack(spacing: 14) {
-                    Legend(color: Theme.accent, text: "This week")
+                    Legend(color: palette.accent, text: "This week")
                     Legend(color: Theme.chartSecondary, text: "Avg of last 4 weeks")
                 }
                 .padding(.top, 2)
@@ -526,12 +528,13 @@ private struct MusclesSection: View {
 /// three tiers, plus a legend and the main groups not hit yet. Logic in `MuscleCoverage`.
 private struct WeekMuscleDiagram: View {
     let scores: [MuscleRegion: Double]
+    @Environment(\.accentPalette) private var palette
 
-    static let tierColors = MuscleDiagram.tierColors
     private static let tierLabels = MuscleDiagram.tierLabels
 
     var body: some View {
-        let fills = MuscleDiagram.tierFills(scores)
+        let fills = MuscleDiagram.tierFills(scores, palette: palette)
+        let tierColors = MuscleDiagram.tierColors(palette)
         let missing = MuscleCoverage.notHit(scores)
         VStack(alignment: .leading, spacing: 10) {
             Text("This week so far").font(.subheadline.weight(.semibold))
@@ -546,7 +549,7 @@ private struct WeekMuscleDiagram: View {
             HStack(spacing: 12) {
                 ForEach(0..<4, id: \.self) { tier in
                     HStack(spacing: 5) {
-                        RoundedRectangle(cornerRadius: 3).fill(Self.tierColors[tier]).frame(width: 12, height: 12)
+                        RoundedRectangle(cornerRadius: 3).fill(tierColors[tier]).frame(width: 12, height: 12)
                         Text(Self.tierLabels[tier]).font(.caption).foregroundStyle(Theme.textDim)
                     }
                 }
@@ -644,7 +647,7 @@ struct HeightSheet: View {
             .pickerStyle(.wheel)
             .padding(.horizontal, 16)
             .frame(maxHeight: .infinity)
-            .background(Theme.bg)
+            .screenBackground()
             .navigationTitle("Height")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

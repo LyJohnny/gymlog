@@ -2,38 +2,93 @@ import GymCore
 import SwiftUI
 import UIKit
 
-/// The one accent colour on the graphite base. DEBUG: `-gymlogAccent <case>` picks it at launch (preview of the
-/// "Iron + accent" theme and of per-tab colours: violet/sky/cyan and pink/teal are the tab previews); otherwise indigo.
-enum AccentVariant: String {
-    case indigo, green, blue, violet, sky, cyan, pink, teal
+/// One accent colour and the shades derived from it. Each tab has its own (`AppTab.palette`), handed down through
+/// the environment (`\.accentPalette`); views read it through the `Theme.accent...` styles below, which resolve
+/// against the environment, or read the palette directly where a plain `Color` is needed.
+/// Contrast (chalk/graphite base): accent on card / field, dark text on accent: sky 6.4 / 5.6 / 7.0,
+/// pink 6.6 / 5.8 / 7.3, indigo 5.6 / 4.9 / 6.2. doneAccent on goodRow >= 4.6:1.
+struct AccentPalette: Equatable, Sendable {
+    let accentHex: UInt32
+    /// Lighter top of accent fills (primary buttons).
+    let topHex: UInt32
+    /// accentTint: 18% over card.
+    let tintHex: UInt32
+    /// doneAccent: readable on a completed row.
+    let doneHex: UInt32
+    /// muscleSecondary: 45% over card.
+    let secondaryHex: UInt32
+    /// Muscle load ramp: 40%, 62% over card, then the accent, then accent + 45% white.
+    let heat1Hex: UInt32
+    let heat2Hex: UInt32
+    let heat4Hex: UInt32
 
-    static let current: AccentVariant = {
-        #if DEBUG
-        if let v = UserDefaults.standard.string(forKey: "gymlogAccent").flatMap(AccentVariant.init) { return v }
-        #endif
-        return .indigo
-    }()
+    var accent: Color { Color(hex: accentHex) }
+    var top: Color { Color(hex: topHex) }
+    var tint: Color { Color(hex: tintHex) }
+    var done: Color { Color(hex: doneHex) }
+    var secondary: Color { Color(hex: secondaryHex) }
+    var heat1: Color { Color(hex: heat1Hex) }
+    var heat2: Color { Color(hex: heat2Hex) }
+    var heat4: Color { Color(hex: heat4Hex) }
+    /// Chart bars: accent, full at the top to 65% at the bottom (per bar).
+    var barFill: LinearGradient { LinearGradient(colors: [accent, accent.opacity(0.65)], startPoint: .top, endPoint: .bottom) }
 
-    /// accent, lighter top of accent fills, accentTint (18% over card), doneAccent (>= 4.6:1 on goodRow),
-    /// muscleSecondary (45% over card), heat1 (40%), heat2 (62%), heat4 (accent + 45% white).
-    var hex: (accent: UInt32, top: UInt32, tint: UInt32, done: UInt32, secondary: UInt32, heat1: UInt32, heat2: UInt32, heat4: UInt32) {
+    /// Start, the workout sheet, first launch; also the widgets, Live Activity and watch (fixed there).
+    static let sky = AccentPalette(accentHex: 0x4FA8FF, topHex: 0x68B4FF, tintHex: 0x293A4B, doneHex: 0x72B9FF,
+                                   secondaryHex: 0x365E87, heat1Hex: 0x33587C, heat2Hex: 0x3E75AC, heat4Hex: 0x9ECFFF)
+    /// Profile and Recap.
+    static let pink = AccentPalette(accentHex: 0xF07FD0, topHex: 0xF291D7, tintHex: 0x463343, doneHex: 0xF292D7,
+                                    secondaryHex: 0x7E4C71, heat1Hex: 0x744769, heat2Hex: 0xA15C8F, heat4Hex: 0xF7B9E5)
+    /// History and Exercises.
+    static let indigo = AccentPalette(accentHex: 0x8590FF, topHex: 0x96A0FF, tintHex: 0x33364B, doneHex: 0xA4ACFF,
+                                      secondaryHex: 0x4E5487, heat1Hex: 0x494E7C, heat2Hex: 0x5F66AC, heat4Hex: 0xBCC2FF)
+}
+
+extension EnvironmentValues {
+    /// The accent of the screen a view is on (set per tab page, on root sheets and on the workout sheet).
+    @Entry var accentPalette: AccentPalette = .sky
+}
+
+extension AppTab {
+    var palette: AccentPalette {
         switch self {
-        case .indigo: (0x8590FF, 0x96A0FF, 0x33364B, 0xA4ACFF, 0x4E5487, 0x494E7C, 0x5F66AC, 0xBCC2FF)
-        case .green: (0x3CCB7F, 0x57D291, 0x264034, 0x3CCB7F, 0x2D6E4D, 0x2C6648, 0x328B5C, 0x94E2B9)
-        case .blue: (0x3EA6FF, 0x59B2FF, 0x263A4B, 0x65B8FF, 0x2E5D87, 0x2D577C, 0x3374AC, 0x95CEFF)
-        case .violet: (0xB08CFF, 0xBB9CFF, 0x3B354B, 0xC0A3FF, 0x615287, 0x5A4C7C, 0x7A64AC, 0xD4C0FF)
-        case .sky: (0x4FA8FF, 0x68B4FF, 0x293A4B, 0x72B9FF, 0x365E87, 0x33587C, 0x3E75AC, 0x9ECFFF)
-        case .cyan: (0x45D0E6, 0x5FD7EA, 0x274147, 0x45D0E6, 0x31707B, 0x2F6872, 0x378E9C, 0x99E5F1)
-        case .pink: (0xF07FD0, 0xF291D7, 0x463343, 0xF292D7, 0x7E4C71, 0x744769, 0xA15C8F, 0xF7B9E5)
-        case .teal: (0x3FD0C9, 0x5AD7D1, 0x264142, 0x3FD0C9, 0x2E706E, 0x2D6866, 0x348E8A, 0x95E5E1)
+        case .profile: .pink
+        case .start: .sky
+        case .history, .exercises: .indigo
         }
     }
+}
+
+extension View {
+    /// Sets the accent for this subtree: the palette and the system tint (alerts, menus, toggles, cursors).
+    func accentPalette(_ palette: AccentPalette) -> some View {
+        environment(\.accentPalette, palette).tint(palette.accent)
+    }
+}
+
+/// A shape style that resolves to one shade of the current `accentPalette`.
+struct AccentStyle: ShapeStyle {
+    enum Shade: Sendable { case accent, tint, done }
+    let shade: Shade
+
+    func resolve(in environment: EnvironmentValues) -> Color {
+        let p = environment.accentPalette
+        return switch shade {
+        case .accent: p.accent
+        case .tint: p.tint
+        case .done: p.done
+        }
+    }
+}
+
+/// Chart bars in the current accent (see `AccentPalette.barFill`).
+struct AccentBarStyle: ShapeStyle {
+    func resolve(in environment: EnvironmentValues) -> LinearGradient { environment.accentPalette.barFill }
 }
 
 /// Colour tokens ("Iron + accent": graphite and chalk with ONE accent colour for actions, progress, charts and the
 /// muscle figures; chalk for selection and text; green done, gold record, red danger). Dark only.
 enum Theme {
-    private static let a = AccentVariant.current.hex
     static let bg = Color(hex: 0x18191B)
     /// Card / raised surface (template cards, exercise cards in a workout, history cards).
     static let card = Color(hex: 0x212224)
@@ -48,15 +103,16 @@ enum Theme {
     static let textDim = Color(hex: 0xA3A29D)
     /// The "Previous" column. Same as textDim: anything dimmer drops under 4.5:1 on a completed row.
     static let textFaint = textDim
-    /// indigo 8590FF: 5.6:1 on card, 5.2:1 on cardTop, 4.9:1 on field. green 3CCB7F: 7.6 / 7.1 / 6.7. blue 3EA6FF: 6.1 / 5.7 / 5.4.
-    static let accent = Color(hex: a.accent)
-    /// Top of accent fills (primary buttons, chart bars).
-    static let accentTop = Color(hex: a.top)
+    /// The current screen's accent (`AccentPalette`, from the environment): use this one.
+    static let tabAccent = AccentStyle(shade: .accent)
+    /// Fixed sky accent for the few screens outside any tab's palette that need a plain `Color` (first launch,
+    /// backup restore, data import progress).
+    static let accent = AccentPalette.sky.accent
     /// Quiet filled buttons, chips, the rest line under an unchecked set.
-    static let accentTint = Color(hex: a.tint)
+    static let accentTint = AccentStyle(shade: .tint)
     /// Unfilled part of the running rest bar.
     static let accentTrack = accentTint
-    /// Text/icons on solid accent: indigo 6.2:1, green 8.4:1, blue 6.8:1 (more on the lighter top).
+    /// Text/icons on solid accent, every palette (>= 6.2:1, more on the lighter top).
     static let onAccent = Color(hex: 0x18191B)
     static let good = Color(hex: 0x3CCB7F)
     /// Completed set row fill. Pass 10: brighter (was #12301F, easy to miss next to the reference's done rows); 1.6:1
@@ -64,11 +120,11 @@ enum Theme {
     static let goodRow = Color(hex: 0x214B36)
     /// Rest line under a completed set.
     static let goodLine = Color(hex: 0x2F7A52)
-    /// On a completed row (goodRow): the "Previous" column (5.0:1), drop / failure letters (5.3 / 4.8:1), RPE tag (doneAccent: indigo 4.7, green 4.7, blue 4.6:1).
+    /// On a completed row (goodRow): the "Previous" column (5.0:1), drop / failure letters (5.3 / 4.8:1), RPE tag (doneAccent, >= 4.6:1).
     static let doneFaint = Color(hex: 0xA9BDB2)
     static let doneDrop = Color(hex: 0xCDB0FF)
     static let doneFailure = Color(hex: 0xFF9A90)
-    static let doneAccent = Color(hex: a.done)
+    static let doneAccent = AccentStyle(shade: .done)
     /// Text/icons on solid good (8.2:1).
     static let onGood = Color(hex: 0x06210F)
     static let danger = Color(hex: 0xFF5A52)
@@ -90,15 +146,8 @@ enum Theme {
     static let barIdle = Color(hex: 0x46484B)
     /// Body silhouette in muscle diagrams.
     static let muscleBase = field
-    /// Secondary muscles (accent at 45% over card, as a solid).
-    static let muscleSecondary = Color(hex: a.secondary)
-    /// Muscle load ramp, dim accent to pale accent (weekly tiers use heat1, heat2, heat3).
-    static let heat1 = Color(hex: a.heat1)
-    static let heat2 = Color(hex: a.heat2)
-    static let heat3 = accent
-    static let heat4 = Color(hex: a.heat4)
     /// Chart bars: accent, full at the top to 65% at the bottom (per bar).
-    static let barFill = LinearGradient(colors: [accent, accent.opacity(0.65)], startPoint: .top, endPoint: .bottom)
+    static let barFill = AccentBarStyle()
 
     /// Containers (cards).
     static let cornerRadius: CGFloat = 20
@@ -137,7 +186,12 @@ extension View {
 
     /// Root screens and the workout sheet: the app background with a faint glow of the accent at the top.
     func screenBackground() -> some View {
-        background { ScreenGlow() }
+        background { ScreenGlow().ignoresSafeArea() }
+    }
+
+    /// Sticky headers and other opaque strips over a `screenBackground()`: the same background, glow lined up.
+    func screenStripBackground() -> some View {
+        background { ScreenGlow(screenAligned: true) }
     }
 
     /// The one inset-field style (text fields, search, notes): field fill, 10 pt corners.
@@ -232,7 +286,7 @@ struct PrimaryButtonStyle: ButtonStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         let (fg, bg): (Color, Color) = switch kind {
-        case .accent: (Theme.onAccent, Theme.accent)
+        case .accent: (Theme.onAccent, .clear) // drawn below in the current accent
         case .good: (Theme.onGood, Theme.good)
         case .danger: (Theme.danger, Theme.dangerBg)
         case .tint, .neutral: (Theme.text, Theme.field)
@@ -245,8 +299,7 @@ struct PrimaryButtonStyle: ButtonStyle {
             .padding(.horizontal, fullWidth ? 16 : 20)
             .background {
                 if kind == .accent {
-                    Capsule().fill(LinearGradient(colors: [Theme.accentTop, Theme.accent], startPoint: .top, endPoint: .bottom))
-                        .shadow(color: Theme.accent.opacity(0.3), radius: 10, y: 4)
+                    AccentCapsule()
                 } else {
                     Capsule().fill(bg)
                 }
@@ -256,20 +309,41 @@ struct PrimaryButtonStyle: ButtonStyle {
     }
 }
 
-/// `Theme.bg` with the accent at 17% in a wide ellipse (chalk text on its peak >= 10.8:1, textDim >= 4.8:1) at the top, clear by ~40% of the screen height.
+/// The accent fill of primary buttons: a slight gradient from the lighter top and a soft accent glow.
+private struct AccentCapsule: View {
+    @Environment(\.accentPalette) private var palette
+    var body: some View {
+        Capsule().fill(LinearGradient(colors: [palette.top, palette.accent], startPoint: .top, endPoint: .bottom))
+            .shadow(color: palette.accent.opacity(0.3), radius: 10, y: 4)
+    }
+}
+
+/// `Theme.bg` with the accent at 17% in a wide ellipse (chalk text on its peak >= 10.8:1, textDim >= 4.8:1) at the top,
+/// clear by ~40% of the screen height. `screenAligned`: for opaque strips over a screen background (sticky headers), the
+/// glow is placed by the window, so the strip continues the screen's glow instead of cutting a hard line through it.
 struct ScreenGlow: View {
+    var screenAligned = false
+    @Environment(\.accentPalette) private var palette
+
     var body: some View {
         GeometryReader { geo in
+            let frame = geo.frame(in: .global)
+            let screen = screenAligned ? Self.windowSize ?? geo.size : geo.size
+            let origin = screenAligned ? CGPoint(x: -frame.minX, y: -frame.minY) : .zero
             // Ellipse centred on the top edge: 1.6 x the width, reaching 40% of the height.
-            EllipticalGradient(colors: [Theme.accent.opacity(0.17), Theme.accent.opacity(0)], center: .center,
+            EllipticalGradient(colors: [palette.accent.opacity(0.17), palette.accent.opacity(0)], center: .center,
                                startRadiusFraction: 0, endRadiusFraction: 0.5)
-                .frame(width: geo.size.width * 1.6, height: geo.size.height * 0.8)
-                .position(x: geo.size.width / 2, y: 0)
+                .frame(width: screen.width * 1.6, height: screen.height * 0.8)
+                .position(x: origin.x + screen.width / 2, y: origin.y)
         }
         .background(Theme.bg)
-        .ignoresSafeArea()
+        .clipped()
         .allowsHitTesting(false)
         .accessibilityHidden(true)
+    }
+
+    private static var windowSize: CGSize? {
+        (UIApplication.shared.connectedScenes.first { $0 is UIWindowScene } as? UIWindowScene)?.effectiveGeometry.coordinateSpace.bounds.size
     }
 }
 

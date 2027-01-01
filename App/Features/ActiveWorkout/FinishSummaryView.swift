@@ -101,7 +101,7 @@ struct FinishSummaryView: View {
         // Stars on every finish, across the whole screen but behind the words, numbers and cards, and dimmed behind the
         // name and big numbers once those are in, so the summary can be read from the start.
         .background { if !reduceMotion { StarBurst(record: prCount > 0, quiet: heroFrame) } }
-        .background(Theme.bg)
+        .screenBackground()
         .onAppear {
             askUpdate = summary.wouldUpdateTemplate && !summary.templateUpdated
             withAnimation(reduceMotion ? nil : .cardPop, completionCriteria: .removed) { shown = true } completion: { settled = true }

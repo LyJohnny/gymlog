@@ -72,6 +72,7 @@ struct RecapPicture: Transferable {
             .environment(\.dynamicTypeSize, .large)
             .environment(\.colorScheme, .dark)
             .environment(\.displayScale, 3)
+            .accentPalette(.pink) // rendered outside the view tree: Recap's colour set here
         let renderer = ImageRenderer(content: view)
         renderer.scale = 3
         renderer.isOpaque = true

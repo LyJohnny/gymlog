@@ -24,7 +24,7 @@ struct GymLogApp: App {
                 }
             }
             .preferredColorScheme(.dark)
-            .tint(Theme.accent)
+            .accentPalette(.sky)
         }
     }
 }

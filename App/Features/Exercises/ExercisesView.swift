@@ -8,6 +8,7 @@ struct ExercisesView: View {
     @Environment(\.modelContext) private var context
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.displayScale) private var displayScale
+    @Environment(\.accentPalette) private var palette
     @Query(sort: \Exercise.name) private var exercises: [Exercise]
     @State private var path: [Exercise] = []
     @State private var search = ""
@@ -51,22 +52,22 @@ struct ExercisesView: View {
             let showIndex = letters.count > 1 && !searchFocused && !typeSize.isAccessibilitySize
             List {
                 SearchField(prompt: "Search exercises", text: $search, focused: $searchFocused)
-                .listRowBackground(Theme.bg)
+                .listRowBackground(Color.clear)
                 .listRowSeparator(.hidden)
                 .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 4, trailing: 16))
                 PillPicker(selection: mode, items: ExerciseListMode.allCases.map { ($0, $0.title) })
-                    .listRowBackground(Theme.bg)
+                    .listRowBackground(Color.clear)
                     .listRowSeparator(.hidden)
                 if mode.wrappedValue != .az, search.isEmpty, sections.count > 1 {
                     jumpRow(sections, proxy: proxy)
-                        .listRowBackground(Theme.bg)
+                        .listRowBackground(Color.clear)
                         .listRowSeparator(.hidden)
                         .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 4, trailing: 0))
                 }
                 if sections.isEmpty {
                     Text(exercises.isEmpty ? "No exercises yet." : "No exercises match \"\(search)\".")
                         .foregroundStyle(Theme.textDim)
-                        .listRowBackground(Theme.bg)
+                        .listRowBackground(Color.clear)
                 }
                 ForEach(sections, id: \.id) { section in
                     if let title = section.title {
@@ -116,7 +117,7 @@ struct ExercisesView: View {
                 Text(blockedMessage)
             }
             .task(id: exercises.count) {
-                ExerciseThumb.prepare(exercises, scale: displayScale)
+                ExerciseThumb.prepare(exercises, scale: displayScale, palette: palette)
                 await loadCounts()
             }
             .onTabShown { await loadCounts() }
@@ -140,7 +141,7 @@ struct ExercisesView: View {
         }
         .padding(.horizontal, 16)
         .frame(minHeight: 36)
-        .background(Theme.bg)
+        .screenStripBackground()
         .listRowInsets(EdgeInsets())
         .accessibilityElement()
         .accessibilityLabel(count.map { "\(title), \(HistoryFmt.plural($0, "exercise"))" } ?? title)
@@ -150,13 +151,13 @@ struct ExercisesView: View {
     private func rows(_ items: [Exercise], showIndex: Bool) -> some View {
         ForEach(items) { exercise in
             NavigationLink(value: exercise) { row(exercise) }
-                .listRowBackground(Theme.bg)
+                .listRowBackground(Color.clear)
                 .navigationLinkIndicatorVisibility(.hidden)
                 .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: showIndex ? ExerciseIndexStrip.lane : 16))
                 .listRowSeparatorTint(Theme.cardBorder)
                 .swipeActions {
                     Button("Delete", systemImage: "trash") { requestDelete(exercise) }.tint(Theme.danger)
-                    Button("Edit", systemImage: "pencil") { editing = exercise }.tint(Theme.accent)
+                    Button("Edit", systemImage: "pencil") { editing = exercise }.tint(Theme.tabAccent)
                 }
                 .contextMenu {
                     Button("Edit", systemImage: "pencil") { editing = exercise }

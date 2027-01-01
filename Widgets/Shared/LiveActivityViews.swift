@@ -14,8 +14,8 @@ enum WidgetColors {
     static let border = hex(0x303234)
     static let text = hex(0xF1EFEA)
     static let textDim = hex(0xA3A29D)
-    static let accent = hex(0x8590FF)
-    static let accentTint = hex(0x33364B)
+    static let accent = hex(0x4FA8FF) // the workout (sky) accent, fixed
+    static let accentTint = hex(0x293A4B)
     static let onAccent = hex(0x18191B)
     static let good = hex(0x3CCB7F)
     static let onGood = hex(0x06210F)

@@ -7,7 +7,7 @@ enum WatchTheme {
     static let fieldBorder = Color(hex: 0x303234)
     static let text = Color(hex: 0xF1EFEA)
     static let textDim = Color(hex: 0xA3A29D)
-    static let accent = Color(hex: 0x8590FF)
+    static let accent = Color(hex: 0x4FA8FF)
     static let good = Color(hex: 0x3CCB7F)
     static let goodRow = Color(hex: 0x214B36)
     /// Dim text on a completed row (textDim is too dark on goodRow).

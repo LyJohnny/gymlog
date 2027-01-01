@@ -50,7 +50,7 @@ struct ExerciseDetailView: View {
                 .padding(16)
             }
         }
-        .background(Theme.bg)
+        .screenBackground()
         .navigationTitle(exercise.name)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {

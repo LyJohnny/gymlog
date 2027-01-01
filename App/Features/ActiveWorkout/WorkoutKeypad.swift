@@ -63,7 +63,7 @@ struct WorkoutKeypad: View {
                         .font(.system(size: 18, weight: .semibold))
                         .foregroundStyle(Theme.onAccent)
                         .frame(width: sideKeyWidth, height: keyHeight)
-                        .background(Theme.accent, in: RoundedRectangle(cornerRadius: Theme.controlRadius, style: .continuous))
+                        .background(Theme.tabAccent, in: RoundedRectangle(cornerRadius: Theme.controlRadius, style: .continuous))
                 }
                     .accessibilityIdentifier("key-next")
             }
@@ -76,12 +76,12 @@ struct WorkoutKeypad: View {
                 Button { screen.showsRPE = false } label: {
                     Label("Back", systemImage: "chevron.left").frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
                 }
-                .foregroundStyle(Theme.accent)
+                .foregroundStyle(Theme.tabAccent)
                 Spacer()
                 Text("RPE").font(.headline)
                 Spacer()
                 Button { setRPE(nil) } label: { Text("Clear").frame(minWidth: 44, minHeight: 44).contentShape(Rectangle()) }
-                    .foregroundStyle(Theme.accent)
+                    .foregroundStyle(Theme.tabAccent)
                     .accessibilityLabel("Clear RPE")
             }
             .frame(height: 44)
@@ -92,7 +92,7 @@ struct WorkoutKeypad: View {
                             .font(.system(size: 17, weight: .semibold))
                             .foregroundStyle(focusedSet?.rpe == value ? Theme.onAccent : Theme.text)
                             .frame(maxWidth: .infinity, minHeight: keyHeight)
-                            .background(focusedSet?.rpe == value ? Theme.accent : Theme.field, in: RoundedRectangle(cornerRadius: Theme.controlRadius, style: .continuous))
+                            .background(focusedSet?.rpe == value ? AnyShapeStyle(Theme.tabAccent) : AnyShapeStyle(Theme.field), in: RoundedRectangle(cornerRadius: Theme.controlRadius, style: .continuous))
                     }
                     .accessibilityAddTraits(focusedSet?.rpe == value ? .isSelected : [])
                 }
@@ -215,6 +215,7 @@ private struct MinusPlusKey: View {
 /// Rest timer controls shown in place of the keypad: big Pause/Resume circle, "- +" (15 s), Reset, Skip. When not
 /// resting (opened from the header button) it offers quick durations instead.
 struct TimerPanel: View {
+    @Environment(\.accentPalette) private var palette
     @Environment(WorkoutSession.self) private var session
     @Environment(\.scenePhase) private var scenePhase
     let screen: WorkoutScreenState
@@ -255,7 +256,7 @@ struct TimerPanel: View {
                     Button { session.skipRest() } label: {
                         Text("Skip").font(.system(size: 18, weight: .semibold)).foregroundStyle(Theme.onAccent)
                             .frame(width: sideKeyWidth, height: keyHeight)
-                            .background(Theme.accent, in: RoundedRectangle(cornerRadius: Theme.controlRadius, style: .continuous))
+                            .background(Theme.tabAccent, in: RoundedRectangle(cornerRadius: Theme.controlRadius, style: .continuous))
                     }
                     .accessibilityLabel("Skip rest")
                     .accessibilityIdentifier("timer-skip")
@@ -302,7 +303,7 @@ struct TimerPanel: View {
                         .numberFont(44)
                         .foregroundStyle(Theme.text)
                         .heroNumber()
-                    Overline(timer.isPaused ? "Resume" : "Pause", color: timer.isPaused ? Theme.accent : Theme.textDim)
+                    Overline(timer.isPaused ? "Resume" : "Pause", color: timer.isPaused ? palette.accent : Theme.textDim)
                 }
                 .padding(.horizontal, 16)
             }
@@ -344,7 +345,7 @@ private struct RestRing: View {
         TimelineView(.periodic(from: .now, by: 0.1)) { context in
             Circle()
                 .trim(from: 0, to: timer.progress(at: context.date))
-                .stroke(Theme.accent, style: StrokeStyle(lineWidth: 6, lineCap: .round))
+                .stroke(Theme.tabAccent, style: StrokeStyle(lineWidth: 6, lineCap: .round))
                 .rotationEffect(.degrees(-90))
                 .padding(3)
         }

@@ -251,7 +251,7 @@ enum HistoryDebug {
             let root: AnyView = history.contains(screen) ? AnyView(HistoryView(debugScreen: screen))
                                                          : AnyView(ExercisesView(debugScreen: screen))
             let host = UIHostingController(rootView: root.modelContainer(container).environment(session)
-                .preferredColorScheme(.dark).tint(Theme.accent))
+                .preferredColorScheme(.dark).accentPalette(.indigo))
             let w = UIWindow(windowScene: scene)
             w.rootViewController = host
             w.windowLevel = .normal + 1

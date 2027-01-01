@@ -26,7 +26,7 @@ struct WelcomeView: View {
                 Spacer()
                 if (importProgress == nil && importResult == nil) || importFailed {
                     Button("Skip", action: done)
-                        .appFont(17, .semibold).foregroundStyle(Theme.accent)
+                        .appFont(17, .semibold).foregroundStyle(Theme.tabAccent)
                         .frame(minWidth: 44, minHeight: 44)
                         .accessibilityIdentifier("welcomeSkip")
                 }
@@ -48,7 +48,7 @@ struct WelcomeView: View {
         }
         .padding(.horizontal, 24)
         .padding(.bottom, 16)
-        .background(Theme.bg)
+        .screenBackground()
         .animation(.snappy(duration: 0.25), value: step)
         .fileImporter(isPresented: $showImporter, allowedContentTypes: [.commaSeparatedText, .plainText, .text]) { result in
             switch result {
@@ -86,7 +86,7 @@ struct WelcomeView: View {
                         Text("\(n)").appFont(20, .semibold, mono: true)
                             .foregroundStyle(weeklyGoal == n ? Theme.onAccent : Theme.text)
                             .frame(maxWidth: .infinity, minHeight: 48)
-                            .background(weeklyGoal == n ? Theme.accent : Theme.card, in: Circle())
+                            .background(weeklyGoal == n ? AnyShapeStyle(Theme.tabAccent) : AnyShapeStyle(Theme.card), in: Circle())
                     }
                     .buttonStyle(.pressable)
                     .accessibilityLabel("\(n) \(n == 1 ? "day" : "days") a week")
@@ -107,7 +107,7 @@ struct WelcomeView: View {
             if let p = importProgress {
                 VStack(alignment: .leading, spacing: 6) {
                     Text("Importing… \(Int(p * 100))%").appFont(15).foregroundStyle(Theme.textDim).monospacedDigit()
-                    ProgressView(value: p).tint(Theme.accent)
+                    ProgressView(value: p).tint(Theme.tabAccent)
                 }
                 .padding(.top, 8)
             }
