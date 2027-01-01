@@ -1,6 +1,7 @@
 import GymCore
 import SwiftData
 import SwiftUI
+import UserNotifications
 
 /// Home screen: Quick Start, the "Today" strip and the template grid. Starting a template is one tap.
 struct StartView: View {
@@ -33,8 +34,13 @@ struct StartView: View {
     /// Finish of a paused workout with unchecked sets: complete or discard them.
     @State private var finishingPaused: Workout?
     @State private var discardingPaused: Workout?
+    /// The first start, before iOS asks about notifications: one line on what they are for.
+    @State private var explainingAlerts: PendingStart?
+    @State private var alertsUndecided = false
+    @AppStorage(StartView.alertsExplainedKey) private var alertsExplained = false
 
     static let collapsedKey = "templateCollapsedGroups"
+    static let alertsExplainedKey = "restAlertsExplained"
     #if DEBUG
     private static var didResetForTests = false
     #endif
@@ -126,8 +132,10 @@ struct StartView: View {
                         if !today.isEmpty { todayStrip }
                         templatesHeader
                     }
-                    if shown.isEmpty {
-                        Text(templates.isEmpty ? "No templates yet. Tap + Template to make one." : "No templates match \"\(search)\".")
+                    if templates.isEmpty && !searching {
+                        emptyTemplates
+                    } else if shown.isEmpty {
+                        Text(templates.isEmpty ? "No templates yet." : "No templates match \"\(search)\".")
                             .foregroundStyle(Theme.textDim)
                             .padding(.vertical, 20)
                     }
@@ -167,6 +175,16 @@ struct StartView: View {
             preview = templates.first { $0.name == name } ?? templates.first
         }
         #endif
+        .task { alertsUndecided = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus == .notDetermined }
+        .appPrompt(isPresented: Binding(get: { explainingAlerts != nil }, set: { if !$0 { explainingAlerts = nil } }),
+                   explainingAlerts.map { pending in AppPrompt(
+                       title: "Rest timer alerts",
+                       message: "GymLog can tell you when your rest is over, even with the phone locked. iOS asks next.",
+                       actions: [.init(title: "Continue", identifier: "alertsContinue") {
+                                     alertsExplained = true
+                                     requestStart(pending.template)
+                                 },
+                                 .init(title: "Cancel", role: .cancel)]) })
         // The watch lists the templates in this order.
         .onChange(of: [sortRaw, groupingRaw]) { PhoneWatchBridge.shared.push() }
         .sheet(item: $preview) { template in
@@ -370,11 +388,71 @@ struct StartView: View {
 
     /// nil template = empty workout.
     private func requestStart(_ template: WorkoutTemplate?) {
+        if alertsUndecided && !alertsExplained && !Self.skipsAlertsExplainer {
+            explainingAlerts = PendingStart(template: template)
+            return
+        }
         if session.activeWorkout != nil { pendingStart = PendingStart(template: template) } else { start(template) }
     }
 
     private func start(_ template: WorkoutTemplate?) {
         if let template { session.start(template: template) } else { session.startEmpty() }
+    }
+
+    /// UI tests get quiet notifications without a prompt (`-gymlogProvisionalNotifications`): nothing to explain.
+    private static var skipsAlertsExplainer: Bool {
+        #if DEBUG
+        return UserDefaults.standard.bool(forKey: "gymlogProvisionalNotifications")
+        #else
+        return false
+        #endif
+    }
+
+    // MARK: Empty state
+
+    /// No templates yet: make one, or add a starter in one tap.
+    private var emptyTemplates: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("A template is a list of exercises you do together. Start it with one tap, with last time's numbers filled in.")
+                .appFont(15).foregroundStyle(Theme.textDim)
+            Button { editing = EditorTarget(template: nil) } label: {
+                Label("Create template", systemImage: "plus")
+            }
+            .buttonStyle(.primary(.accent))
+            .accessibilityIdentifier("createTemplate")
+            Overline("Or add a starter").padding(.top, 8)
+            ForEach(StarterTemplates.all) { starter in
+                Button { addStarter(starter) } label: {
+                    HStack(spacing: 12) {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(starter.name).appFont(16, .semibold).foregroundStyle(Theme.text)
+                            Text(starter.exercises.joined(separator: ", "))
+                                .appFont(13).foregroundStyle(Theme.textDim)
+                                .multilineTextAlignment(.leading)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        Image(systemName: "plus.circle.fill")
+                            .font(.system(size: 26)).foregroundStyle(Theme.accent)
+                            .accessibilityHidden(true)
+                    }
+                    .cardStyle()
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.pressable)
+                .accessibilityLabel("Add \(starter.name) template")
+                .accessibilityHint(starter.exercises.joined(separator: ", "))
+                .accessibilityIdentifier("starter-\(starter.name)")
+            }
+        }
+        .padding(.top, 4)
+    }
+
+    private func addStarter(_ starter: StarterTemplates.Starter) {
+        do {
+            try withAnimation { _ = try StarterTemplates.add(starter, rest: session.settings.defaultRest, into: context) }
+        } catch {
+            _ = context.saveOrReport() // says the save failed
+        }
     }
 
     // MARK: Paused workouts
