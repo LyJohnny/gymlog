@@ -165,6 +165,9 @@ final class Sweep1WorkoutTests: GymLogUITestCase {
         XCTAssert(app.buttons["key-dot"].waitForExistence(timeout: 2), "Next key corner")
         app.buttons["key-hide"].tap()
         XCTAssert(waitGone(app.buttons["key-hide"]))
+        // Next after the reps ticked set 1 and started its rest: skip it to reach the presets.
+        if app.buttons["timer-skip"].waitForExistence(timeout: 2) { app.buttons["timer-skip"].tap() }
+        XCTAssert(waitGone(app.buttons["timer-skip"]))
         app.buttons["timerButton"].tap()
         let preset = wait(app.buttons["1:30"], 3)
         sleep(1)
