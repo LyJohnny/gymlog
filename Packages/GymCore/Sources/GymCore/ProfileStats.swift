@@ -31,17 +31,15 @@ extension Stats.WeekCount: @unchecked Sendable {}
 public struct ProfileDashboard: Sendable {
     public var weeks: [Stats.WeekCount] = []
     public var totals = ProfileTotals()
-    public var weekStreak = 0
-    public var gymDaysThisMonth = 0
+    /// 13 weeks, the current one last: the 12 full weeks before it for the goal line.
+    public var goalWeeks: [Stats.WeekCount] = []
+    public var firstWorkout: Date?
     public var topExercises: [ExerciseUsage] = []
     public var muscles: [BodyPartSets] = []
     public var comparison = WeekComparison()
-    public var longestStreak = 0
-    public var totalSets = 0
-    public var averageVisit: TimeInterval?
-    public var usualStartHour: Int?
     public var bodyParts: [StatsRange: [BodyPartCount]] = [:]
-    public var topBySets: [StatsRange: [TopExercise]] = [:]
+    /// The most-trained lifts of the last 3 months and which way they are going.
+    public var liftTrends: [LiftTrend] = []
     public var recentPRs: [RecentPR] = []
     /// Weighted working sets per diagram region this week (`MuscleCoverage.weekScores`).
     public var muscleScores: [MuscleRegion: Double] = [:]
@@ -114,19 +112,16 @@ public enum ProfileStats {
         var d = ProfileDashboard()
         d.weeks = Stats.perWeek(finished, weeks: 12, now: now, calendar: calendar)
         d.totals = totals(finished, calendar: calendar)
-        d.weekStreak = Stats.weekStreak(finished, now: now, calendar: calendar)
-        d.gymDaysThisMonth = gymDaysInMonth(finished, now: now, calendar: calendar)
+        d.goalWeeks = Stats.perWeek(finished, weeks: 13, now: now, calendar: calendar)
+        d.firstWorkout = finished.map(\.startedAt).min()
         d.topExercises = topExercises(finished)
         d.muscles = bodyPartSets(finished, now: now, calendar: calendar)
         d.comparison = weekComparison(finished, now: now, calendar: calendar)
-        d.longestStreak = longestWeekStreak(finished, calendar: calendar)
-        d.totalSets = finished.reduce(0) { $0 + $1.entries.reduce(0) { $0 + $1.sets.filter(Stats.counts).count } }
-        d.averageVisit = averageVisit(finished, calendar: calendar)
-        d.usualStartHour = usualStartHour(finished, calendar: calendar)
         for range in StatsRange.allCases {
-            let start = range.start(now: now, calendar: calendar)
-            d.bodyParts[range] = bodyPartCounts(finished, since: start)
-            d.topBySets[range] = topExercisesBySets(finished, since: start, now: now)
+            d.bodyParts[range] = bodyPartCounts(finished, since: range.start(now: now, calendar: calendar))
+        }
+        if let start = StatsRange.months3.start(now: now, calendar: calendar) {
+            d.liftTrends = ProfileInsights.liftTrends(finished, since: start, now: now, calendar: calendar)
         }
         d.recentPRs = recentPRs(finished)
         d.muscleScores = MuscleCoverage.weekScores(finished, muscles: { MuscleCoverage.muscles(for: $0, media: media) },
