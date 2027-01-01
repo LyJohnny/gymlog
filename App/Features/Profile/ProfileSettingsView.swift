@@ -34,12 +34,12 @@ struct ProfileSettingsView: View {
 
     var body: some View {
         NavigationStack(path: $path) {
-            SettingsPage("Account") {
+            SettingsPage("Settings") {
                 VStack(spacing: 12) {
                     ProfileCard(caption: caption)
                     BackupStatusRow()
                 }
-                SettingsCard("Settings") {
+                SettingsCard {
                     row("Personal", "person.fill", .personal)
                     row("Workouts", "dumbbell.fill", .workouts)
                     row("Data", "externaldrive.fill", .data)
