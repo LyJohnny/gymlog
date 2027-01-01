@@ -92,6 +92,7 @@ struct ExerciseThumb: View {
     /// UI tests: exposes the thumbnail as "<identifier>-picture" (own photo), "-diagram" or "-letter". Hidden from VoiceOver otherwise.
     var identifier: String?
     @Environment(\.displayScale) private var scale
+    @Environment(\.accentPalette) private var palette
 
     static let listSize: CGFloat = 44
     static let radius: CGFloat = 10
@@ -123,7 +124,7 @@ struct ExerciseThumb: View {
             case .photo(let url):
                 MediaPicture(url: url, isPhoto: true, maxPixel: Int(size * 3))
             case .diagram(let muscles):
-                Image(uiImage: MuscleThumbImage.image(muscles, side: size, scale: scale))
+                Image(uiImage: MuscleThumbImage.image(muscles, side: size, scale: scale, palette: palette))
             case .letter(let letter):
                 Text(letter)
                     .font(.system(size: size * 0.42, weight: .semibold))
@@ -140,10 +141,10 @@ struct ExerciseThumb: View {
     }
 
     /// Draws the figures of these exercises ahead of time, off the main thread, so scrolling finds them ready.
-    @MainActor static func prepare(_ exercises: [Exercise], scale: CGFloat) {
+    @MainActor static func prepare(_ exercises: [Exercise], scale: CGFloat, palette: AccentPalette) {
         let muscles = exercises.compactMap(MuscleDiagram.muscles).filter { !$0.primary.isEmpty }
         Task.detached(priority: .utility) {
-            for m in muscles { _ = MuscleThumbImage.image(m, side: listSize, scale: scale) }
+            for m in muscles { _ = MuscleThumbImage.image(m, side: listSize, scale: scale, palette: palette) }
         }
     }
 }
@@ -174,7 +175,7 @@ struct ExerciseAboutSheet: View {
     var body: some View {
         NavigationStack {
             ScrollView { ExerciseAboutView(exercise: exercise).padding(16) }
-                .background(Theme.bg)
+                .screenBackground()
                 .navigationTitle(exercise.name)
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar { SheetCloseItem { dismiss() } }

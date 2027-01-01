@@ -56,7 +56,7 @@ struct RecapYearStory: View {
     private var dots: some View {
         HStack(spacing: 8) {
             ForEach(pages.indices, id: \.self) { i in
-                Circle().fill(i == page ? Theme.accent : Theme.barIdle).frame(width: 8, height: 8)
+                Circle().fill(i == page ? AnyShapeStyle(Theme.tabAccent) : AnyShapeStyle(Theme.barIdle)).frame(width: 8, height: 8)
             }
         }
         .frame(maxWidth: .infinity, minHeight: 44)
@@ -111,7 +111,7 @@ struct RecapYearStory: View {
                   recap.previous.map { "\(before): \(ProfileView.shortVolume($0.totals.volume))" })
             Chart(months, id: \.start) { m in
                 BarMark(x: .value("Month", RecapText.format(m.start, "MMM")), y: .value("Volume", m.volume), width: .ratio(0.64))
-                    .foregroundStyle(Theme.accent)
+                    .foregroundStyle(Theme.barFill)
                     .cornerRadius(4)
                     .accessibilityLabel(RecapText.format(m.start, "MMMM"))
                     .accessibilityValue(RecapText.pounds(m.volume))
@@ -178,6 +178,7 @@ struct RecapYearStory: View {
 
 /// Every day of the year as a dot, a row per month; gym days are blue.
 private struct YearDots: View {
+    @Environment(\.accentPalette) private var palette
     let period: RecapPeriod
     let trained: [Date]
     let now: Date
@@ -196,7 +197,7 @@ private struct YearDots: View {
                         for d in 0..<count {
                             guard let day = cal.date(byAdding: .day, value: d, to: month.start) else { continue }
                             let rect = CGRect(x: Double(d) * step, y: (size.height - side) / 2, width: side, height: side)
-                            let color = gym.contains(day) ? Theme.accent : day > now ? Theme.card : Theme.field
+                            let color = gym.contains(day) ? palette.accent : day > now ? Theme.card : Theme.field
                             context.fill(Path(ellipseIn: rect), with: .color(color))
                         }
                     }

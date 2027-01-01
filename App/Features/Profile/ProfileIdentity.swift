@@ -130,7 +130,7 @@ struct EditProfileSheet: View {
                 }
                 .padding(Theme.margin)
             }
-            .background(Theme.bg)
+            .screenBackground()
             .navigationTitle("Edit Profile")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

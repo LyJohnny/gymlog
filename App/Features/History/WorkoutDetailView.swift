@@ -34,7 +34,7 @@ struct WorkoutDetailView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .background(Theme.bg)
+        .screenBackground()
         .navigationTitle(editing ? "Edit Workout" : "")
         .navigationBarTitleDisplayMode(.inline)
         .navigationBarBackButtonHidden(editing)

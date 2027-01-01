@@ -100,7 +100,7 @@ struct RecapDays: View {
                     .foregroundStyle(on ? Theme.onAccent : Theme.textDim)
                     .opacity(day > now ? 0.5 : 1)
                     .frame(width: 32, height: 32)
-                    .background(on ? Theme.accent : .clear, in: Circle())
+                    .background(on ? AnyShapeStyle(Theme.tabAccent) : AnyShapeStyle(Color.clear), in: Circle())
             }
         }
         .dynamicTypeSize(...DynamicTypeSize.xLarge) // seven columns: the words above say the same at any size
@@ -110,25 +110,28 @@ struct RecapDays: View {
     }
 }
 
-/// The front and back figure, each muscle bluer the more of the period's sets it got.
+/// The front and back figure, each muscle brighter the more of the period's sets it got.
 struct RecapFigure: View {
     let scores: [MuscleRegion: Double]
     var size = CGSize(width: 296, height: 240)
+    @Environment(\.accentPalette) private var palette
 
     var body: some View {
-        MuscleFigureImage(fills: Self.fills(scores), spacing: 32, size: size)
+        MuscleFigureImage(fills: Self.fills(scores, palette: palette), spacing: 32, size: size)
             .frame(maxWidth: .infinity)
     }
 
-    /// From the dim blue of the app's lowest tier to the accent, by share of the most trained muscle. Untrained regions
+    /// From the dim accent of the app's lowest tier to the accent, by share of the most trained muscle. Untrained regions
     /// are left out, so the diagram draws them neutral.
-    static func fills(_ scores: [MuscleRegion: Double]) -> [MuscleRegion: Color] {
+    static func fills(_ scores: [MuscleRegion: Double], palette: AccentPalette) -> [MuscleRegion: Color] {
         guard let most = scores.values.max(), most > 0 else { return [:] }
         func mix(_ low: Double, _ high: Double, _ t: Double) -> Double { (low + (high - low) * t) / 255 }
         return scores.compactMapValues { score in
             guard score > 0 else { return nil }
             let t = pow(score / most, 1.3) // spreads the middle: most muscles sit near half of the top one
-            return Color(red: mix(0x1F, 0x3E, t), green: mix(0x4A, 0xA6, t), blue: mix(0x73, 0xFF, t))
+            let (low, high) = (palette.heat1Hex, palette.accentHex)
+            func c(_ v: UInt32, _ shift: UInt32) -> Double { Double((v >> shift) & 0xFF) }
+            return Color(red: mix(c(low, 16), c(high, 16), t), green: mix(c(low, 8), c(high, 8), t), blue: mix(c(low, 0), c(high, 0), t))
         }
     }
 }
@@ -155,7 +158,7 @@ struct RecapBodyMap: View {
                 Text(RecapText.coverage(s.bodyParts)).rowTitle().foregroundStyle(Theme.text)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("recapCoverage")
-                Text("Brighter blue = more sets. Helper muscles count half.").captionText()
+                Text("Brighter = more sets. Helper muscles count half.").captionText()
             }
             VStack(alignment: .leading, spacing: 16) {
                 if let versus, recap.previous != nil { Text("Sets, \(versus)").captionText() }
@@ -192,7 +195,7 @@ struct RecapBodyMap: View {
             .lineLimit(1)
             GeometryReader { geo in
                 Capsule().fill(Theme.field)
-                Capsule().fill(Theme.accent).frame(width: geo.size.width * Double(part.sets) / Double(most))
+                Capsule().fill(Theme.tabAccent).frame(width: geo.size.width * Double(part.sets) / Double(most))
             }
             .frame(height: 4)
         }
@@ -247,12 +250,12 @@ struct LiftTrendRow: View {
         return Chart {
             ForEach(lift.points) { p in
                 LineMark(x: .value("Date", p.date), y: .value("Heaviest weight", p.weight))
-                    .foregroundStyle(Theme.accent)
+                    .foregroundStyle(Theme.tabAccent)
                     .lineStyle(StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
             }
             ForEach([lift.points.first, lift.points.last].compactMap { $0 }) { p in
                 PointMark(x: .value("Date", p.date), y: .value("Heaviest weight", p.weight))
-                    .foregroundStyle(Theme.accent)
+                    .foregroundStyle(Theme.tabAccent)
                     .symbolSize(40)
             }
         }

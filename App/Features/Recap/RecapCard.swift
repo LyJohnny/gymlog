@@ -50,7 +50,7 @@ struct RecapCard: View {
             ForEach(0..<7, id: \.self) { i in
                 let day = week.flatMap { Stats.calendar.date(byAdding: .day, value: i, to: $0.interval.start) }
                 VStack(spacing: 8) {
-                    Circle().fill(day.map(trained.contains) == true ? Theme.accent : Theme.barIdle).frame(width: 12, height: 12)
+                    Circle().fill(day.map(trained.contains) == true ? AnyShapeStyle(Theme.tabAccent) : AnyShapeStyle(Theme.barIdle)).frame(width: 12, height: 12)
                     Text(["M", "T", "W", "T", "F", "S", "S"][i]).appFont(13).foregroundStyle(Theme.textDim)
                 }
                 .frame(maxWidth: .infinity)

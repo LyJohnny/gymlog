@@ -29,7 +29,7 @@ struct WorkoutSheet: View {
         .presentationDragIndicator(.visible)
         .presentationBackground(Theme.bg)
         .preferredColorScheme(.dark)
-        .tint(Theme.accent)
+        .accentPalette(.sky) // the workout is always the Start colour, whichever tab is behind it
     }
 }
 
@@ -141,7 +141,7 @@ struct ActiveWorkoutView: View {
         // and the timer panel move instead of popping.
         .animation(Motion.restIn(reduceMotion), value: session.restTimer == nil)
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { screenHeight = $0 }
-        .background(Theme.bg)
+        .screenBackground()
         #if DEBUG
         .onAppear {
             guard WorkoutDebug.screen == "editing", let set = workout.sortedEntries.first?.sortedSets.dropFirst().first else { return }
@@ -243,7 +243,7 @@ struct ActiveWorkoutView: View {
                         .appFont(17, .semibold, mono: true)
                         .foregroundStyle(Theme.onAccent)
                         .padding(.horizontal, 12).frame(height: 36)
-                        .background(Theme.accent, in: Capsule())
+                        .background(Theme.tabAccent, in: Capsule())
                         .headerTarget()
                         // Spoken from inside the timeline, so the time read out is the current one.
                         .accessibilityElement(children: .ignore)
@@ -457,7 +457,7 @@ private struct AdjustTimesSheet: View {
                 .listRowBackground(Theme.card)
             }
             .scrollContentBackground(.hidden)
-            .background(Theme.bg)
+            .screenBackground()
             .navigationTitle("Start/End Time")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -497,7 +497,7 @@ struct ToastOverlay: View {
                 VStack(spacing: 10) {
                     Image(systemName: "timer")
                         .font(.system(size: 30, weight: .semibold))
-                        .foregroundStyle(Theme.accent)
+                        .foregroundStyle(Theme.tabAccent)
                         .frame(width: 60, height: 60)
                         .background(Theme.accentTint, in: Circle())
                     Text(toast.title)

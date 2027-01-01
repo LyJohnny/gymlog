@@ -14,13 +14,13 @@ struct MeasureView: View {
             ForEach(MeasurementKind.allCases.filter { $0 != .height }, id: \.self) { kind in // height: Profile's body card
                 NavigationLink(value: kind) { row(kind) }
                     .listRowInsets(EdgeInsets(top: 0, leading: Theme.margin, bottom: 0, trailing: Theme.margin))
-                    .listRowBackground(Theme.bg)
+                    .listRowBackground(Color.clear)
                     .listRowSeparatorTint(Theme.cardBorder)
             }
         }
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
-        .background(Theme.bg)
+        .screenBackground()
         .navigationTitle("Body Measurements")
         .navigationBarTitleDisplayMode(typeSize.isAccessibilitySize ? .inline : .large) // a large title is cut off
         .task {
@@ -86,11 +86,11 @@ struct MeasureDetailView: View {
     var body: some View {
         List {
             Section {
-                chart.listRowBackground(Theme.bg).listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
+                chart.listRowBackground(Color.clear).listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
             }
             Section {
                 if entries.isEmpty {
-                    Text("No entries yet. Tap + to add one.").foregroundStyle(Theme.textDim).listRowBackground(Theme.bg)
+                    Text("No entries yet. Tap + to add one.").foregroundStyle(Theme.textDim).listRowBackground(Color.clear)
                 }
                 ForEach(entries) { entry in
                     Button { editing = .existing(entry) } label: {
@@ -102,7 +102,7 @@ struct MeasureDetailView: View {
                         }
                         .frame(minHeight: 36)
                     }
-                    .listRowBackground(Theme.bg)
+                    .listRowBackground(Color.clear)
                     .listRowSeparatorTint(Theme.cardBorder)
                     .swipeActions {
                         Button("Delete", role: .destructive) { pendingDelete = entry }
@@ -114,7 +114,7 @@ struct MeasureDetailView: View {
         }
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
-        .background(Theme.bg)
+        .screenBackground()
         .navigationTitle(kind.displayName)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -149,10 +149,10 @@ struct MeasureDetailView: View {
             let pad = max((hi - lo) * 0.15, 0.5)
             Chart(entries) { e in
                 LineMark(x: .value("Date", e.date), y: .value(MeasureFormat.unit(kind), MeasureFormat.shown(e.value, kind)))
-                    .foregroundStyle(Theme.accent)
+                    .foregroundStyle(Theme.tabAccent)
                     .interpolationMethod(.monotone)
                 PointMark(x: .value("Date", e.date), y: .value(MeasureFormat.unit(kind), MeasureFormat.shown(e.value, kind)))
-                    .foregroundStyle(Theme.accent)
+                    .foregroundStyle(Theme.tabAccent)
                     .symbolSize(30)
             }
             .chartYScale(domain: (lo - pad)...(hi + pad))
@@ -225,7 +225,7 @@ private struct MeasureEntrySheet: View {
                 }
             }
             .scrollContentBackground(.hidden)
-            .background(Theme.bg)
+            .screenBackground()
             .navigationTitle(entry == nil ? "New \(kind.displayName)" : kind.displayName)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

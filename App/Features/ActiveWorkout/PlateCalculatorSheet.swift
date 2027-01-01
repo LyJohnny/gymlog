@@ -77,7 +77,7 @@ struct PlateCalculatorSheet: View {
             Capsule().fill(Theme.textDim).frame(width: 24, height: 8)
             ForEach(Array(perSide.enumerated()), id: \.offset) { _, plate in
                 RoundedRectangle(cornerRadius: 3)
-                    .fill(Theme.accent)
+                    .fill(Theme.tabAccent)
                     .frame(width: 12, height: 24 + 56 * plate / heaviest)
             }
             Capsule().fill(Theme.textDim).frame(width: 36, height: 8)

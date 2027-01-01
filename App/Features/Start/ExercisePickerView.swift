@@ -44,7 +44,7 @@ struct ExercisePickerView: View {
             .listStyle(.plain)
             .listSectionSpacing(0)
             .scrollContentBackground(.hidden)
-            .background(Theme.bg)
+            .screenBackground()
             .overlay {
                 if sections.isEmpty && !exercises.isEmpty { ContentUnavailableView.search(text: search) }
             }
@@ -105,12 +105,12 @@ struct ExercisePickerView: View {
                     .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
                     Spacer()
                     if selected.contains(where: { $0 === exercise }) {
-                        Image(systemName: "checkmark.circle.fill").foregroundStyle(Theme.accent)
+                        Image(systemName: "checkmark.circle.fill").foregroundStyle(Theme.tabAccent)
                     }
                 }
                 .contentShape(Rectangle())
             }
-            .listRowBackground(Theme.bg)
+            .listRowBackground(Color.clear)
             .listRowSeparatorTint(Theme.cardBorder)
         }
     }

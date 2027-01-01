@@ -55,10 +55,8 @@ struct MuscleDiagram: View {
     var faces: [BodyFace] = BodyFace.allCases
     var spacing: CGFloat = 12
 
-    static let primaryColor = Theme.accent
-    static let secondaryColor = Theme.muscleSecondary
-    static let base = Color(hex: 0x343D49)
-    private static let head = Color(hex: 0x2B333D)
+    static let base = Color(hex: 0x3A3B3E)
+    private static let head = Color(hex: 0x313235)
 
     init(fills: [MuscleRegion: Color], faces: [BodyFace] = BodyFace.allCases, spacing: CGFloat = 12) {
         self.fills = fills
@@ -66,16 +64,16 @@ struct MuscleDiagram: View {
         self.spacing = spacing
     }
 
-    init(primary: Set<MuscleRegion>, secondary: Set<MuscleRegion>, faces: [BodyFace] = BodyFace.allCases, spacing: CGFloat = 12) {
-        var fills = Dictionary(uniqueKeysWithValues: secondary.map { ($0, Self.secondaryColor) })
-        for r in primary { fills[r] = Self.primaryColor }
-        self.init(fills: fills, faces: faces, spacing: spacing)
+    /// Main muscles in the accent, secondary ones in the dim accent.
+    init(primary: Set<MuscleRegion>, secondary: Set<MuscleRegion>, palette: AccentPalette, faces: [BodyFace] = BodyFace.allCases,
+         spacing: CGFloat = 12) {
+        self.init(fills: Self.fills(primary: primary, secondary: secondary, palette: palette), faces: faces, spacing: spacing)
     }
 
-    /// From muscle names as stored in exercises.json.
-    init(primaryMuscles: [String], secondaryMuscles: [String], faces: [BodyFace] = BodyFace.allCases, spacing: CGFloat = 12) {
-        let h = MuscleRegions.highlight(primary: primaryMuscles, secondary: secondaryMuscles)
-        self.init(primary: h.primary, secondary: h.secondary, faces: faces, spacing: spacing)
+    static func fills(primary: Set<MuscleRegion>, secondary: Set<MuscleRegion>, palette: AccentPalette) -> [MuscleRegion: Color] {
+        var fills = Dictionary(uniqueKeysWithValues: secondary.map { ($0, palette.secondary) })
+        for r in primary { fills[r] = palette.accent }
+        return fills
     }
 
     /// The face showing more of the primary muscles (thumbnails show one face only).
@@ -180,29 +178,29 @@ enum MuscleThumbImage {
     private static let window: CGFloat = 640
 
     private final class Key: NSObject {
-        let muscles: ExerciseMuscles, side: CGFloat, scale: CGFloat
-        init(_ muscles: ExerciseMuscles, _ side: CGFloat, _ scale: CGFloat) {
-            (self.muscles, self.side, self.scale) = (muscles, side, scale)
+        let muscles: ExerciseMuscles, side: CGFloat, scale: CGFloat, palette: AccentPalette
+        init(_ muscles: ExerciseMuscles, _ side: CGFloat, _ scale: CGFloat, _ palette: AccentPalette) {
+            (self.muscles, self.side, self.scale, self.palette) = (muscles, side, scale, palette)
         }
         override var hash: Int {
             var h = Hasher()
-            h.combine(muscles.primary); h.combine(muscles.secondary); h.combine(side); h.combine(scale)
+            h.combine(muscles.primary); h.combine(muscles.secondary); h.combine(side); h.combine(scale); h.combine(palette.accentHex)
             return h.finalize()
         }
         override func isEqual(_ object: Any?) -> Bool {
             guard let o = object as? Key else { return false }
-            return o.muscles == muscles && o.side == side && o.scale == scale
+            return o.muscles == muscles && o.side == side && o.scale == scale && o.palette == palette
         }
     }
 
     nonisolated(unsafe) private static let cache = NSCache<Key, UIImage>()
 
     /// Safe on any thread.
-    static func image(_ muscles: ExerciseMuscles, side: CGFloat, scale: CGFloat) -> UIImage {
-        let key = Key(muscles, side, scale)
+    static func image(_ muscles: ExerciseMuscles, side: CGFloat, scale: CGFloat, palette: AccentPalette) -> UIImage {
+        let key = Key(muscles, side, scale, palette)
         if let hit = cache.object(forKey: key) { return hit }
         let face = MuscleDiagram.bestFace(primary: muscles.primary, secondary: muscles.secondary)
-        let fills = MuscleDiagram(primary: muscles.primary, secondary: muscles.secondary).fills
+        let fills = MuscleDiagram.fills(primary: muscles.primary, secondary: muscles.secondary, palette: palette)
         let main = BodyArt.parts(face)
             .filter { !BodyArt.hidden.contains($0.slug) && BodyArt.region($0.slug).map(muscles.primary.contains) == true }
             .reduce(CGRect.null) { $0.union($1.cgPath.boundingBoxOfPath) }
@@ -227,11 +225,12 @@ enum MuscleThumbImage {
 struct MuscleDiagramSection: View {
     let primary: [String]
     let secondary: [String]
+    @Environment(\.accentPalette) private var palette
 
     var body: some View {
         let h = MuscleRegions.highlight(primary: primary, secondary: secondary)
         VStack(alignment: .leading, spacing: 10) {
-            MuscleDiagram(primary: h.primary, secondary: h.secondary, spacing: 24)
+            MuscleDiagram(primary: h.primary, secondary: h.secondary, palette: palette, spacing: 24)
                 .frame(maxWidth: .infinity)
                 .frame(height: 230)
                 .padding(.vertical, 12)
@@ -242,8 +241,8 @@ struct MuscleDiagramSection: View {
                 .accessibilityValue(description)
                 .accessibilityIdentifier("muscleDiagram")
             HStack(spacing: 16) {
-                key("Primary", MuscleDiagram.primaryColor)
-                if !h.secondary.isEmpty { key("Secondary", MuscleDiagram.secondaryColor) }
+                key("Primary", palette.accent)
+                if !h.secondary.isEmpty { key("Secondary", palette.secondary) }
             }
             .font(.footnote)
             .foregroundStyle(Theme.textDim)
@@ -266,13 +265,14 @@ struct MuscleDiagramSection: View {
 
 extension MuscleDiagram {
     /// Weekly load tiers (Profile "This week so far" and History weeks): none, 1-4, 5-9, 10+ weighted sets.
-    static let tierColors = [base, Color(hex: 0x1F4A73), secondaryColor, Theme.accent]
+    static func tierColors(_ palette: AccentPalette) -> [Color] { [base, palette.heat1, palette.heat2, palette.accent] }
     static let tierLabels = ["None", "1–4 sets", "5–9", "10+"]
 
-    static func tierFills(_ scores: [MuscleRegion: Double]) -> [MuscleRegion: Color] {
-        scores.compactMapValues { score -> Color? in
+    static func tierFills(_ scores: [MuscleRegion: Double], palette: AccentPalette) -> [MuscleRegion: Color] {
+        let colors = tierColors(palette)
+        return scores.compactMapValues { score -> Color? in
             let tier = MuscleCoverage.tier(score)
-            return tier > 0 ? tierColors[tier] : nil
+            return tier > 0 ? colors[tier] : nil
         }
     }
 
@@ -299,7 +299,7 @@ extension MuscleDiagram {
 }
 
 /// What some workouts worked, as small front/back figures (History day headers, day screen, workout detail):
-/// main muscles accent, secondary dim blue. One VoiceOver element: "Worked: main chest. Also: shoulders."
+/// main muscles accent, secondary dim accent. One VoiceOver element: "Worked: main chest. Also: shoulders."
 struct WorkedFigures: View {
     let worked: ExerciseMuscles
     var spacing: CGFloat = 4
@@ -307,6 +307,7 @@ struct WorkedFigures: View {
 
     /// Set in scrolling lists: a ready-made picture of this size (`MuscleFigureImage`) instead of a live drawing.
     var imageSize: CGSize?
+    @Environment(\.accentPalette) private var palette
 
     init(workouts: [Workout], spacing: CGFloat = 4, label: String = "Muscles worked", imageSize: CGSize? = nil) {
         self.imageSize = imageSize
@@ -316,7 +317,7 @@ struct WorkedFigures: View {
     }
 
     var body: some View {
-        let diagram = MuscleDiagram(primary: worked.primary, secondary: worked.secondary, spacing: spacing)
+        let diagram = MuscleDiagram(primary: worked.primary, secondary: worked.secondary, palette: palette, spacing: spacing)
         Group {
             if let imageSize {
                 MuscleFigureImage(fills: diagram.fills, spacing: spacing, size: imageSize)
@@ -336,6 +337,7 @@ struct WorkedDiagramCard: View {
     let workouts: [Workout]
     let label: String
     let identifier: String
+    @Environment(\.accentPalette) private var palette
 
     var body: some View {
         VStack(spacing: 10) {
@@ -343,7 +345,7 @@ struct WorkedDiagramCard: View {
                 .frame(maxWidth: .infinity)
                 .frame(height: 170)
                 .accessibilityIdentifier(identifier)
-            MuscleLegend(items: [("Main", MuscleDiagram.primaryColor), ("Secondary", MuscleDiagram.secondaryColor)])
+            MuscleLegend(items: [("Main", palette.accent), ("Secondary", palette.secondary)])
                 .accessibilityHidden(true)
         }
         .padding(.vertical, 12)

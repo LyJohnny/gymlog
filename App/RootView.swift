@@ -103,7 +103,7 @@ private struct RootTabs: View {
                         .environment(session)
                         .environment(sheets)
                         .modelContext(context)
-                        .tint(Theme.accent))
+                        .accentPalette(t.palette))
                 }
                 .ignoresSafeArea()
             } else {
@@ -131,8 +131,10 @@ private struct RootTabs: View {
         }
         .sheet(item: $sheets.shown) { sheet in
             switch sheet {
-            case .settings: ProfileSettingsView()
-            case .recap: RecapView()
+            // Settings takes the colour of the tab it was opened from (the sheet covers the tab bar, so the tab can't
+            // change while it is up); Recap is always the Profile colour.
+            case .settings: ProfileSettingsView().accentPalette(tab.palette)
+            case .recap: RecapView().accentPalette(.pink)
             }
         }
         .onChange(of: tab) {
@@ -151,6 +153,17 @@ private struct RootTabs: View {
         }
         #if DEBUG
         .task { await FrameStats.playTabTaps(select) }
+        .task {
+            // `-gymlogTab <id>` (screenshots): switch to that tab 2 s after launch; with `-gymlogOpenSettings YES`, then
+            // open Settings over it (shows that Settings takes the colour of the tab it was opened from).
+            let defaults = UserDefaults.standard
+            guard let id = defaults.string(forKey: "gymlogTab"), let t = AppTab.allCases.first(where: { $0.id == id }) else { return }
+            try? await Task.sleep(for: .seconds(2))
+            select(t)
+            guard defaults.bool(forKey: "gymlogOpenSettings") else { return }
+            try? await Task.sleep(for: .seconds(1.5))
+            sheets.shown = .settings
+        }
         #endif
     }
 

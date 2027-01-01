@@ -2,14 +2,14 @@ import SwiftUI
 
 /// Same colour tokens as the phone's `Theme` (App/Theme.swift is not in this target).
 enum WatchTheme {
-    static let card = Color(hex: 0x171C23)
-    static let field = Color(hex: 0x222933)
-    static let fieldBorder = Color(hex: 0x232A33)
-    static let text = Color(hex: 0xF2F5F8)
-    static let textDim = Color(hex: 0x8792A0)
-    static let accent = Color(hex: 0x3EA6FF)
-    static let good = Color(hex: 0x34D17A)
-    static let goodRow = Color(hex: 0x1A4A30)
+    static let card = Color(hex: 0x212224)
+    static let field = Color(hex: 0x2B2C2F)
+    static let fieldBorder = Color(hex: 0x303234)
+    static let text = Color(hex: 0xF1EFEA)
+    static let textDim = Color(hex: 0xA3A29D)
+    static let accent = Color(hex: 0x4FA8FF)
+    static let good = Color(hex: 0x3CCB7F)
+    static let goodRow = Color(hex: 0x214B36)
     /// Dim text on a completed row (textDim is too dark on goodRow).
     static let doneFaint = Color(hex: 0xA9BDB2)
     static let onGood = Color(hex: 0x06210F)

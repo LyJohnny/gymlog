@@ -9,17 +9,17 @@ enum WidgetColors {
     private static func hex(_ v: UInt32) -> Color {
         Color(red: Double((v >> 16) & 0xFF) / 255, green: Double((v >> 8) & 0xFF) / 255, blue: Double(v & 0xFF) / 255)
     }
-    static let bg = hex(0x0E1116)
-    static let field = hex(0x222933)
-    static let border = hex(0x232A33)
-    static let text = hex(0xF2F5F8)
-    static let textDim = hex(0x8792A0)
-    static let accent = hex(0x3EA6FF)
-    static let accentTint = hex(0x123152)
-    static let onAccent = hex(0x06121F)
-    static let good = hex(0x34D17A)
+    static let bg = hex(0x18191B)
+    static let field = hex(0x2B2C2F)
+    static let border = hex(0x303234)
+    static let text = hex(0xF1EFEA)
+    static let textDim = hex(0xA3A29D)
+    static let accent = hex(0x4FA8FF) // the workout (sky) accent, fixed
+    static let accentTint = hex(0x293A4B)
+    static let onAccent = hex(0x18191B)
+    static let good = hex(0x3CCB7F)
     static let onGood = hex(0x06210F)
-    static let streak = hex(0xFFC233) // the app's gold
+    static let streak = hex(0xE9B949) // the app's gold
 }
 
 typealias WorkoutActivityState = WorkoutActivityAttributes.ContentState

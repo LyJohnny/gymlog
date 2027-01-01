@@ -19,7 +19,7 @@ struct SettingsPage<Content: View>: View {
                 .padding(.top, 12)
                 .padding(.bottom, 40)
         }
-        .background(Theme.bg)
+        .screenBackground()
         .navigationTitle(title)
         // A large title cannot wrap: "Apple Watch & alerts" would be cut off at accessibility text sizes.
         .navigationBarTitleDisplayMode(typeSize.isAccessibilitySize ? .inline : .large)
@@ -279,9 +279,9 @@ struct BackupStatusRow: View {
             HStack(spacing: 14) {
                 Image(systemName: cloud ? (failed ? "exclamationmark.icloud.fill" : "icloud.fill") : "iphone")
                     .font(.system(size: 20, weight: .semibold))
-                    .foregroundStyle(warns ? Theme.warmup : Theme.accent)
+                    .foregroundStyle(warns ? AnyShapeStyle(Theme.warmup) : AnyShapeStyle(Theme.tabAccent))
                     .frame(width: 44, height: 44)
-                    .background(warns ? Theme.field : Theme.accentTint, in: Circle())
+                    .background(warns ? AnyShapeStyle(Theme.field) : AnyShapeStyle(Theme.accentTint), in: Circle())
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(failed ? "Backup failed" : none ? "No backup yet" : "Backed up").rowTitle().foregroundStyle(Theme.text)

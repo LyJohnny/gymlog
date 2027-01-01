@@ -23,7 +23,7 @@ struct WorkoutMiniBar: View {
                     if let timer = session.restTimer {
                         Text(Fmt.clock(timer.remaining(at: context.date).rounded(.up)))
                             .appFont(17, .semibold, mono: true)
-                            .foregroundStyle(Theme.accent)
+                            .foregroundStyle(Theme.tabAccent)
                             .accessibilityLabel("Rest \(Fmt.clock(timer.remaining(at: context.date).rounded(.up)))")
                     } else if let workout = session.activeWorkout {
                         Text(Fmt.clock(workout.duration(now: session.plannedEnd ?? context.date)))
@@ -39,7 +39,7 @@ struct WorkoutMiniBar: View {
                 .overlay(alignment: .bottom) {
                     if let timer = session.restTimer {
                         GeometryReader { g in
-                            Capsule().fill(Theme.accent)
+                            Capsule().fill(Theme.tabAccent)
                                 .frame(width: g.size.width * timer.progress(at: context.date), height: 2)
                         }
                         .frame(height: 2)

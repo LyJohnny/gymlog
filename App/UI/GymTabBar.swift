@@ -1,8 +1,8 @@
 import SwiftUI
 
 /// The bottom bar, after Instagram's iOS 26 bar (pass 9): a small floating Liquid Glass capsule, narrower than the
-/// screen and lifted off its bottom edge, four tabs (outline icon when idle, filled when selected, all white, its name
-/// under it since the launch pass) and a soft lighter lens behind the selected tab. The lens follows a tab swipe
+/// screen and lifted off its bottom edge, four tabs (outline icon when idle, filled when selected, white, the selected one
+/// in its tab's accent; its name under it since the launch pass) and a soft lighter lens behind the selected tab. The lens follows a tab swipe
 /// (fractional position from the pager).
 /// Scrolling a page down shrinks the whole capsule (all four tabs stay tappable); scrolling up or reaching the top
 /// brings it back (`TabPagerModel.barShrunk`). Reduce Motion: no lens glide, no shrink animation. Reduce Transparency:
@@ -43,7 +43,7 @@ struct GymTabBar: View {
                             .frame(height: 24)
                         Text(t.title).font(.system(size: 10, weight: selected ? .semibold : .medium))
                     }
-                    .foregroundStyle(Theme.text)
+                    .foregroundStyle(selected ? t.palette.accent : Theme.text)
                     .frame(width: Self.slot, height: Self.barHeight)
                         .contentShape(Rectangle())
                 }

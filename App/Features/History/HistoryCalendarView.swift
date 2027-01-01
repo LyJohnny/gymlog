@@ -25,9 +25,9 @@ struct HistoryCalendarView: View {
         }
         .defaultScrollAnchor(.bottom)
         .safeAreaInset(edge: .top, spacing: 0) {
-            weekdayHeader.background(Theme.bg, ignoresSafeAreaEdges: [])
+            weekdayHeader.screenStripBackground()
         }
-        .background(Theme.bg)
+        .screenBackground()
     }
 
     private var weekdayHeader: some View {

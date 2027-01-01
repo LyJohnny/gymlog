@@ -165,7 +165,7 @@ struct StartView: View {
                 TopBarButton(symbol: "plus", scale: 1.1, label: "New template") { editing = EditorTarget(template: nil) }
             }
             .scrollDismissesKeyboard(.immediately)
-            .background(Theme.bg)
+            .screenBackground()
             .toolbar(.hidden, for: .navigationBar)
         }
         #if DEBUG
@@ -433,7 +433,7 @@ struct StartView: View {
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
                         Image(systemName: "plus.circle.fill")
-                            .font(.system(size: 26)).foregroundStyle(Theme.accent)
+                            .font(.system(size: 26)).foregroundStyle(Theme.tabAccent)
                             .accessibilityHidden(true)
                     }
                     .cardStyle()
@@ -615,7 +615,7 @@ struct TemplatePreviewSheet: View {
                 Button("Start Workout", action: onStart).buttonStyle(.primary)
             }
             .padding(16)
-            .background(Theme.bg)
+            .screenBackground()
             .navigationTitle(template.name)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

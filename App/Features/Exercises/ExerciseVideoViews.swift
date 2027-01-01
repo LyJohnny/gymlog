@@ -29,7 +29,7 @@ enum ExerciseVideoLinks {
         guard var top = scenes.flatMap(\.windows).first(where: \.isKeyWindow)?.rootViewController else { return }
         while let presented = top.presentedViewController { top = presented }
         let host = UIHostingController(rootView: YouTubePlayerSheet(videoID: id, title: exercise.name)
-            .preferredColorScheme(.dark).tint(Theme.accent))
+            .preferredColorScheme(.dark).accentPalette(.sky)) // opened from the workout's menus
         top.present(host, animated: true)
     }
 }
@@ -195,7 +195,7 @@ struct YouTubePlayerSheet: View {
                 Spacer()
             }
             .padding(16)
-            .background(Theme.bg)
+            .screenBackground()
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { SheetCloseItem { dismiss() } }
