@@ -93,15 +93,18 @@ Input: Health workouts and GymLog gym visits (a day's workouts, first start to l
 - "Show Apple Health workouts" on/off.
 - Johnny wants the Settings menu redesigned at some point. Not part of this build.
 
-## Design direction (open, 2026-12-31)
+## Design direction (decided 2026-12-31)
 
-Johnny is unsure about the large blue buttons and the primary/secondary button pattern and wants a new colour palette
-and overall look. Three directions were mocked up in chat; no decision yet:
-1. **Iron** (recommended): graphite and chalk, no brand colour; colour only carries meaning (green done, red heart,
-   gold record); small chalk-white pill plus a text link in place of full-width buttons; narrow system numerals.
-2. **Glass:** today's dark look with iOS 26 glass capsule buttons and teal in place of blue. Smallest change.
-3. **Logbook:** light paper, ruled lines, ink, highlighter for records. Largest change (the app is dark-only today).
-A restyle touches every screen, so it is its own build, before or after the Health work.
+Johnny chose a theme-only change: **the layout of every screen stays exactly as it is.** Earlier mock-ups that moved
+things around (a list in place of the template grid, a restructured Profile) were rejected, and so were a condensed
+font and a paper "logbook" look.
+- **Base:** graphite and chalk with depth (shaded cards with a lit edge and a shadow, a soft glow at the top of each
+  screen). An all-grey version felt lifeless, so colour came back.
+- **Colour per tab ("the mix"):** Profile and Recap pink `F07FD0`; Start, the workout screen, widgets and the watch
+  sky blue `4FA8FF`; History and Exercises indigo `8590FF`.
+- **Ruled out:** violet (same hue as the drop-set purple) and teal or cyan (too close to the green that means done).
+- Green done, gold record, red danger, orange warm-up and purple drop set keep their meaning.
+- Built on branch `theme-iron` as its own build (15), before the Health work. The Health screens use these colours.
 
 ## Build packages (Opus builders; one heavy agent at a time on this Mac)
 
