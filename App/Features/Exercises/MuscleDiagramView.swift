@@ -57,8 +57,8 @@ struct MuscleDiagram: View {
 
     static let primaryColor = Theme.accent
     static let secondaryColor = Theme.muscleSecondary
-    static let base = Color(hex: 0x343D49)
-    private static let head = Color(hex: 0x2B333D)
+    static let base = Color(hex: 0x3A3B3E)
+    private static let head = Color(hex: 0x313235)
 
     init(fills: [MuscleRegion: Color], faces: [BodyFace] = BodyFace.allCases, spacing: CGFloat = 12) {
         self.fills = fills
@@ -266,7 +266,7 @@ struct MuscleDiagramSection: View {
 
 extension MuscleDiagram {
     /// Weekly load tiers (Profile "This week so far" and History weeks): none, 1-4, 5-9, 10+ weighted sets.
-    static let tierColors = [base, Color(hex: 0x1F4A73), secondaryColor, Theme.accent]
+    static let tierColors = [base, Theme.heat1, secondaryColor, Theme.accent]
     static let tierLabels = ["None", "1–4 sets", "5–9", "10+"]
 
     static func tierFills(_ scores: [MuscleRegion: Double]) -> [MuscleRegion: Color] {

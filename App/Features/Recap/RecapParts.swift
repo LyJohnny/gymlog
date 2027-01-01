@@ -120,7 +120,7 @@ struct RecapFigure: View {
             .frame(maxWidth: .infinity)
     }
 
-    /// From the dim blue of the app's lowest tier to the accent, by share of the most trained muscle. Untrained regions
+    /// From the dim grey of the app's lowest tier to chalk, by share of the most trained muscle. Untrained regions
     /// are left out, so the diagram draws them neutral.
     static func fills(_ scores: [MuscleRegion: Double]) -> [MuscleRegion: Color] {
         guard let most = scores.values.max(), most > 0 else { return [:] }
@@ -128,7 +128,7 @@ struct RecapFigure: View {
         return scores.compactMapValues { score in
             guard score > 0 else { return nil }
             let t = pow(score / most, 1.3) // spreads the middle: most muscles sit near half of the top one
-            return Color(red: mix(0x1F, 0x3E, t), green: mix(0x4A, 0xA6, t), blue: mix(0x73, 0xFF, t))
+            return Color(red: mix(0x5C, 0xF1, t), green: mix(0x5C, 0xEF, t), blue: mix(0x5F, 0xEA, t))
         }
     }
 }

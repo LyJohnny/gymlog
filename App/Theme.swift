@@ -2,46 +2,47 @@ import GymCore
 import SwiftUI
 import UIKit
 
-/// Colour tokens from docs/SPEC.md "Visual style" ("Graphite blue"). Dark only.
+/// Colour tokens ("Iron": graphite and chalk, no brand colour; colour only where it means something: green done,
+/// gold record, red danger). Dark only. Was "Graphite blue" in docs/SPEC.md "Visual style".
 enum Theme {
-    static let bg = Color(hex: 0x0E1116)
+    static let bg = Color(hex: 0x18191B)
     /// Card / raised surface (template cards, exercise cards in a workout, history cards).
-    static let card = Color(hex: 0x171C23)
+    static let card = Color(hex: 0x212224)
     /// Hairline: only where two surfaces need separating (header rule, calendar rings).
-    static let cardBorder = Color(hex: 0x232A33)
+    static let cardBorder = Color(hex: 0x303234)
     /// Inset field: number pills, search fields, keypad keys, quiet icon buttons.
-    static let field = Color(hex: 0x222933)
-    static let text = Color(hex: 0xF2F5F8)
-    static let textDim = Color(hex: 0x8792A0)
+    static let field = Color(hex: 0x2B2C2F)
+    static let text = Color(hex: 0xF1EFEA)
+    static let textDim = Color(hex: 0xA3A29D)
     /// The "Previous" column. Same as textDim: anything dimmer drops under 4.5:1 on a completed row.
     static let textFaint = textDim
-    static let accent = Color(hex: 0x3EA6FF)
+    static let accent = Color(hex: 0xF1EFEA)
     /// Quiet filled buttons, chips, the rest line under an unchecked set.
-    static let accentTint = Color(hex: 0x123152)
+    static let accentTint = Color(hex: 0x36373B)
     /// Unfilled part of the running rest bar.
     static let accentTrack = accentTint
-    /// Text/icons on solid accent (white is only 2.6:1 on #3EA6FF; this is 7.3:1).
-    static let onAccent = Color(hex: 0x06121F)
-    static let good = Color(hex: 0x34D17A)
-    /// Completed set row fill. Pass 10: brighter (was #12301F, easy to miss next to the reference's done rows); 1.7:1
+    /// Text/icons on solid accent (chalk): 15.3:1.
+    static let onAccent = Color(hex: 0x18191B)
+    static let good = Color(hex: 0x3CCB7F)
+    /// Completed set row fill. Pass 10: brighter (was #12301F, easy to miss next to the reference's done rows); 1.6:1
     /// against the card. Text on it uses the `done*` variants below where the normal colour drops under 4.5:1.
-    static let goodRow = Color(hex: 0x1A4A30)
+    static let goodRow = Color(hex: 0x214B36)
     /// Rest line under a completed set.
-    static let goodLine = Color(hex: 0x2E7A4E)
-    /// On a completed row (goodRow): the "Previous" column (5.1:1), drop / failure letters (5.4 / 5.0:1), RPE tag (5.4:1).
+    static let goodLine = Color(hex: 0x2F7A52)
+    /// On a completed row (goodRow): the "Previous" column (5.0:1), drop / failure letters (5.3 / 4.8:1), RPE tag (chalk, 7.9:1).
     static let doneFaint = Color(hex: 0xA9BDB2)
     static let doneDrop = Color(hex: 0xCDB0FF)
     static let doneFailure = Color(hex: 0xFF9A90)
-    static let doneAccent = Color(hex: 0x7CC4FF)
-    /// Text/icons on solid good (8.6:1).
+    static let doneAccent = accent
+    /// Text/icons on solid good (8.2:1).
     static let onGood = Color(hex: 0x06210F)
     static let danger = Color(hex: 0xFF5A52)
     static let dangerBg = Color(hex: 0x3A1A1C)
     /// PRs, trophies, finish stars.
-    static let gold = Color(hex: 0xFFC233)
-    static let goldTint = Color(hex: 0x352B16)
+    static let gold = Color(hex: 0xE9B949)
+    static let goldTint = Color(hex: 0x3A3018)
     /// Second series in charts (e.g. 4-week average bars).
-    static let chartSecondary = Color(hex: 0x5A6573)
+    static let chartSecondary = Color(hex: 0x6A6B6E)
     static let warmup = Color(hex: 0xFFA43A)
     static let drop = Color(hex: 0xB78CFF)
     static let failure = danger
@@ -51,16 +52,16 @@ enum Theme {
     /// Behind prompt cards.
     static let scrim = Color.black.opacity(0.55)
     /// Chart bars for weeks under the goal, inactive dots.
-    static let barIdle = Color(hex: 0x3A4452)
+    static let barIdle = Color(hex: 0x46484B)
     /// Body silhouette in muscle diagrams.
     static let muscleBase = field
-    /// Secondary muscles (accent at 45% over card, as a solid).
-    static let muscleSecondary = Color(hex: 0x295A86)
-    /// Weekly muscle load: 1-4, 5-9, 10-14, 15+ sets.
-    static let heat1 = Color(hex: 0x1D4268)
-    static let heat2 = Color(hex: 0x2A6BB0)
-    static let heat3 = accent
-    static let heat4 = Color(hex: 0x8CCBFF)
+    /// Secondary muscles (chalk at 45% over card, as a solid).
+    static let muscleSecondary = Color(hex: 0x7E7D7B)
+    /// Weekly muscle load: 1-4, 5-9, 10-14, 15+ sets. A neutral ramp from dim grey to chalk.
+    static let heat1 = Color(hex: 0x5C5C5F)
+    static let heat2 = Color(hex: 0x7E7D7B)
+    static let heat3 = Color(hex: 0xB4B2AD)
+    static let heat4 = accent
 
     /// Containers (cards).
     static let cornerRadius: CGFloat = 20
