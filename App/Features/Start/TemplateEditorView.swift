@@ -29,7 +29,7 @@ struct TemplateEditorView: View {
                     Section {
                         HStack {
                             Text("Set").frame(width: 34)
-                            Text("lbs").frame(maxWidth: .infinity)
+                            Text(WeightUnit.current == .lb ? "lbs" : "kg").frame(maxWidth: .infinity)
                             Text("Reps").frame(maxWidth: .infinity)
                             Text("Rest").frame(width: 76)
                         }
@@ -85,7 +85,11 @@ struct TemplateEditorView: View {
     private func setRow(_ set: Binding<TemplateEditing.SetDraft>, number: Int) -> some View {
         HStack {
             Text(set.wrappedValue.type.letter ?? "\(number)").frame(width: 34).appFont(15, .semibold)
-            TextField("lbs", value: set.weight, format: .number)
+            // Stored lb, typed in the chosen unit.
+            let unit = WeightUnit.current
+            TextField(unit == .lb ? "lbs" : "kg", value: Binding(get: { set.wrappedValue.weight.map(unit.display) },
+                                                                 set: { set.wrappedValue.weight = $0.map(unit.pounds) }),
+                      format: .number)
                 .keyboardType(.decimalPad).multilineTextAlignment(.center)
                 .padding(.vertical, 6).background(Theme.field, in: RoundedRectangle(cornerRadius: Theme.fieldRadius, style: .continuous))
             TextField("reps", value: set.reps, format: .number)

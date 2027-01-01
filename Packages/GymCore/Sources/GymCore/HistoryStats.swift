@@ -110,7 +110,7 @@ public enum HistoryStats {
                 let estimate = warmup ? nil : Stats.oneRepMax(weight: set.weight ?? 0, reps: set.reps ?? 0)
                 return ExerciseSession.SetLine(id: set.id, type: set.type, number: number,
                                                text: Fmt.set(weight: set.weight, reps: set.reps), isPR: set.isPR,
-                                               oneRM: estimate.flatMap { $0 > 0 ? "1RM \(Fmt.weight($0.rounded()))" : nil })
+                                               oneRM: estimate.flatMap { $0 > 0 ? "1RM \(Fmt.weight(lb: $0, whole: true))" : nil })
             }
             return ExerciseSession(id: entry.persistentModelID, workoutName: entry.workout?.name ?? "",
                                    date: entry.workout?.startedAt ?? .distantPast,

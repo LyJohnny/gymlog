@@ -84,7 +84,7 @@ final class PhoneWatchBridge: NSObject {
             WatchSnapshot.ActiveWorkout(id: w.id, name: w.name, startedAt: w.startedAt, exercises: w.sortedEntries.map { e in
                 let p = session.placeholders(for: e)
                 return WatchSnapshot.Exercise(
-                    name: e.exercise?.name ?? "Exercise", weightStep: e.exercise?.effectiveWeightIncrement ?? 5,
+                    name: e.exercise?.name ?? "Exercise", weightStep: WeightUnit.current.step(for: e.exercise),
                     sets: e.sortedSets.enumerated().map { i, s in
                         WatchSnapshot.SetItem(id: s.id, order: s.order, type: s.type, weight: s.weight, reps: s.reps,
                                               placeholderWeight: i < p.count ? p[i].weight : nil,
@@ -99,7 +99,8 @@ final class PhoneWatchBridge: NSObject {
         }
         noteEnded(open: (active.map { [$0.id] } ?? []) + paused.map(\.id), in: context)
         return WatchSnapshot(templates: templates, active: active, rest: session.restTimer,
-                             processedCommandIDs: commandLog.ids, generatedAt: Date(), paused: paused, ended: ended.ended)
+                             processedCommandIDs: commandLog.ids, generatedAt: Date(), paused: paused, ended: ended.ended,
+                             weightUnit: .current)
     }
 
     private func noteEnded(open: [UUID], in context: ModelContext) {

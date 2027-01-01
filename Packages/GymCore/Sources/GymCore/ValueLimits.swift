@@ -18,9 +18,12 @@ public enum ValueLimits {
         return value
     }
 
-    /// Short message for the history editor's weight/reps fields, or nil when both are fine (empty is fine).
-    public static func editError(weight: String, reps: String) -> String? {
-        if !weight.isEmpty, valid(parseWeight(weight), Self.weight) == nil { return "Weight must be 0 to 2,000 lb (got \"\(weight)\")." }
+    /// Short message for the history editor's weight/reps fields, or nil when both are fine (empty is fine). `weight` is
+    /// typed in `unit`.
+    public static func editError(weight: String, reps: String, unit: WeightUnit = .lb) -> String? {
+        if !weight.isEmpty, valid(parseWeight(weight).map(unit.pounds), Self.weight) == nil {
+            return "Weight must be 0 to \(Fmt.mass(Self.weight.upperBound, unit)) (got \"\(weight)\")."
+        }
         if !reps.isEmpty, Int(reps).flatMap({ valid(Double($0), Self.reps) }) == nil {
             return "Reps must be a whole number from 0 to 1,000 (got \"\(reps)\")."
         }

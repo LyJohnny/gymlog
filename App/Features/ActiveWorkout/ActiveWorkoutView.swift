@@ -139,7 +139,7 @@ struct ActiveWorkoutView: View {
         #if DEBUG
         .onAppear {
             guard WorkoutDebug.screen == "editing", let set = workout.sortedEntries.first?.sortedSets.dropFirst().first else { return }
-            screen.editor = KeypadEditor(kind: .reps, weight: set.weight, reps: set.reps)
+            screen.editor = KeypadEditor(kind: .reps, weight: set.weight, reps: set.reps, unit: .current)
             screen.focus = SetField(setID: set.id, kind: .reps)
         }
         #endif

@@ -366,7 +366,7 @@ struct ProfileView: View {
     private func oneRM(_ item: TopExercise) -> some View {
         HStack(spacing: 8) {
             if let e = item.bestOneRM {
-                Text("1RM \(Fmt.weight(e.rounded()))").font(.subheadline.monospacedDigit())
+                Text("1RM \(Fmt.weight(lb: e, whole: true))").font(.subheadline.monospacedDigit())
             }
             trendIcon(item.trend)
         }
@@ -415,11 +415,12 @@ struct ProfileView: View {
         .accessibilityLabel("Loading stats")
     }
 
-    /// 1,234,567 -> "1.23M lb", 98,000 -> "98k lb", 950 -> "950 lb".
-    static func shortVolume(_ v: Double) -> String {
-        if v >= 1_000_000 { return String(format: "%.2fM lb", v / 1_000_000) }
-        if v >= 10_000 { return "\(Fmt.weight((v / 1000).rounded()))k lb" }
-        return "\(Fmt.weight(v.rounded())) lb"
+    /// Stored lb 1,234,567 -> "1.23M lb", 98,000 -> "98k lb", 950 -> "950 lb" (or the same in kg).
+    static func shortVolume(_ lb: Double) -> String {
+        let unit = WeightUnit.current, v = unit.display(lb)
+        if v >= 1_000_000 { return "\(Fmt.weight((v / 10_000).rounded() / 100))M \(unit.label)" }
+        if v >= 10_000 { return "\(Fmt.weight((v / 1000).rounded()))k \(unit.label)" }
+        return "\(Fmt.weight(v.rounded())) \(unit.label)"
     }
 
     /// Whole hours ("231 h"), or minutes under an hour.
@@ -616,7 +617,7 @@ private struct BodyCard: View {
         let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 10)) : AnyLayout(HStackLayout(spacing: 10))
         layout {
             Button { editingHeight = true } label: {
-                cell("Height", value: height.map { BodyHeight.text($0.value) }, empty: "Add height", icon: "ruler")
+                cell("Height", value: height.map { HeightUnit.current.heightText($0.value) }, empty: "Add height", icon: "ruler")
             }
             .buttonStyle(.pressable)
             .accessibilityIdentifier("bodyHeight")
@@ -646,22 +647,30 @@ private struct BodyCard: View {
     }
 }
 
-/// Feet + inches wheels. Saving updates the one height entry (or adds it).
+/// Feet + inches wheels, or one cm wheel (Settings > Units). Saving updates the one height entry (or adds it).
 struct HeightSheet: View {
     let current: BodyMeasurement?
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var context
     @State private var feet = 5
     @State private var inches = 9
+    @State private var cm = 175
+    private let unit = HeightUnit.current
 
     var body: some View {
         NavigationStack {
             HStack(spacing: 0) {
-                Picker("Feet", selection: $feet) {
-                    ForEach(3...8, id: \.self) { Text("\($0) ft").tag($0) }
-                }
-                Picker("Inches", selection: $inches) {
-                    ForEach(0...11, id: \.self) { Text("\($0) in").tag($0) }
+                if unit == .cm {
+                    Picker("Centimeters", selection: $cm) {
+                        ForEach(90...250, id: \.self) { Text("\($0) cm").tag($0) }
+                    }
+                } else {
+                    Picker("Feet", selection: $feet) {
+                        ForEach(3...8, id: \.self) { Text("\($0) ft").tag($0) }
+                    }
+                    Picker("Inches", selection: $inches) {
+                        ForEach(0...11, id: \.self) { Text("\($0) in").tag($0) }
+                    }
                 }
             }
             .pickerStyle(.wheel)
@@ -678,12 +687,15 @@ struct HeightSheet: View {
         .presentationDetents([.medium])
         .presentationBackground(Theme.bg)
         .onAppear {
-            if let current { (feet, inches) = BodyHeight.parts(current.value) }
+            if let current {
+                (feet, inches) = BodyHeight.parts(current.value)
+                cm = Int((current.value * HeightUnit.cmPerInch).rounded())
+            }
         }
     }
 
     private func save() {
-        let value = BodyHeight.inches(feet: feet, inches: inches)
+        let value = unit == .cm ? Double(cm) / HeightUnit.cmPerInch : BodyHeight.inches(feet: feet, inches: inches)
         if let current {
             current.value = value
             current.date = Date()

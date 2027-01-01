@@ -4,6 +4,7 @@ import SwiftData
 import SwiftUI
 import UserNotifications
 import WatchConnectivity
+import WidgetKit
 
 /// Settings > Personal: name, photo, body numbers.
 struct PersonalSettingsView: View {
@@ -11,6 +12,8 @@ struct PersonalSettingsView: View {
            sort: \BodyMeasurement.date, order: .reverse)
     private var entries: [BodyMeasurement]
     @AppStorage(ProfileIdentity.nameKey, store: GymStore.sharedDefaults) private var name = ""
+    @AppStorage(AppSettings.Key.weightUnit, store: GymStore.sharedDefaults) private var weightUnit = WeightUnit.lb.rawValue
+    @AppStorage(AppSettings.Key.heightUnit, store: GymStore.sharedDefaults) private var heightUnit = HeightUnit.ftin.rawValue
     @State private var editingProfile = false
     @State private var editingHeight = false
 
@@ -24,7 +27,7 @@ struct PersonalSettingsView: View {
             }
             SettingsCard("Body") {
                 Button { editingHeight = true } label: {
-                    SettingsLinkLabel("Height", value: height.map { BodyHeight.text($0.value) } ?? "Add")
+                    SettingsLinkLabel("Height", value: height.map { HeightUnit(rawValue: heightUnit)?.heightText($0.value) ?? BodyHeight.text($0.value) } ?? "Add")
                 }
                 .buttonStyle(.pressable)
                 NavigationLink(value: MeasurementKind.bodyWeight) {
@@ -34,12 +37,28 @@ struct PersonalSettingsView: View {
                 NavigationLink { MeasureView() } label: { SettingsLinkLabel("Body measurements") }
                     .buttonStyle(.pressable)
             }
-            SettingsCard("Units") {
-                SettingsValueLabel("Weight", value: "lb")
+            SettingsCard("Units", footer: "Changes how numbers show and how you type them. What you logged stays the same.") {
+                unitRow("Weight", selection: $weightUnit, options: [("lb", "lb"), ("kg", "kg")], id: "weightUnit")
+                unitRow("Height and body", selection: $heightUnit, options: [("ft/in", "ftin"), ("cm", "cm")], id: "heightUnit")
             }
         }
         .sheet(isPresented: $editingProfile) { EditProfileSheet() }
         .sheet(isPresented: $editingHeight) { HeightSheet(current: height) }
+        // Widgets and the watch show weights too.
+        .onChange(of: weightUnit) { WidgetCenter.shared.reloadAllTimelines(); PhoneWatchBridge.shared.push() }
+    }
+
+    private func unitRow(_ title: String, selection: Binding<String>, options: [(String, String)], id: String) -> some View {
+        AdaptiveRow {
+            Text(title)
+        } value: {
+            Picker(title, selection: selection) {
+                ForEach(options, id: \.1) { Text($0.0).tag($0.1) }
+            }
+            .pickerStyle(.segmented)
+            .frame(width: 120)
+            .accessibilityIdentifier(id)
+        }
     }
 }
 

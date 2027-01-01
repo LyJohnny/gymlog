@@ -104,7 +104,7 @@ struct FinishSummaryView: View {
                 .lineLimit(2)
             HStack(alignment: .top, spacing: 12) {
                 stat(Fmt.duration(summary.duration), "Duration").staggered(0, shown: shown, reduceMotion: reduceMotion)
-                stat(Fmt.weight(summary.volume), "Volume lb").staggered(1, shown: shown, reduceMotion: reduceMotion)
+                stat(Fmt.weight(lb: summary.volume), "Volume \(WeightUnit.current.label)").staggered(1, shown: shown, reduceMotion: reduceMotion)
                 stat("\(setCount)", "Sets").staggered(2, shown: shown, reduceMotion: reduceMotion)
             }
             .padding(.top, 10)

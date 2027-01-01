@@ -23,8 +23,9 @@ struct ActiveSetView: View {
                 if let next = snapshot.nextSet, let active = snapshot.active {
                     header(exercise: next.exercise, set: next.set, pos: next.position)
                     HStack(spacing: 6) {
-                        valueField(.weight, text: valueText(weight, has: next.set.shownWeight != nil || touched.contains(.weight)), unit: "lb",
-                                   range: 0...2000, step: next.exercise.weightStep)
+                        valueField(.weight, text: valueText(weight, has: next.set.shownWeight != nil || touched.contains(.weight)),
+                                   unit: WeightUnit.current.label, range: 0...WeightUnit.current.display(ValueLimits.weight.upperBound),
+                                   step: next.exercise.weightStep)
                         valueField(.reps, text: valueText(reps, has: next.set.shownReps != nil || touched.contains(.reps)), unit: "reps",
                                    range: 0...200, step: 1)
                     }
@@ -145,13 +146,13 @@ struct ActiveSetView: View {
 
     /// Follows values typed on the phone, except a field changed here.
     private func sync(_ set: WatchSnapshot.SetItem) {
-        if !touched.contains(.weight) { weight = set.shownWeight ?? 0 }
+        if !touched.contains(.weight) { weight = WeightUnit.current.display(set.shownWeight ?? 0) }
         if !touched.contains(.reps) { reps = Double(set.shownReps ?? 0) }
     }
 
     private func done(_ set: WatchSnapshot.SetItem) {
         // Only what was changed here; the phone fills the rest from its own values, which may be newer than ours.
-        let w: Double? = touched.contains(.weight) ? weight : nil
+        let w: Double? = touched.contains(.weight) ? WeightUnit.current.pounds(weight) : nil
         let r: Int? = touched.contains(.reps) ? Int(reps) : nil
         guard let workoutID = snapshot.active?.id else { return }
         WKInterfaceDevice.current().play(.click)

@@ -6,7 +6,7 @@ import SwiftUI
 enum HistoryFmt {
     private static func formatter(_ template: String) -> DateFormatter {
         let f = DateFormatter()
-        f.locale = Locale(identifier: "en_US")
+        f.locale = Fmt.englishLocale // English words, the phone's date order and clock
         f.setLocalizedDateFormatFromTemplate(template)
         return f
     }

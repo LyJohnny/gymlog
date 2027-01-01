@@ -45,7 +45,7 @@ struct WorkoutKeypad: View {
             GridRow { digit(7); digit(8); digit(9); stepper }
             GridRow {
                 if screen.focus?.kind == .weight {
-                    Button { edit { $0.typeDot() } } label: { keyLabel(".", size: 28, weight: .semibold) }
+                    Button { edit { $0.typeDot() } } label: { keyLabel(Locale.current.decimalSeparator ?? ".", size: 28, weight: .semibold) }
                         .accessibilityLabel("Decimal point")
                         .accessibilityIdentifier("key-dot")
                 } else { Color.clear.frame(height: keyHeight) }
@@ -153,7 +153,7 @@ struct WorkoutKeypad: View {
         let p = session.placeholder(for: set)
         switch kind {
         case .weight:
-            let inc = set.workoutExercise?.exercise?.effectiveWeightIncrement ?? 5
+            let inc = (screen.editor?.unit ?? .current).step(for: set.workoutExercise?.exercise)
             edit { $0.step(by: direction * inc, fallback: p.weight) }
         case .reps:
             edit { $0.step(by: direction, fallback: p.reps.map(Double.init)) }
@@ -173,7 +173,7 @@ struct WorkoutKeypad: View {
             screen.focus = nil
             return
         }
-        screen.editor = KeypadEditor(kind: next.kind, weight: set.weight, reps: set.reps)
+        screen.editor = KeypadEditor(kind: next.kind, weight: set.weight, reps: set.reps, unit: .current)
         screen.focus = next
     }
 }

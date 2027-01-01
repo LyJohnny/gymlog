@@ -42,11 +42,12 @@ struct ExerciseChartsView: View {
                 EmptyStateView(icon: "chart.xyaxis.line", title: "No sessions in this range",
                                hint: range == .threeMonths ? "Try 1Y or All." : "Try All.")
             } else {
-                ProgressChart(title: "Best Set (Est. 1RM)", unit: "lb", range: range,
-                              values: data.compactMap { p in p.bestOneRM.map { (p.date, $0) } },
+                let u = WeightUnit.current
+                ProgressChart(title: "Best Set (Est. 1RM)", unit: u.label, range: range,
+                              values: data.compactMap { p in p.bestOneRM.map { (p.date, u.display($0)) } },
                               emptyNote: "Every set had more than 12 reps, so there is no 1RM estimate.")
-                ProgressChart(title: "Max Weight", unit: "lb", range: range, values: data.map { ($0.date, $0.maxWeight) })
-                ProgressChart(title: "Session Volume", unit: "lb", range: range, values: data.map { ($0.date, $0.volume) })
+                ProgressChart(title: "Max Weight", unit: u.label, range: range, values: data.map { ($0.date, u.display($0.maxWeight)) })
+                ProgressChart(title: "Session Volume", unit: u.label, range: range, values: data.map { ($0.date, u.display($0.volume)) })
                 ProgressChart(title: "Best Set Reps", unit: "reps", range: range, values: data.map { ($0.date, Double($0.bestSetReps)) })
             }
         }
