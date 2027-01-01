@@ -173,7 +173,7 @@ struct WelcomeView: View {
                 }
                 let summary = HevyCSV.isHevy(text)
                     ? try await HevyCSV.importCSV(text, into: container, progress: progress)
-                    : try await StrongCSVImporter.importCSV(text, into: container, progress: progress)
+                    : try await StrongCSVImporter.importCSV(text, into: container, weightUnit: .current, progress: progress)
                 importResult = summary.text
                 if summary.workouts > 0 { BackupCenter.shared.request() }
             } catch {

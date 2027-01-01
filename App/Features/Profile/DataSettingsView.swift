@@ -54,7 +54,7 @@ struct DataSettingsView: View {
                 guard SettingsRoute.debugScreen == "settingsData" else { return }
                 let url = FileManager.default.temporaryDirectory.appending(path: "settingsData.csv")
                 do {
-                    try StrongCSVExporter.export(context: ModelContext(context.container)).write(to: url, atomically: true, encoding: .utf8)
+                    try StrongCSVExporter.export(context: ModelContext(context.container), weightUnit: .current).write(to: url, atomically: true, encoding: .utf8)
                 } catch { importResult = "Export failed: \(error.localizedDescription)"; importFailed = true; return }
                 runImport(url)
                 while importProgress != nil { try? await Task.sleep(for: .milliseconds(200)) }
@@ -162,7 +162,7 @@ struct DataSettingsView: View {
                 }
                 let summary = HevyCSV.isHevy(text)
                     ? try await HevyCSV.importCSV(text, into: container, progress: progress)
-                    : try await StrongCSVImporter.importCSV(text, into: container, progress: progress)
+                    : try await StrongCSVImporter.importCSV(text, into: container, weightUnit: .current, progress: progress)
                 importResult = summary.text
                 if summary.workouts > 0 { BackupCenter.shared.request() }
             } catch {
