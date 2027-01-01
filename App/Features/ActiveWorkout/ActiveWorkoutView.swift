@@ -92,7 +92,13 @@ struct ActiveWorkoutView: View {
         screen.timerPanelRequested || (session.restTimer != nil && !screen.timerPanelHidden)
     }
 
-    private var hasUnfinishedSets: Bool { workout.entries.contains { $0.sets.contains { !$0.isCompleted } } }
+    private var showsHeaderCountdown: Bool { session.restTimer != nil && !timerPanelVisible }
+
+    /// Unticked sets with numbers in them (typed, or the template's / last time's). Blank ones are dropped at Finish
+    /// without asking.
+    private var hasUnfinishedSets: Bool {
+        workout.entries.contains { $0.sets.contains { !$0.isCompleted && !WorkoutLogic.isBlank($0, placeholder: session.placeholder(for: $0)) } }
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -226,7 +232,9 @@ struct ActiveWorkoutView: View {
                 screen.timerPanelRequested = !visible
                 screen.timerPanelHidden = visible
             } label: {
-                if let timer = session.restTimer {
+                // The countdown shows here only while the timer panel is down (keypad up, or hidden): with the panel up
+                // its big clock and the rest bar already show it.
+                if let timer = session.restTimer, showsHeaderCountdown {
                     TimelineView(.periodic(from: .now, by: 0.5)) { context in
                         HStack(spacing: 5) {
                             Image(systemName: "timer").font(.system(size: 15, weight: .semibold))
@@ -251,11 +259,12 @@ struct ActiveWorkoutView: View {
                         .headerTarget()
                         .accessibilityElement(children: .ignore)
                         .accessibilityLabel("Rest timer")
+                        .accessibilityValue(session.restTimer.map { "\(Fmt.clock($0.remaining(at: Date()).rounded(.up))) remaining" } ?? "")
                 }
             }
             .buttonStyle(.pressable)
             // The 40 pt circle has a 44 pt target; its place in the header stays the same.
-            .padding(.horizontal, session.restTimer == nil ? -2 : 0)
+            .padding(.horizontal, showsHeaderCountdown ? 0 : -2)
             .accessibilityHint(timerPanelVisible ? "Hides the timer controls" : "Shows the timer controls")
             .accessibilityIdentifier("timerButton")
             Spacer()
@@ -283,7 +292,10 @@ struct ActiveWorkoutView: View {
             .accessibilityIdentifier("pauseButton")
             Button {
                 screen.focus = nil
-                if hasUnfinishedSets { askFinish = true } else { finishOrAskEnd(discard: false) }
+                // Blank sets are dropped silently only when something was done; with nothing ticked the usual prompt asks
+                // first, so a workout (and notes typed in it) is never thrown away by one tap.
+                let anyDone = workout.entries.contains { $0.sets.contains(where: \.isCompleted) }
+                if hasUnfinishedSets { askFinish = true } else { finishOrAskEnd(discard: anyDone) }
             } label: {
                 // Drawn inside the label: outside it, only the word took taps, not the green capsule.
                 Text("Finish")

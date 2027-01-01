@@ -1014,11 +1014,14 @@
       "This is an advanced exercise and should be perfected first with the Smith Machine."
     ],
     "primaryMuscles": [
+      "glutes",
+      "hamstrings",
       "lower back"
     ],
     "secondaryMuscles": [
-      "hamstrings",
-      "calves"
+      "quadriceps",
+      "traps",
+      "forearms"
     ],
     "images": [
       "deadlift-barbell-0.png",
@@ -1044,11 +1047,14 @@
       "Do not increase the weight on this exercise until you have mastered the correct form."
     ],
     "primaryMuscles": [
+      "glutes",
+      "hamstrings",
       "lower back"
     ],
     "secondaryMuscles": [
-      "calves",
-      "hamstrings"
+      "quadriceps",
+      "traps",
+      "forearms"
     ],
     "images": [
       "deadlift-dumbbell-0.png",
@@ -1068,11 +1074,14 @@
       "At the completion of the movement, lower the weight back to the ground under control."
     ],
     "primaryMuscles": [
-      "quadriceps"
-    ],
-    "secondaryMuscles": [
+      "quadriceps",
       "glutes",
       "hamstrings"
+    ],
+    "secondaryMuscles": [
+      "lower back",
+      "traps",
+      "forearms"
     ],
     "images": [
       "deadlift-barbell-0.png",

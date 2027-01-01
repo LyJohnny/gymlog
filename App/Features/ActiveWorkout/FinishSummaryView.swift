@@ -1,4 +1,5 @@
 import GymCore
+import SwiftData
 import SwiftUI
 
 /// After Finish: a celebration on every finish, after the reference's sequence (pass 10, measured at 60 fps): the
@@ -12,6 +13,8 @@ struct FinishSummaryView: View {
     @Environment(WorkoutSession.self) private var session
     let summary: WorkoutSession.FinishSummary
     @State private var askUpdate = false
+    @State private var savedTemplate: WorkoutTemplate?
+    @Environment(\.modelContext) private var context
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// Flips on appear: the numbers and cards come in one after another (`staggered`).
     @State private var shown = false
@@ -27,7 +30,8 @@ struct FinishSummaryView: View {
 
     private var workout: Workout { summary.workout }
     private var prSets: [(String, SetEntry)] {
-        workout.sortedEntries.flatMap { e in e.sortedSets.filter(\.isPR).map { (e.exercise?.name ?? "", $0) } }
+        // None on an exercise's first session: records start from the second.
+        workout.sortedEntries.flatMap { e in Stats.recordSets(e).map { (e.exercise?.name ?? "", $0) } }
     }
 
     var body: some View {
@@ -71,10 +75,28 @@ struct FinishSummaryView: View {
                 }
                 .padding(16)
             }
-            Button("Done") { session.dismissSummary() }
-                .buttonStyle(.primary)
-                .accessibilityIdentifier("summaryDone")
-                .padding(16)
+            VStack(spacing: 4) {
+                // A workout not started from a template (or whose template is gone) can become one here, the same copy
+                // as History's "...".
+                if savedTemplate == nil, session.template(for: workout) == nil {
+                    Button("Save as Template") {
+                        let template = HistoryActions.saveAsTemplate(workout, context: context)
+                        workout.templateID = template.id // now from that template, so it isn't offered again
+                        savedTemplate = template
+                    }
+                        .buttonStyle(.primary(.tint))
+                        .accessibilityIdentifier("summarySaveTemplate")
+                } else if savedTemplate != nil {
+                    Label("Saved to your templates on Start", systemImage: "checkmark.circle")
+                        .appFont(15).foregroundStyle(Theme.textDim)
+                        .frame(minHeight: 52)
+                        .accessibilityIdentifier("summaryTemplateSaved")
+                }
+                Button("Done") { session.dismissSummary() }
+                    .buttonStyle(.primary)
+                    .accessibilityIdentifier("summaryDone")
+            }
+            .padding(16)
         }
         // Stars on every finish, across the whole screen but behind the words, numbers and cards, and dimmed behind the
         // name and big numbers once those are in, so the summary can be read from the start.
@@ -92,7 +114,7 @@ struct FinishSummaryView: View {
         }
     }
 
-    private var prCount: Int { max(summary.prCount, prSets.count) }
+    private var prCount: Int { prSets.count }
 
     /// "WORKOUT #1,374", the name, then duration / volume / sets as big numbers.
     private var hero: some View {

@@ -195,17 +195,50 @@
   },
   "Deadlift (Barbell)": {
     "drawing": "0099",
-    "text": "everkinetic:0099"
+    "text": "everkinetic:0099",
+    "primaryMuscles": [
+      "glutes",
+      "hamstrings",
+      "lower back"
+    ],
+    "secondaryMuscles": [
+      "quadriceps",
+      "traps",
+      "forearms"
+    ],
+    "note": "muscles hand-set: the source lists only lower back (or only quadriceps) as primary"
   },
   "Deadlift (Dumbbell)": {
     "drawing": "0107",
-    "text": "everkinetic:0107"
+    "text": "everkinetic:0107",
+    "primaryMuscles": [
+      "glutes",
+      "hamstrings",
+      "lower back"
+    ],
+    "secondaryMuscles": [
+      "quadriceps",
+      "traps",
+      "forearms"
+    ],
+    "note": "muscles hand-set: the source lists only lower back (or only quadriceps) as primary"
   },
   "Deadlift (Trap Bar)": {
     "drawing": null,
     "text": "fedb:Trap_Bar_Deadlift",
     "similar": "everkinetic:0099",
-    "similarTo": "Deadlift (Barbell)"
+    "similarTo": "Deadlift (Barbell)",
+    "primaryMuscles": [
+      "quadriceps",
+      "glutes",
+      "hamstrings"
+    ],
+    "secondaryMuscles": [
+      "lower back",
+      "traps",
+      "forearms"
+    ],
+    "note": "muscles hand-set: the source lists only lower back (or only quadriceps) as primary"
   },
   "Decline Bench Press (Barbell)": {
     "drawing": "0051",

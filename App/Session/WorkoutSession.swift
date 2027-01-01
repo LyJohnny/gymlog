@@ -453,6 +453,8 @@ final class WorkoutSession {
             for entry in workout.entries {
                 let placeholders = placeholders(for: entry)
                 for (i, set) in entry.sortedSets.enumerated() where !set.isCompleted {
+                    // A blank set (nothing typed or shown) is not completed: it is dropped with the discarded ones.
+                    if WorkoutLogic.isBlank(set, placeholder: placeholders[i]) { continue }
                     if set.weight == nil { set.weight = placeholders[i].weight }
                     if set.reps == nil { set.reps = placeholders[i].reps }
                     set.completedAt = end

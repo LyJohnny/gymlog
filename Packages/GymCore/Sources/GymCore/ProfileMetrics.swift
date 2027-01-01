@@ -199,7 +199,7 @@ extension ProfileStats {
         var result: [RecentPR] = []
         for w in workouts.filter({ $0.endedAt != nil }).sorted(by: { $0.startedAt > $1.startedAt }) {
             for entry in w.sortedEntries {
-                let prs = entry.sets.filter { $0.isPR && Stats.counts($0) }
+                let prs = Stats.recordSets(entry).filter(Stats.counts) // none on an exercise's first session
                 guard !prs.isEmpty, let name = entry.exercise?.name else { continue }
                 let best = Stats.bestSet(prs)
                 var kinds: [String] = []

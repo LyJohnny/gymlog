@@ -129,6 +129,13 @@ public enum WorkoutLogic {
         return false
     }
 
+    /// A set with nothing to log: no weight, reps, time or distance, and no template or last-time numbers shown in its
+    /// pills. Finishing drops these without asking.
+    public static func isBlank(_ set: SetEntry, placeholder: (weight: Double?, reps: Int?)) -> Bool {
+        set.weight == nil && set.reps == nil && set.seconds == nil && set.distance == nil
+            && placeholder.weight == nil && placeholder.reps == nil
+    }
+
     /// Rest durations offered by the rest picker: off, then 5 s steps up to 5:00.
     public static let restChoices: [Int] = [0] + Array(stride(from: 5, through: 300, by: 5))
 
