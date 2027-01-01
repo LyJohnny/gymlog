@@ -4,7 +4,8 @@ import Foundation
 public enum ExerciseVideo {
     /// Settings key (App Group defaults) for the channel name added to searches.
     public static let channelKey = "videoSearchChannel"
-    public static let defaultChannel = "Jeremy Ethier"
+    /// None: a plain YouTube search for the exercise until he names a channel in Settings.
+    public static let defaultChannel = ""
 
     /// https://www.youtube.com/results?search_query=<name how to channel>. Only the exercise name and the channel go in.
     public static func searchURL(exerciseName: String, channel: String?) -> URL {
