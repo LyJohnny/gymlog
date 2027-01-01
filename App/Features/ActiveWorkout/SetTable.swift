@@ -39,10 +39,10 @@ enum FocusMetric: String, CaseIterable {
     case totalVolume, volumeIncrease, totalReps, weightPerRep
     var title: String {
         switch self {
-        case .totalVolume: "Total Volume"
-        case .volumeIncrease: "Volume Increase"
-        case .totalReps: "Total Reps"
-        case .weightPerRep: "Weight/Rep"
+        case .totalVolume: "Total volume"
+        case .volumeIncrease: "Change from last time"
+        case .totalReps: "Total reps"
+        case .weightPerRep: "Average weight per rep"
         }
     }
 }
@@ -56,7 +56,6 @@ struct ExerciseSection: View {
     let screen: WorkoutScreenState
 
     @AppStorage("focusMetric") private var focusMetricRaw = ""
-    @State private var showsMetrics = false
     @State private var editingNote = false
     @State private var replacing = false
     @State private var settingRestForAll = false
@@ -192,14 +191,19 @@ struct ExerciseSection: View {
                     }
                 }
                 Spacer()
-                Button { showsMetrics = true } label: { FocusMetricChip().frame(width: 44, height: 44).contentShape(Rectangle()) }
-                    .accessibilityLabel("Focus metric")
-                    .popover(isPresented: $showsMetrics) {
-                        FocusMetricPopover(values: values, selected: $focusMetricRaw)
-                            .presentationCompactAdaptation(.popover)
-                    }
                 Menu {
                     Button(entry.notes.isEmpty ? "Add Note" : "Edit Note", systemImage: "note.text") { Motion.perform(reduceMotion) { editingNote = true } }
+                    // Was an unlabelled chain icon beside the menu ("focus metric"); as a named choice here it says
+                    // what it does. One line under every exercise's name, with today's value next to each choice.
+                    Picker(selection: $focusMetricRaw) {
+                        Text("Nothing").tag("")
+                        ForEach(FocusMetric.allCases, id: \.self) { metric in
+                            Text("\(metric.title): \(values[metric] ?? "-")").tag(metric.rawValue)
+                        }
+                    } label: {
+                        Label("Show under name", systemImage: "chart.line.uptrend.xyaxis")
+                    }
+                    .pickerStyle(.menu)
                     if entry.exercise != nil {
                         Button("How To", systemImage: "questionmark.circle") { screen.focus = nil; showsHowTo = true }
                         Button("Watch Video", systemImage: "play.rectangle") { if let e = entry.exercise { ExerciseVideoLinks.watch(e) } }
@@ -270,38 +274,6 @@ private struct ExerciseDetailSheet: View {
                 .toolbar { SheetCloseItem(placement: .topBarLeading) { dismiss() } }
         }
         .presentationBackground(Theme.bg)
-    }
-}
-
-private struct FocusMetricPopover: View {
-    let values: [FocusMetric: String]
-    @Binding var selected: String
-    @Environment(\.dismiss) private var dismiss
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Text("Set a Focus Metric").appFont(15, .semibold).frame(maxWidth: .infinity).padding(.vertical, 10)
-            ForEach(FocusMetric.allCases, id: \.self) { metric in
-                Button {
-                    selected = selected == metric.rawValue ? "" : metric.rawValue
-                    dismiss()
-                } label: {
-                    HStack {
-                        Text(metric.title).appFont(15, .semibold)
-                        Spacer()
-                        Text(values[metric] ?? "-").foregroundStyle(Theme.textDim)
-                        Image(systemName: "checkmark").opacity(selected == metric.rawValue ? 1 : 0).foregroundStyle(Theme.accent)
-                    }
-                    .foregroundStyle(Theme.text)
-                    .padding(.horizontal, 14)
-                    .frame(minHeight: 44)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-            }
-        }
-        .frame(width: 260)
-        .padding(.bottom, 6)
     }
 }
 
@@ -603,27 +575,5 @@ struct RestPickerSheet: View {
         }
         .presentationDetents([.height(300)])
         .presentationBackground(Theme.bg)
-    }
-}
-
-/// Strong's focus-metric chip: three linked rings rising to the right (no SF Symbol matches it).
-private struct FocusMetricChip: View {
-    var body: some View {
-        Canvas { ctx, size in
-            let pts = [CGPoint(x: 0.22, y: 0.78), CGPoint(x: 0.52, y: 0.55), CGPoint(x: 0.8, y: 0.24)].map {
-                CGPoint(x: $0.x * size.width, y: $0.y * size.height)
-            }
-            var link = Path()
-            link.addLines(pts)
-            ctx.stroke(link, with: .color(Theme.textDim), lineWidth: 2)
-            for p in pts {
-                let r: CGFloat = 3.2
-                let ring = Path(ellipseIn: CGRect(x: p.x - r, y: p.y - r, width: 2 * r, height: 2 * r))
-                ctx.fill(ring, with: .color(Theme.card))
-                ctx.stroke(ring, with: .color(Theme.textDim), lineWidth: 2.2)
-            }
-        }
-        .frame(width: 18, height: 16)
-        .frame(width: 34, height: 26)
     }
 }

@@ -21,6 +21,7 @@ mapping.json is hand-edited. One entry per app exercise name. Picture tiers, fir
 Other keys:
     "text":     "everkinetic:<id>" or "fedb:<id>" for steps, or null
     "muscles":  optional "everkinetic:<id>" / "fedb:<id>" override for muscle lists
+    "primaryMuscles" / "secondaryMuscles": optional hand-set muscle lists (win over the source's)
     "note":     free text, ignored
 
 authored.json (same folder) holds hand-written steps/tips/muscles; an entry there replaces the mapped text and
@@ -276,6 +277,9 @@ def build(args):
         muscle_ref = m.get('muscles') or m.get('text') or (f'everkinetic:{m["drawing"]}' if m.get('drawing') else None)
         if muscle_ref:
             entry['primaryMuscles'], entry['secondaryMuscles'] = muscles(muscle_ref)
+        if m.get('primaryMuscles'):
+            entry['primaryMuscles'] = uniq(m['primaryMuscles'])
+            entry['secondaryMuscles'] = uniq(m.get('secondaryMuscles') or [], exclude=entry['primaryMuscles'])
         if name in authored:
             a = authored[name]
             entry['steps'], entry['tips'] = list(a['steps']), list(a.get('tips') or [])

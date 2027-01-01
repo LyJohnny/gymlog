@@ -11,7 +11,7 @@ struct WorkoutMuscleStrip: View {
     let screen: WorkoutScreenState
     /// Finished workouts started on the same local day as this one.
     @Query private var sameDay: [Workout]
-    @AppStorage("workoutMusclesCollapsed") private var collapsedSetting = false
+    @AppStorage("workoutMusclesCollapsed") private var collapsedSetting = true
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var showsDetail = false
 
