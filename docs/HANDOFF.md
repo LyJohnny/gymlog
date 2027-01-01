@@ -812,6 +812,7 @@ combined on `launch`, with the verifiers' fixes, plus `launch-kg`.
     (renamed `profileLiftTrend`).
   - Rerun on the final branch (Pass6ShotsTests, RecapTests, SettingsUITests, BackupUITests): "Executed 30 tests, with 0
     failures", TEST SUCCEEDED. GymCore on the final branch: "Test run with 378 tests in 55 suites passed".
+- `scripts/testflight.sh 14`: "checks OK: build 14", EXPORT SUCCEEDED, "Uploaded GymLog".
 - **Not done, needs Johnny:**
   - Supersets (changes how workouts are stored).
   - iCloud backups (his step in the developer portal).
