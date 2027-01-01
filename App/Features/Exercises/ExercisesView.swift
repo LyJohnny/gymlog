@@ -85,7 +85,7 @@ struct ExercisesView: View {
             .listStyle(.plain)
             .listSectionSpacing(0)
             .scrollContentBackground(.hidden)
-            .background(Theme.bg)
+            .screenBackground()
             .scrollDismissesKeyboard(.immediately)
             .pinnedTopBar("Exercises") {
                 TopBarButton(symbol: "plus", scale: 1.1, label: "New exercise", identifier: "newExercise") { creating = true }

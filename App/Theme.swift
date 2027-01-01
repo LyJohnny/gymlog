@@ -2,12 +2,39 @@ import GymCore
 import SwiftUI
 import UIKit
 
-/// Colour tokens ("Iron": graphite and chalk, no brand colour; colour only where it means something: green done,
-/// gold record, red danger). Dark only. Was "Graphite blue" in docs/SPEC.md "Visual style".
+/// The one accent colour on the graphite base. DEBUG: `-gymlogAccent indigo|green|blue` picks it at launch (preview
+/// of the "Iron + accent" theme); otherwise indigo.
+enum AccentVariant: String {
+    case indigo, green, blue
+
+    static let current: AccentVariant = {
+        #if DEBUG
+        if let v = UserDefaults.standard.string(forKey: "gymlogAccent").flatMap(AccentVariant.init) { return v }
+        #endif
+        return .indigo
+    }()
+
+    /// accent, lighter top of accent fills, accentTint (18% over card), doneAccent (>= 4.6:1 on goodRow),
+    /// muscleSecondary (45% over card), heat1 (40%), heat2 (62%), heat4 (accent + 45% white).
+    var hex: (accent: UInt32, top: UInt32, tint: UInt32, done: UInt32, secondary: UInt32, heat1: UInt32, heat2: UInt32, heat4: UInt32) {
+        switch self {
+        case .indigo: (0x8590FF, 0x96A0FF, 0x33364B, 0xA4ACFF, 0x4E5487, 0x494E7C, 0x5F66AC, 0xBCC2FF)
+        case .green: (0x3CCB7F, 0x57D291, 0x264034, 0x3CCB7F, 0x2D6E4D, 0x2C6648, 0x328B5C, 0x94E2B9)
+        case .blue: (0x3EA6FF, 0x59B2FF, 0x263A4B, 0x65B8FF, 0x2E5D87, 0x2D577C, 0x3374AC, 0x95CEFF)
+        }
+    }
+}
+
+/// Colour tokens ("Iron + accent": graphite and chalk with ONE accent colour for actions, progress, charts and the
+/// muscle figures; chalk for selection and text; green done, gold record, red danger). Dark only.
 enum Theme {
+    private static let a = AccentVariant.current.hex
     static let bg = Color(hex: 0x18191B)
     /// Card / raised surface (template cards, exercise cards in a workout, history cards).
     static let card = Color(hex: 0x212224)
+    /// `cardStyle` surfaces: a soft top-to-bottom gradient (textDim 5.8:1 on the top, 6.2:1 on the bottom).
+    static let cardTop = Color(hex: 0x27282B)
+    static let cardBottom = Color(hex: 0x1F2022)
     /// Hairline: only where two surfaces need separating (header rule, calendar rings).
     static let cardBorder = Color(hex: 0x303234)
     /// Inset field: number pills, search fields, keypad keys, quiet icon buttons.
@@ -16,12 +43,15 @@ enum Theme {
     static let textDim = Color(hex: 0xA3A29D)
     /// The "Previous" column. Same as textDim: anything dimmer drops under 4.5:1 on a completed row.
     static let textFaint = textDim
-    static let accent = Color(hex: 0xF1EFEA)
+    /// indigo 8590FF: 5.6:1 on card, 5.2:1 on cardTop, 4.9:1 on field. green 3CCB7F: 7.6 / 7.1 / 6.7. blue 3EA6FF: 6.1 / 5.7 / 5.4.
+    static let accent = Color(hex: a.accent)
+    /// Top of accent fills (primary buttons, chart bars).
+    static let accentTop = Color(hex: a.top)
     /// Quiet filled buttons, chips, the rest line under an unchecked set.
-    static let accentTint = Color(hex: 0x36373B)
+    static let accentTint = Color(hex: a.tint)
     /// Unfilled part of the running rest bar.
     static let accentTrack = accentTint
-    /// Text/icons on solid accent (chalk): 15.3:1.
+    /// Text/icons on solid accent: indigo 6.2:1, green 8.4:1, blue 6.8:1 (more on the lighter top).
     static let onAccent = Color(hex: 0x18191B)
     static let good = Color(hex: 0x3CCB7F)
     /// Completed set row fill. Pass 10: brighter (was #12301F, easy to miss next to the reference's done rows); 1.6:1
@@ -29,11 +59,11 @@ enum Theme {
     static let goodRow = Color(hex: 0x214B36)
     /// Rest line under a completed set.
     static let goodLine = Color(hex: 0x2F7A52)
-    /// On a completed row (goodRow): the "Previous" column (5.0:1), drop / failure letters (5.3 / 4.8:1), RPE tag (chalk, 7.9:1).
+    /// On a completed row (goodRow): the "Previous" column (5.0:1), drop / failure letters (5.3 / 4.8:1), RPE tag (doneAccent: indigo 4.7, green 4.7, blue 4.6:1).
     static let doneFaint = Color(hex: 0xA9BDB2)
     static let doneDrop = Color(hex: 0xCDB0FF)
     static let doneFailure = Color(hex: 0xFF9A90)
-    static let doneAccent = accent
+    static let doneAccent = Color(hex: a.done)
     /// Text/icons on solid good (8.2:1).
     static let onGood = Color(hex: 0x06210F)
     static let danger = Color(hex: 0xFF5A52)
@@ -55,13 +85,15 @@ enum Theme {
     static let barIdle = Color(hex: 0x46484B)
     /// Body silhouette in muscle diagrams.
     static let muscleBase = field
-    /// Secondary muscles (chalk at 45% over card, as a solid).
-    static let muscleSecondary = Color(hex: 0x7E7D7B)
-    /// Weekly muscle load: 1-4, 5-9, 10-14, 15+ sets. A neutral ramp from dim grey to chalk.
-    static let heat1 = Color(hex: 0x5C5C5F)
-    static let heat2 = Color(hex: 0x7E7D7B)
-    static let heat3 = Color(hex: 0xB4B2AD)
-    static let heat4 = accent
+    /// Secondary muscles (accent at 45% over card, as a solid).
+    static let muscleSecondary = Color(hex: a.secondary)
+    /// Muscle load ramp, dim accent to pale accent (weekly tiers use heat1, heat2, heat3).
+    static let heat1 = Color(hex: a.heat1)
+    static let heat2 = Color(hex: a.heat2)
+    static let heat3 = accent
+    static let heat4 = Color(hex: a.heat4)
+    /// Chart bars: accent, full at the top to 65% at the bottom (per bar).
+    static let barFill = LinearGradient(colors: [accent, accent.opacity(0.65)], startPoint: .top, endPoint: .bottom)
 
     /// Containers (cards).
     static let cornerRadius: CGFloat = 20
@@ -85,10 +117,22 @@ extension String {
 }
 
 extension View {
-    /// The one card style: surface fill, 20 pt continuous corners, no border.
+    /// The one card style: a soft top-to-bottom gradient, a 1 pt edge lit from above (white 9% to 2%), a soft shadow,
+    /// 20 pt continuous corners.
     func cardStyle(padding: CGFloat = 16) -> some View {
-        self.padding(padding)
-            .background(Theme.card, in: RoundedRectangle(cornerRadius: Theme.cornerRadius, style: .continuous))
+        let shape = RoundedRectangle(cornerRadius: Theme.cornerRadius, style: .continuous)
+        return self.padding(padding)
+            .background {
+                shape.fill(LinearGradient(colors: [Theme.cardTop, Theme.cardBottom], startPoint: .top, endPoint: .bottom))
+                    .overlay(shape.strokeBorder(LinearGradient(colors: [.white.opacity(0.09), .white.opacity(0.02)],
+                                                               startPoint: .top, endPoint: .bottom), lineWidth: 1))
+                    .shadow(color: .black.opacity(0.28), radius: 10, y: 4)
+            }
+    }
+
+    /// Root screens and the workout sheet: the app background with a faint glow of the accent at the top.
+    func screenBackground() -> some View {
+        background { ScreenGlow() }
     }
 
     /// The one inset-field style (text fields, search, notes): field fill, 10 pt corners.
@@ -194,9 +238,33 @@ struct PrimaryButtonStyle: ButtonStyle {
             .foregroundStyle(fg)
             .frame(maxWidth: fullWidth ? .infinity : nil, minHeight: kind == .plainDanger ? 44 : 52)
             .padding(.horizontal, fullWidth ? 16 : 20)
-            .background(bg, in: Capsule())
+            .background {
+                if kind == .accent {
+                    Capsule().fill(LinearGradient(colors: [Theme.accentTop, Theme.accent], startPoint: .top, endPoint: .bottom))
+                        .shadow(color: Theme.accent.opacity(0.3), radius: 10, y: 4)
+                } else {
+                    Capsule().fill(bg)
+                }
+            }
             .contentShape(Capsule())
             .pressEffect(configuration.isPressed)
+    }
+}
+
+/// `Theme.bg` with the accent at 11% in a wide ellipse at the top, clear by ~40% of the screen height.
+struct ScreenGlow: View {
+    var body: some View {
+        GeometryReader { geo in
+            // Ellipse centred on the top edge: 1.6 x the width, reaching 40% of the height.
+            EllipticalGradient(colors: [Theme.accent.opacity(0.11), Theme.accent.opacity(0)], center: .center,
+                               startRadiusFraction: 0, endRadiusFraction: 0.5)
+                .frame(width: geo.size.width * 1.6, height: geo.size.height * 0.8)
+                .position(x: geo.size.width / 2, y: 0)
+        }
+        .background(Theme.bg)
+        .ignoresSafeArea()
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 }
 

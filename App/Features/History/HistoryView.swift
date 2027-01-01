@@ -106,7 +106,7 @@ struct HistoryView: View {
                 }
                 .frame(maxHeight: .infinity)
             }
-            .background(Theme.bg)
+            .screenBackground()
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(for: WorkoutRoute.self) { route in
                 WorkoutDetailView(workout: route.workout, startEditing: route.editing)

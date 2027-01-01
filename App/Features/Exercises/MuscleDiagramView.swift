@@ -266,7 +266,7 @@ struct MuscleDiagramSection: View {
 
 extension MuscleDiagram {
     /// Weekly load tiers (Profile "This week so far" and History weeks): none, 1-4, 5-9, 10+ weighted sets.
-    static let tierColors = [base, Theme.heat1, secondaryColor, Theme.accent]
+    static let tierColors = [base, Theme.heat1, Theme.heat2, Theme.accent]
     static let tierLabels = ["None", "1–4 sets", "5–9", "10+"]
 
     static func tierFills(_ scores: [MuscleRegion: Double]) -> [MuscleRegion: Color] {

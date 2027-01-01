@@ -111,7 +111,7 @@ struct RecapYearStory: View {
                   recap.previous.map { "\(before): \(ProfileView.shortVolume($0.totals.volume))" })
             Chart(months, id: \.start) { m in
                 BarMark(x: .value("Month", RecapText.format(m.start, "MMM")), y: .value("Volume", m.volume), width: .ratio(0.64))
-                    .foregroundStyle(Theme.accent)
+                    .foregroundStyle(Theme.barFill)
                     .cornerRadius(4)
                     .accessibilityLabel(RecapText.format(m.start, "MMMM"))
                     .accessibilityValue(RecapText.pounds(m.volume))

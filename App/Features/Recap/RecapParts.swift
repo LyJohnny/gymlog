@@ -120,7 +120,7 @@ struct RecapFigure: View {
             .frame(maxWidth: .infinity)
     }
 
-    /// From the dim grey of the app's lowest tier to chalk, by share of the most trained muscle. Untrained regions
+    /// From the dim accent of the app's lowest tier to the accent, by share of the most trained muscle. Untrained regions
     /// are left out, so the diagram draws them neutral.
     static func fills(_ scores: [MuscleRegion: Double]) -> [MuscleRegion: Color] {
         guard let most = scores.values.max(), most > 0 else { return [:] }
@@ -128,7 +128,9 @@ struct RecapFigure: View {
         return scores.compactMapValues { score in
             guard score > 0 else { return nil }
             let t = pow(score / most, 1.3) // spreads the middle: most muscles sit near half of the top one
-            return Color(red: mix(0x5C, 0xF1, t), green: mix(0x5C, 0xEF, t), blue: mix(0x5F, 0xEA, t))
+            let (low, high) = (AccentVariant.current.hex.heat1, AccentVariant.current.hex.accent)
+            func c(_ v: UInt32, _ shift: UInt32) -> Double { Double((v >> shift) & 0xFF) }
+            return Color(red: mix(c(low, 16), c(high, 16), t), green: mix(c(low, 8), c(high, 8), t), blue: mix(c(low, 0), c(high, 0), t))
         }
     }
 }
@@ -155,7 +157,7 @@ struct RecapBodyMap: View {
                 Text(RecapText.coverage(s.bodyParts)).rowTitle().foregroundStyle(Theme.text)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("recapCoverage")
-                Text("Brighter blue = more sets. Helper muscles count half.").captionText()
+                Text("Brighter = more sets. Helper muscles count half.").captionText()
             }
             VStack(alignment: .leading, spacing: 16) {
                 if let versus, recap.previous != nil { Text("Sets, \(versus)").captionText() }

@@ -95,7 +95,7 @@ struct ProfileView: View {
                 }
                 .pinnedTopBar("Profile")
             }
-            .background(Theme.bg)
+            .screenBackground()
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(for: ProfileRoute.self) { route in
                 switch route {
@@ -207,7 +207,7 @@ struct ProfileView: View {
                 ForEach(d.weeks) { week in
                     BarMark(x: .value("Week", week.weekStart, unit: .weekOfYear),
                             y: .value("Count", countMode == .gymDays ? week.gymDays : week.workouts))
-                        .foregroundStyle(Theme.accent)
+                        .foregroundStyle(Theme.barFill)
                         .cornerRadius(3)
                 }
                 if countMode == .gymDays {

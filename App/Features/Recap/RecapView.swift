@@ -29,7 +29,7 @@ struct RecapView: View {
                 .padding(.horizontal, Theme.margin)
                 pages
             }
-            .background(Theme.bg)
+            .screenBackground()
             .navigationTitle("Recap")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { SheetCloseItem { dismiss() } }

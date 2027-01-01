@@ -141,7 +141,7 @@ struct ActiveWorkoutView: View {
         // and the timer panel move instead of popping.
         .animation(Motion.restIn(reduceMotion), value: session.restTimer == nil)
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { screenHeight = $0 }
-        .background(Theme.bg)
+        .screenBackground()
         #if DEBUG
         .onAppear {
             guard WorkoutDebug.screen == "editing", let set = workout.sortedEntries.first?.sortedSets.dropFirst().first else { return }

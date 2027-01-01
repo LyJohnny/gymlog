@@ -3,7 +3,7 @@ import SwiftData
 import SwiftUI
 
 /// Card under the workout title: large front/back figures with the whole day's muscles (ticked in this workout =
-/// accent (chalk), trained in an earlier finished workout today = light grey, still to do in this workout = mid grey), a legend
+/// accent, trained in an earlier finished workout today = pale accent, still to do in this workout = dim accent), a legend
 /// and "Today: Chest, Lats done" / "To do: Triceps". The chevron collapses it to one line (remembered); tapping it
 /// opens the checklist sheet. Logic: `MuscleCoverage.dayStatus` (primary muscles, warm-ups left out).
 struct WorkoutMuscleStrip: View {
@@ -16,7 +16,7 @@ struct WorkoutMuscleStrip: View {
     @State private var showsDetail = false
 
     static let doneNowColor = Theme.accent
-    static let earlierColor = Theme.heat3
+    static let earlierColor = Theme.heat4
     static let toDoColor = Theme.muscleSecondary
 
     /// Opening and closing the figures.

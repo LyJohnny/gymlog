@@ -165,7 +165,7 @@ struct StartView: View {
                 TopBarButton(symbol: "plus", scale: 1.1, label: "New template") { editing = EditorTarget(template: nil) }
             }
             .scrollDismissesKeyboard(.immediately)
-            .background(Theme.bg)
+            .screenBackground()
             .toolbar(.hidden, for: .navigationBar)
         }
         #if DEBUG
