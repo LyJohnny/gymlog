@@ -122,22 +122,22 @@ class GymLogUITestCase: XCTestCase {
     /// From Profile: the gear, then one of its screens ("Personal", "Workouts", "Data", "Apple Watch & alerts", "About").
     func openSettings(_ screen: String) {
         wait(app.buttons["settingsButton"], 10).tap()
-        wait(app.navigationBars["Account"], 10)
+        wait(app.navigationBars["Settings"], 10)
         wait(app.buttons["settings-\(screen)"]).tap()
         wait(app.navigationBars[screen])
     }
 
-    /// From a settings screen back to the Account list.
+    /// From a settings screen back to the Settings list.
     func backToAccount(from screen: String) {
         wait(app.navigationBars[screen]).buttons.firstMatch.tap()
-        wait(app.navigationBars["Account"])
+        wait(app.navigationBars["Settings"])
     }
 
     /// From a settings screen back to Profile.
     func closeSettings(from screen: String) {
         backToAccount(from: screen)
-        app.navigationBars["Account"].buttons["Close"].tap()
-        XCTAssert(waitGone(app.navigationBars["Account"]), "settings did not close")
+        app.navigationBars["Settings"].buttons["Close"].tap()
+        XCTAssert(waitGone(app.navigationBars["Settings"]), "settings did not close")
     }
 
     /// Saves a screenshot as an attachment and as docs/reference/shots/ui-<flow>-<step>.png.

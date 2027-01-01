@@ -1,8 +1,9 @@
 import SwiftUI
 
 /// The bottom bar, after Instagram's iOS 26 bar (pass 9): a small floating Liquid Glass capsule, narrower than the
-/// screen and lifted off its bottom edge, four icon-only tabs (outline when idle, filled when selected, all white) and a
-/// soft lighter lens behind the selected icon. The lens follows a tab swipe (fractional position from the pager).
+/// screen and lifted off its bottom edge, four tabs (outline icon when idle, filled when selected, all white, its name
+/// under it since the launch pass) and a soft lighter lens behind the selected tab. The lens follows a tab swipe
+/// (fractional position from the pager).
 /// Scrolling a page down shrinks the whole capsule (all four tabs stay tappable); scrolling up or reaching the top
 /// brings it back (`TabPagerModel.barShrunk`). Reduce Motion: no lens glide, no shrink animation. Reduce Transparency:
 /// an opaque capsule. Buttons are `tab-<id>` in `tabBar`.
@@ -35,10 +36,15 @@ struct GymTabBar: View {
                 Button {
                     onSelect(t)
                 } label: {
-                    Image(systemName: t.symbol(selected: selected))
-                        .font(.system(size: 23 * t.symbolScale, weight: .medium))
-                        .foregroundStyle(Theme.text)
-                        .frame(width: Self.slot, height: Self.barHeight)
+                    // Fixed sizes, like the system tab bar; big text sizes get the large content viewer instead.
+                    VStack(spacing: 3) {
+                        Image(systemName: t.symbol(selected: selected))
+                            .font(.system(size: 20 * t.symbolScale, weight: .medium))
+                            .frame(height: 24)
+                        Text(t.title).font(.system(size: 10, weight: selected ? .semibold : .medium))
+                    }
+                    .foregroundStyle(Theme.text)
+                    .frame(width: Self.slot, height: Self.barHeight)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)

@@ -47,7 +47,7 @@ private func workout(_ ctx: ModelContext, _ exercises: [Exercise], _ start: Stri
     @Test func emptyStoreGivesZeros() throws {
         let d = ProfileStats.dashboard([], now: now, calendar: cal)
         #expect(d.totals == ProfileTotals())
-        #expect(d.weekStreak == 0 && d.gymDaysThisMonth == 0)
+        #expect(d.goalWeeks.count == 13 && d.firstWorkout == nil && d.liftTrends.isEmpty)
         #expect(d.topExercises.isEmpty && d.muscles.isEmpty)
         #expect(d.weeks.count == 12 && d.weeks.allSatisfy { $0.workouts == 0 })
     }

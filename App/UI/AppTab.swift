@@ -4,7 +4,10 @@ import SwiftUI
 extension AppTab: CaseIterable {
     static var allCases: [AppTab] { [.profile, .history, .start, .exercises] }
 
-    /// Accessibility label of the tab's bar button (the bar shows icons only).
+    /// Word under the tab's icon.
+    var title: String { self == .start ? "Start" : label }
+
+    /// Accessibility label of the tab's bar button.
     var label: String {
         switch self {
         case .profile: "Profile"

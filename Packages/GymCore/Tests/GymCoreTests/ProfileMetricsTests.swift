@@ -60,8 +60,7 @@ private func all(_ ctx: ModelContext) throws -> [Workout] { try ctx.fetch(FetchD
         let c = ProfileStats.weekComparison(try all(ctx), now: now, calendar: cal)
         #expect(c.thisWeek == PeriodTotals() && c.lastWeek == PeriodTotals())
         let d = ProfileStats.dashboard([], now: now, calendar: cal)
-        #expect(d.longestStreak == 0 && d.totalSets == 0 && d.averageVisit == nil && d.usualStartHour == nil)
-        #expect(d.recentPRs.isEmpty && d.topBySets[.all] == [])
+        #expect(d.recentPRs.isEmpty)
         #expect(d.bodyParts[.weeks4]?.map(\.sets) == [0, 0, 0, 0, 0, 0])
     }
 

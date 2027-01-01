@@ -116,6 +116,7 @@ struct StartView: View {
                     if searching {
                         Overline("Results (\(shown.count))")
                     } else {
+                        NotTrainedLine()
                         // Quiet: he starts nearly every workout from a template.
                         Button { requestStart(nil) } label: {
                             // The largest text sizes: two lines without the icon, not a three-line blob.
