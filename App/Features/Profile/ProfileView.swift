@@ -345,7 +345,7 @@ struct ProfileView: View {
                 }
                 .buttonStyle(.pressable)
                 .accessibilityElement(children: .combine)
-                .accessibilityIdentifier("liftTrend")
+                .accessibilityIdentifier("profileLiftTrend") // not "liftTrend": the Recap sheet over Profile uses that one
                 if i < d.liftTrends.count - 1 { Divider().overlay(Theme.cardBorder) }
             }
         }

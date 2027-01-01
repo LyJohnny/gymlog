@@ -102,7 +102,7 @@ struct ExportDataView: View {
         let url = FileManager.default.temporaryDirectory.appending(path: "GymLog export \(day).csv")
         Task {
             do {
-                let result = try await StrongCSVExporter.write(container, to: url) { value in
+                let result = try await StrongCSVExporter.write(container, to: url, weightUnit: .current) { value in
                     Task { @MainActor in if let now = progress { progress = max(now, value) } }
                 }
                 file = ExportedFile(url: result.url)
