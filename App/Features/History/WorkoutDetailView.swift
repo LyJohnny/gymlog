@@ -149,15 +149,16 @@ struct WorkoutDetailView: View {
                 .foregroundStyle(Theme.textDim)
             }
             let sets = entry.sortedSets
+            let records = Set(Stats.recordSets(entry).map(\.id))
             ForEach(Array(sets.enumerated()), id: \.element.id) { index, set in
-                setRow(set, number: sets[..<index].filter { $0.type != .warmup }.count + 1)
+                setRow(set, number: sets[..<index].filter { $0.type != .warmup }.count + 1, isRecord: records.contains(set.id))
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .cardStyle(padding: 14)
     }
 
-    private func setRow(_ set: SetEntry, number: Int) -> some View {
+    private func setRow(_ set: SetEntry, number: Int, isRecord: Bool) -> some View {
         let oneRM = Stats.oneRepMax(weight: set.weight ?? 0, reps: set.reps ?? 0)
             .flatMap { $0 > 0 && set.type != .warmup ? Fmt.weight($0.rounded()) : nil }
         return VStack(alignment: .leading, spacing: 3) {
@@ -181,7 +182,7 @@ struct WorkoutDetailView: View {
             }
             .appFont(14, mono: true)
             .foregroundStyle(Theme.textDim)
-            if set.isPR { PRBadges(set: set).padding(.leading, 36) }
+            if isRecord { PRBadges(set: set).padding(.leading, 36) }
         }
         .padding(.vertical, 2)
     }

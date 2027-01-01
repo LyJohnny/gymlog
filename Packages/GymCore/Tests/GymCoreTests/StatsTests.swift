@@ -236,6 +236,20 @@ private func workout(_ ctx: ModelContext, _ exercise: Exercise, _ start: String,
         #expect(Stats.prCount(b) == 1)
     }
 
+    /// Profile's recent records and the exercise's History tab follow the same rule as the workout header.
+    @Test func recentRecordsAndExerciseHistorySkipTheFirstSession() throws {
+        let ctx = try makeContext()
+        let ex = Exercise(name: "Chest Press (Machine)", category: .machine, bodyPart: .chest)
+        ctx.insert(ex)
+        let a = workout(ctx, ex, "2026-01-01 10:00:00", [(80, 8)])
+        let b = workout(ctx, ex, "2026-01-03 10:00:00", [(95, 5)])
+        try ctx.save()
+        try Stats.recomputePRs(in: ctx)
+        #expect(ProfileStats.recentPRs([a, b]).map(\.date) == [b.startedAt])
+        let lines = HistoryStats.sessions(for: ex)
+        #expect(lines.map { $0.sets.contains(where: \.isPR) } == [true, false]) // newest first
+    }
+
     @Test func sessionWithOnlyWarmupsOrUnfinishedIsNotAFirstSession() throws {
         let ctx = try makeContext()
         let ex = Exercise(name: "Leg Press", category: .machine, bodyPart: .legs)

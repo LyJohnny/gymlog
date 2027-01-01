@@ -245,6 +245,7 @@ final class WorkoutFlowTests: GymLogUITestCase {
         XCTAssertEqual(app.buttons["key-next"].label, "Done")
         app.buttons["key-next"].tap()
         XCTAssert(waitGone(app.buttons["key-1"]))
+        XCTAssertEqual(app.buttons["check-0-0"].label, "Complete set", "Next ticked a set nothing was typed into")
         cancelActiveWorkoutViaUI()
     }
 }

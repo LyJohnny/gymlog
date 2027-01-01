@@ -292,7 +292,10 @@ struct ActiveWorkoutView: View {
             .accessibilityIdentifier("pauseButton")
             Button {
                 screen.focus = nil
-                if hasUnfinishedSets { askFinish = true } else { finishOrAskEnd(discard: true) }
+                // Blank sets are dropped silently only when something was done; with nothing ticked the usual prompt asks
+                // first, so a workout (and notes typed in it) is never thrown away by one tap.
+                let anyDone = workout.entries.contains { $0.sets.contains(where: \.isCompleted) }
+                if hasUnfinishedSets { askFinish = true } else { finishOrAskEnd(discard: anyDone) }
             } label: {
                 // Drawn inside the label: outside it, only the word took taps, not the green capsule.
                 Text("Finish")

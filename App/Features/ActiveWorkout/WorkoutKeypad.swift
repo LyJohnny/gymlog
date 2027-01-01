@@ -166,12 +166,11 @@ struct WorkoutKeypad: View {
         screen.showsRPE = false
     }
 
-    /// Next on a set's reps ticks it and starts its rest, like the check button, when the pill shows reps (typed or last
-    /// time's); then focus moves on to the next set's weight as before (Done on the last set closes the keypad, so the
-    /// timer panel comes up). A set with no reps, or already ticked, is only moved past.
+    /// Next on a set's reps ticks it and starts its rest, like the check button, when reps were entered (not just last
+    /// time's shown in grey, so stepping through fields to adjust later weights ticks nothing); then focus moves on to
+    /// the next set's weight as before. A set with no entered reps, or already ticked, is only moved past.
     private func next() {
-        if screen.focus?.kind == .reps, let set = focusedSet, !set.isCompleted,
-           (set.reps ?? session.placeholder(for: set).reps ?? 0) > 0 {
+        if screen.focus?.kind == .reps, let set = focusedSet, !set.isCompleted, (set.reps ?? 0) > 0 {
             Haptics.check()
             session.toggleSetDone(set, haptics: false, saveAfterAnimation: true)
         } else {

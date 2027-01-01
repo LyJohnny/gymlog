@@ -79,7 +79,11 @@ struct FinishSummaryView: View {
                 // A workout not started from a template (or whose template is gone) can become one here, the same copy
                 // as History's "...".
                 if savedTemplate == nil, session.template(for: workout) == nil {
-                    Button("Save as template") { savedTemplate = HistoryActions.saveAsTemplate(workout, context: context) }
+                    Button("Save as Template") {
+                        let template = HistoryActions.saveAsTemplate(workout, context: context)
+                        workout.templateID = template.id // now from that template, so it isn't offered again
+                        savedTemplate = template
+                    }
                         .buttonStyle(.primary(.tint))
                         .accessibilityIdentifier("summarySaveTemplate")
                 } else if savedTemplate != nil {
