@@ -50,10 +50,14 @@ struct MeasureView: View {
 }
 
 enum MeasureFormat {
-    /// 182.4 -> "182.4 lb", 15 -> "15%", 32.5 -> "32.5 in".
+    /// 182.4 -> "182.4 lb", 15 -> "15%", 32.5 -> "32.5 in" (or kg / cm, as chosen in Settings).
     static func value(_ v: Double, _ kind: MeasurementKind) -> String {
-        kind.unit == "%" ? "\(Fmt.weight(v))%" : "\(Fmt.weight(v)) \(kind.unit)"
+        let unit = unit(kind), number = Fmt.weight(shown(v, kind))
+        return unit == "%" ? "\(number)%" : "\(number) \(unit)"
     }
+    /// A stored value (lb, %, in) in the chosen units.
+    static func shown(_ v: Double, _ kind: MeasurementKind) -> Double { kind.display(v, .current, .current) }
+    static func unit(_ kind: MeasurementKind) -> String { kind.unit(.current, .current) }
 }
 
 struct MeasureDetailView: View {
@@ -140,14 +144,14 @@ struct MeasureDetailView: View {
                 .font(.subheadline).foregroundStyle(Theme.textDim)
                 .frame(maxWidth: .infinity, minHeight: 120)
         } else {
-            let values = entries.map(\.value)
+            let values = entries.map { MeasureFormat.shown($0.value, kind) }
             let lo = values.min() ?? 0, hi = values.max() ?? 0
             let pad = max((hi - lo) * 0.15, 0.5)
             Chart(entries) { e in
-                LineMark(x: .value("Date", e.date), y: .value(kind.unit, e.value))
+                LineMark(x: .value("Date", e.date), y: .value(MeasureFormat.unit(kind), MeasureFormat.shown(e.value, kind)))
                     .foregroundStyle(Theme.accent)
                     .interpolationMethod(.monotone)
-                PointMark(x: .value("Date", e.date), y: .value(kind.unit, e.value))
+                PointMark(x: .value("Date", e.date), y: .value(MeasureFormat.unit(kind), MeasureFormat.shown(e.value, kind)))
                     .foregroundStyle(Theme.accent)
                     .symbolSize(30)
             }
@@ -184,11 +188,22 @@ private struct MeasureEntrySheet: View {
     init(kind: MeasurementKind, entry: BodyMeasurement?, lastValue: Double?) {
         self.kind = kind
         self.entry = entry
-        _text = State(initialValue: (entry?.value ?? lastValue).map { Fmt.weight($0).replacingOccurrences(of: ",", with: "") } ?? "")
+        // Plain digits with the phone's decimal separator: grouped text ("1.025,5") and a comma stripped as grouping
+        // ("102,5" -> "1025") broke decimal-comma regions.
+        let start = (entry?.value ?? lastValue).map { Fmt.localDecimal(Fmt.plain(MeasureFormat.shown($0, kind))) } ?? ""
+        _text = State(initialValue: start)
+        untouched = (start, entry?.value ?? lastValue)
         _date = State(initialValue: entry?.date ?? Date())
     }
 
-    private var value: Double? { Double(text.replacingOccurrences(of: ",", with: ".")).flatMap { $0 > 0 ? $0 : nil } }
+    /// The starting text and the stored value it came from: saved unchanged it keeps that value (no kg/cm rounding).
+    private let untouched: (text: String, value: Double?)
+
+    /// Stored units (lb, %, in); typed in the chosen ones.
+    private var value: Double? {
+        if text == untouched.text, let v = untouched.value { return v }
+        return ValueLimits.parseWeight(text).flatMap { $0 > 0 ? kind.stored($0, .current, .current) : nil }
+    }
 
     var body: some View {
         NavigationStack {
@@ -198,7 +213,7 @@ private struct MeasureEntrySheet: View {
                         .keyboardType(.decimalPad)
                         .focused($focused)
                         .font(.title3.weight(.semibold))
-                    Text(kind.unit).foregroundStyle(Theme.textDim)
+                    Text(MeasureFormat.unit(kind)).foregroundStyle(Theme.textDim)
                 }
                 .listRowBackground(Theme.card)
                 DatePicker("Date", selection: $date, in: ...Date.now.addingTimeInterval(86400))

@@ -79,7 +79,7 @@ struct WorkoutDetailView: View {
                     Label(HistoryFmt.dateTime(workout), systemImage: "calendar")
                     AdaptiveStack(spacing: 18) {
                         Label(Fmt.duration(workout.duration()), systemImage: "clock.fill")
-                        Label("\(Fmt.weight(Stats.volume(workout))) lb", systemImage: "scalemass.fill")
+                        Label(Fmt.mass(Stats.volume(workout)), systemImage: "scalemass.fill")
                         let prs = Stats.prCount(workout)
                         Label(HistoryFmt.plural(prs, "PR"), systemImage: "trophy.fill")
                             .foregroundStyle(prs > 0 ? Theme.gold : Theme.textDim)
@@ -159,7 +159,7 @@ struct WorkoutDetailView: View {
 
     private func setRow(_ set: SetEntry, number: Int) -> some View {
         let oneRM = Stats.oneRepMax(weight: set.weight ?? 0, reps: set.reps ?? 0)
-            .flatMap { $0 > 0 && set.type != .warmup ? Fmt.weight($0.rounded()) : nil }
+            .flatMap { $0 > 0 && set.type != .warmup ? Fmt.weight(lb: $0, whole: true) : nil }
         return VStack(alignment: .leading, spacing: 3) {
             HStack(alignment: stacked ? .firstTextBaseline : .center) {
                 SetMarker(set: set, number: number)
@@ -215,8 +215,15 @@ struct WorkoutDetailView: View {
         var weight: String
         var reps: String
         var deleted = false
-        /// The weight to save: the stored one while its text is untouched (the field shows it rounded), else what was typed.
-        var savedWeight: Double? { weight == model.weight.map(Fmt.plain) ?? "" ? model.weight : ValueLimits.parseWeight(weight) }
+        /// The weight to save: the stored one while its text is untouched (the field shows it rounded), else what was typed
+        /// (in the chosen unit).
+        var savedWeight: Double? {
+            weight == Self.text(model.weight) ? model.weight : ValueLimits.parseWeight(weight).map(WeightUnit.current.pounds)
+        }
+        /// A stored lb weight as the field shows it: chosen unit, the phone's decimal separator.
+        static func text(_ weight: Double?) -> String {
+            weight.map { Fmt.localDecimal(Fmt.plain(WeightUnit.current.display($0))) } ?? ""
+        }
         var id: UUID { model.id }
     }
 
@@ -240,7 +247,7 @@ struct WorkoutDetailView: View {
             notes = w.notes
             entries = w.sortedEntries.map { e in
                 EntryDraft(entry: e, sets: e.sortedSets.map {
-                    SetDraft(model: $0, weight: $0.weight.map(Fmt.plain) ?? "", reps: $0.reps.map(String.init) ?? "")
+                    SetDraft(model: $0, weight: SetDraft.text($0.weight), reps: $0.reps.map(String.init) ?? "")
                 })
             }
         }
@@ -269,12 +276,12 @@ struct WorkoutDetailView: View {
                                                  : AnyLayout(HStackLayout(spacing: 10))
                             layout {
                                 SetMarker(set: set.model, number: number(of: set, in: entry))
-                                TextField("lb", text: $set.weight)
+                                TextField(WeightUnit.current.label, text: $set.weight)
                                     .keyboardType(.decimalPad)
                                     .multilineTextAlignment(.center)
                                     .frame(width: stacked ? 200 : 80).frame(minHeight: 34)
                                     .background(Theme.field, in: RoundedRectangle(cornerRadius: Theme.fieldRadius, style: .continuous))
-                                Text("lb  x").foregroundStyle(Theme.textDim)
+                                Text("\(WeightUnit.current.label)  x").foregroundStyle(Theme.textDim)
                                 TextField("reps", text: $set.reps)
                                     .keyboardType(.numberPad)
                                     .multilineTextAlignment(.center)
@@ -313,7 +320,7 @@ struct WorkoutDetailView: View {
         guard draft.end >= draft.start else { saveError = "The end time is before the start."; return }
         for e in draft.entries {
             for s in e.sets where !s.deleted {
-                if let problem = ValueLimits.editError(weight: s.weight, reps: s.reps) {
+                if let problem = ValueLimits.editError(weight: s.weight, reps: s.reps, unit: .current) {
                     saveError = problem
                     return
                 }

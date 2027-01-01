@@ -380,7 +380,7 @@ private struct HistoryWeekRow: View {
                         }
                     }
                     Text(t.workouts == 0 ? "No workouts"
-                         : "\(HistoryFmt.plural(t.gymDays, "day")) · \(HistoryFmt.plural(t.workouts, "workout")) · \(HistoryFmt.plural(t.sets, "set")) · \(Fmt.weight(t.volume)) lb")
+                         : "\(HistoryFmt.plural(t.gymDays, "day")) · \(HistoryFmt.plural(t.workouts, "workout")) · \(HistoryFmt.plural(t.sets, "set")) · \(Fmt.mass(t.volume))")
                         .appFont(13, mono: true)
                         .foregroundStyle(Theme.textDim)
                         .frame(maxWidth: .infinity, alignment: .leading)

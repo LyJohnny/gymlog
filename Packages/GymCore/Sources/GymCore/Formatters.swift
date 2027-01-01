@@ -1,26 +1,60 @@
 import Foundation
 
 public enum Fmt {
-    private static let number: NumberFormatter = {
+    private static func numberFormatter(_ locale: Locale) -> NumberFormatter {
         let f = NumberFormatter()
         f.numberStyle = .decimal
         f.maximumFractionDigits = 2
         f.minimumFractionDigits = 0
-        f.locale = Locale(identifier: "en_US")
+        f.locale = locale
         return f
-    }()
+    }
 
-    /// 90 -> "90", 92.5 -> "92.5", 9340 -> "9,340" (no trailing ".0").
+    /// The phone's own number style ("9,340.5" in the US, "9.340,5" in Germany). Not for file formats: the CSV
+    /// exporter writes plain `String(Double)`.
+    private static let number = numberFormatter(.autoupdatingCurrent)
+
+    /// English words with the phone's regional conventions (day/month order, 24-hour clock): the app's copy is English,
+    /// so month names must be too.
+    public static var englishLocale: Locale {
+        var c = Locale.Components(locale: .autoupdatingCurrent)
+        c.languageComponents = Locale.Language.Components(languageCode: .english, script: nil,
+                                                          region: Locale.autoupdatingCurrent.region)
+        return Locale(components: c)
+    }
+
+    /// 90 -> "90", 92.5 -> "92.5", 9340 -> "9,340" (no trailing ".0"), in the phone's number style.
     public static func weight(_ value: Double) -> String { number.string(from: NSNumber(value: value)) ?? "\(value)" }
+    /// `weight(_:)` in a given locale (tests).
+    public static func weight(_ value: Double, locale: Locale) -> String {
+        numberFormatter(locale).string(from: NSNumber(value: value)) ?? "\(value)"
+    }
 
-    /// "90 lb x 9"; reps only -> "9 reps"; weight only -> "90 lb".
-    public static func set(weight: Double?, reps: Int?) -> String {
+    /// A stored lb value as a number in `unit`: 220.46 lb -> "100" in kg. `whole` rounds it (in `unit`) first.
+    public static func weight(lb: Double, _ unit: WeightUnit = .current, whole: Bool = false) -> String {
+        let v = unit.display(lb)
+        return weight(whole ? v.rounded() : v)
+    }
+
+    /// A stored lb value with its unit: "90 lb" or "40.82 kg".
+    public static func mass(_ lb: Double, _ unit: WeightUnit = .current, whole: Bool = false) -> String {
+        "\(weight(lb: lb, unit, whole: whole)) \(unit.label)"
+    }
+
+    /// "90 lb x 9"; reps only -> "9 reps"; weight only -> "90 lb". `weight` is stored lb, shown in `unit`.
+    public static func set(weight: Double?, reps: Int?, unit: WeightUnit = .current) -> String {
         switch (weight, reps) {
-        case let (w?, r?): "\(Fmt.weight(w)) lb x \(r)"
+        case let (w?, r?): "\(mass(w, unit)) x \(r)"
         case let (nil, r?): "\(r) reps"
-        case let (w?, nil): "\(Fmt.weight(w)) lb"
+        case let (w?, nil): mass(w, unit)
         default: "-"
         }
+    }
+
+    /// Editable text ("92.5", from `plain`) with the phone's decimal separator ("92,5" in Germany), for showing only.
+    public static func localDecimal(_ text: String, locale: Locale = .autoupdatingCurrent) -> String {
+        let separator = locale.decimalSeparator ?? "."
+        return separator == "." ? text : text.replacingOccurrences(of: ".", with: separator)
     }
 
     /// Countdown / rest style: 100 -> "1:40", 3725 -> "1:02:05".
@@ -49,7 +83,7 @@ public enum Fmt {
         let days = Int(seconds / 86400)
         if days <= 30 { return plural(days, "day") }
         let f = DateFormatter()
-        f.locale = Locale(identifier: "en_US")
+        f.locale = englishLocale
         f.calendar = calendar
         f.timeZone = calendar.timeZone
         f.setLocalizedDateFormatFromTemplate("MMMdyyyy")

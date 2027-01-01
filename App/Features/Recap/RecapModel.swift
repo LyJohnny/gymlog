@@ -126,7 +126,7 @@ final class RecapStore {
 /// Wording and numbers shared by the recap screens.
 enum RecapText {
     static func days(_ n: Int) -> String { n == 1 ? "gym day" : "gym days" }
-    static func pounds(_ v: Double) -> String { "\(Fmt.weight(v.rounded())) lb" }
+    static func pounds(_ v: Double) -> String { Fmt.mass(v, whole: true) }
 
     /// "+1,250 lb", "−8 sets", "same".
     static func change(_ delta: Double, _ unit: String) -> String {
@@ -168,7 +168,7 @@ enum RecapText {
     /// "+15 lb", "Same weight, +4 reps".
     static func gain(_ lift: LiftChange) -> String {
         let weight = lift.to.weight - lift.from.weight
-        return weight > 0 ? "+\(Fmt.weight(weight)) lb" : "Same weight, +\(HistoryFmt.plural(lift.to.reps - lift.from.reps, "rep"))"
+        return weight > 0 ? "+\(Fmt.mass(weight))" : "Same weight, +\(HistoryFmt.plural(lift.to.reps - lift.from.reps, "rep"))"
     }
 
     static func format(_ date: Date, _ format: String) -> String {

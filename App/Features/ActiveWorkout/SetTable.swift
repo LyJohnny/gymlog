@@ -230,7 +230,7 @@ struct ExerciseSection: View {
         HStack(spacing: SetColumns.spacing) {
             Overline("Set").frame(width: SetColumns.set)
             Overline("Previous").frame(maxWidth: .infinity)
-            Overline("lbs").frame(width: SetColumns.pill)
+            Overline(WeightUnit.current == .lb ? "lbs" : "kg").frame(width: SetColumns.pill)
             Overline("Reps").frame(width: SetColumns.pill)
             Image(systemName: "checkmark").appFont(11, .bold).foregroundStyle(Theme.textDim).frame(width: SetColumns.check)
         }
@@ -251,10 +251,10 @@ struct ExerciseSection: View {
         let last = Stats.volume(previous)
         let increase = last > 0 ? (volume - last) / last * 100 : 0
         return [
-            .totalVolume: "\(Fmt.weight(volume)) lb",
+            .totalVolume: Fmt.mass(volume),
             .volumeIncrease: "\(Fmt.weight(increase.rounded()))%",
             .totalReps: "\(reps) reps",
-            .weightPerRep: reps > 0 ? "\(Fmt.weight((volume / Double(reps)).rounded())) lb" : "-",
+            .weightPerRep: reps > 0 ? Fmt.mass(volume / Double(reps), whole: true) : "-",
         ]
     }
 }
@@ -341,7 +341,8 @@ struct SetRow: View {
                 .disabled(previous == nil)
                 .accessibilityLabel(previous == nil ? "No previous set" : "Copy previous set")
                 .accessibilityValue(previous.map { Fmt.set(weight: $0.weight, reps: $0.reps) } ?? "")
-                pill(.weight, text: set.weight.map(Fmt.plain), placeholder: placeholder.weight.map(Fmt.plain))
+                pill(.weight, text: set.weight.map { Fmt.plain(WeightUnit.current.display($0)) },
+                     placeholder: placeholder.weight.map { Fmt.plain(WeightUnit.current.display($0)) })
                 pill(.reps, text: set.reps.map(String.init), placeholder: placeholder.reps.map(String.init), rpe: set.rpe)
                 checkButton
             }
@@ -427,11 +428,11 @@ struct SetRow: View {
         let shown: String? = focused ? (screen.editor?.text).flatMap { $0.isEmpty ? nil : $0 } : text
         return Button {
             screen.showsRPE = false
-            screen.editor = KeypadEditor(kind: kind, weight: set.weight, reps: set.reps)
+            screen.editor = KeypadEditor(kind: kind, weight: set.weight, reps: set.reps, unit: .current)
             screen.focus = field
         } label: {
             ZStack(alignment: .topTrailing) {
-                Text(shown ?? placeholder ?? "")
+                Text(Fmt.localDecimal(shown ?? placeholder ?? ""))
                     .appFont(17, .semibold)
                     .monospacedDigit()
                     // Strong shows template/previous values in white too: a pre-filled set looks ready to check.
