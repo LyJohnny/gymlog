@@ -15,11 +15,13 @@ struct PlateCalculatorSheet: View {
         let kg = GymStore.sharedDefaults.string(forKey: AppSettings.Key.weightUnit) == "kg"
         kilograms = kg
         let start = pounds.map { kg ? ($0 * 0.45359237 * 4).rounded() / 4 : $0 }.flatMap { $0 > 0 ? $0 : nil }
-        _text = State(initialValue: start.map { Fmt.weight($0).replacingOccurrences(of: ",", with: "") } ?? "")
+        _text = State(initialValue: start.map { Fmt.localDecimal(Fmt.plain($0)) } ?? "") // "92,5" in Germany, no grouping
     }
 
     var body: some View {
-        let target = ValueLimits.parseWeight(text)
+        // Same cap as set weights (2,000 lb), so a long typed number can't draw a million plates.
+        let limit = kilograms ? ValueLimits.weight.upperBound * 0.45359237 : ValueLimits.weight.upperBound
+        let target = ValueLimits.parseWeight(text).flatMap { $0 <= limit ? $0 : nil }
         let load = target.map { PlateCalculator.load(target: $0, kilograms: kilograms) }
         NavigationStack {
             VStack(alignment: .leading, spacing: 18) {

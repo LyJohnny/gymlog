@@ -98,6 +98,16 @@ private func all(_ ctx: ModelContext) throws -> [Workout] { try ctx.fetch(FetchD
         #expect(c.stuck == 5 && c.to == LiftSet(weight: 30, reps: 10) && c.direction == .flat)
     }
 
+    /// Stuck names the set that repeated (the heaviest), not a lighter high-rep set that scores higher.
+    @Test func stuckShowsTheSetThatRepeated() throws {
+        let ctx = try makeContext()
+        let press = Exercise(name: "Press", category: .machine, bodyPart: .chest)
+        ctx.insert(press)
+        for d in 1...5 { workout(ctx, press, "2026-12-0\(d) 18:00:00", [(100, 8), (90, 15)]) }
+        let row = try #require(ProfileInsights.liftTrends(try all(ctx), since: date("2026-11-01 00:00:00"), now: now, calendar: cal).first)
+        #expect(row.stuck == 5 && row.to == LiftSet(weight: 100, reps: 8))
+    }
+
     @Test func liftTrendsNeedThreeSessions() throws {
         let ctx = try makeContext()
         let row = Exercise(name: "Seated Row", category: .cable, bodyPart: .back)
@@ -121,8 +131,9 @@ private func all(_ ctx: ModelContext) throws -> [Workout] { try ctx.fetch(FetchD
         workout(ctx, chest, "2026-12-09 18:00:00", [(100, 10)], finished: false) // unfinished: does not count
         let first = date("2026-11-01 18:00:00")
         let parts = ProfileInsights.notTrained(try all(ctx), firstWorkout: first, now: now, calendar: cal)
-        #expect(parts == [.chest, .back, .shoulders, .arms, .core])
-        #expect(ProfileInsights.notTrainedText(parts) == "Not trained in 10+ days: chest, back, shoulders, arms, core")
+        // Back, shoulders and core were never trained: not part of this user's routine, so not nagged about.
+        #expect(parts == [.chest, .arms])
+        #expect(ProfileInsights.notTrainedText(parts) == "Not trained in 10+ days: chest, arms")
         #expect(ProfileInsights.notTrainedText([]) == nil)
         #expect(ProfileInsights.notTrainedText(ProfileStats.mainBodyParts) == "Nothing trained in 10+ days")
     }
@@ -144,11 +155,12 @@ private func all(_ ctx: ModelContext) throws -> [Workout] { try ctx.fetch(FetchD
         try ctx.save()
         let workouts = try all(ctx)
         let first = workouts.map(\.startedAt).min()
-        // Last workout Dec 11 2026; Dec 29 is 18 days later, so every main part is idle.
+        // Last workout Dec 11 2026; Dec 29 is 18 days later, so every part he trains is idle. He never trains core
+        // (none of his exercises is core), so it is never listed: the line would otherwise show every day.
         #expect(ProfileInsights.notTrained(workouts, firstWorkout: first, now: date("2026-12-29 12:00:00"), calendar: cal)
-                == ProfileStats.mainBodyParts)
-        // Dec 12: the week of Dec 7 trained everything but core.
-        #expect(ProfileInsights.notTrained(workouts, firstWorkout: first, now: date("2026-12-12 12:00:00"), calendar: cal) == [.core])
+                == [.chest, .back, .shoulders, .arms, .legs])
+        // Dec 12: the week of Dec 7 trained everything he usually does: nothing to say.
+        #expect(ProfileInsights.notTrained(workouts, firstWorkout: first, now: date("2026-12-12 12:00:00"), calendar: cal).isEmpty)
 
         let day = date("2026-12-12 12:00:00")
         let trends = ProfileInsights.liftTrends(workouts, since: StatsRange.months3.start(now: day, calendar: cal)!, now: day,

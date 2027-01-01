@@ -270,6 +270,8 @@ private func period(_ kind: RecapKind, _ day: String) -> RecapPeriod {
         for d in ["2026-03-02", "2026-03-04", "2026-03-11", "2026-03-23"] { workout("\(d) 18:10:00") }
         let s = try summary(.month, "2026-03-15")
         #expect(s.busiestWeekday == 2 && s.usualStartHour == 18)
+        #expect(s.usualStartZone == newYork && ProfileStats.zoneLabel(newYork) == "ET")
+        #expect(ProfileStats.zoneLabel(TimeZone(identifier: "America/Los_Angeles")!) == "PT")
         #expect(s.longestWeekRun == 2 && s.longestBreakDays == 11)
         #expect(s.trainedDays.first == date("2026-03-02 00:00:00") && s.trainedDays.count == 4)
     }

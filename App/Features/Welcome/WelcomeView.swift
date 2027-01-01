@@ -102,7 +102,7 @@ struct WelcomeView: View {
     private var startStep: some View {
         Group {
             title("Bring your workouts?")
-            Text("Coming from another app? Export your workouts there as a CSV file and import it here. Or start empty.")
+            Text("Coming from Strong or Hevy? Export your workouts there as a CSV file and import it here. Or start empty.")
                 .appFont(17).foregroundStyle(Theme.textDim)
             if let p = importProgress {
                 VStack(alignment: .leading, spacing: 6) {
@@ -143,7 +143,7 @@ struct WelcomeView: View {
                     Button("Start empty", action: done)
                         .buttonStyle(.primary(.accent))
                         .accessibilityIdentifier("welcomeStartEmpty")
-                    Button("Import a Strong CSV") { importResult = nil; showImporter = true }
+                    Button("Import a CSV file") { importResult = nil; showImporter = true }
                         .buttonStyle(.primary(.tint))
                         .accessibilityIdentifier("welcomeImport")
                 }
@@ -156,7 +156,7 @@ struct WelcomeView: View {
         Text(text).appFont(30, .bold).foregroundStyle(Theme.text).accessibilityAddTraits(.isHeader)
     }
 
-    /// Same import as Settings > Data (`StrongCSVImporter`, idempotent).
+    /// Same import as Settings > Data (Strong or Hevy CSV, idempotent).
     private func runImport(_ url: URL) {
         importProgress = 0
         importFailed = false
@@ -168,9 +168,12 @@ struct WelcomeView: View {
                     defer { if scoped { url.stopAccessingSecurityScopedResource() } }
                     return try String(contentsOf: url, encoding: .utf8)
                 }.value
-                let summary = try await StrongCSVImporter.importCSV(text, into: container) { value in
+                let progress: @Sendable (Double) -> Void = { value in
                     Task { @MainActor in importProgress = max(importProgress ?? 0, value) }
                 }
+                let summary = HevyCSV.isHevy(text)
+                    ? try await HevyCSV.importCSV(text, into: container, progress: progress)
+                    : try await StrongCSVImporter.importCSV(text, into: container, progress: progress)
                 importResult = summary.text
                 if summary.workouts > 0 { BackupCenter.shared.request() }
             } catch {

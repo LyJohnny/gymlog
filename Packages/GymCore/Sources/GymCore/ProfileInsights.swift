@@ -75,27 +75,33 @@ public enum ProfileInsights {
             let direction: LiftTrend.Direction = ratio > 1.02 ? .up : ratio < 0.98 ? .slipping : .flat
             let tops = sessions.map { top($0.value) }
             let repeats = tops.reversed().prefix { $0 == tops.last! }.count
-            return LiftTrend(name: name, from: from, to: to, since: sessions[0].key, sessions: sessions.count,
-                             direction: direction, stuck: repeats >= 4 ? repeats : nil)
+            let stuck = repeats >= 4 ? repeats : nil
+            // Stuck shows the set that repeated ("100 x 8 each time"), not a lighter set that scores higher.
+            return LiftTrend(name: name, from: from, to: stuck == nil ? to : (tops.last ?? nil) ?? to, since: sessions[0].key,
+                             sessions: sessions.count, direction: direction, stuck: stuck)
         }
         .sorted { $0.sessions != $1.sessions ? $0.sessions > $1.sessions : $0.name < $1.name }
         .prefix(limit)
         .map { $0 }
     }
 
-    /// Main body parts with no counted set in the last `days` days (today included), in `ProfileStats.mainBodyParts`
-    /// order. Empty until the first workout is at least `days` days old, so a new user is not nagged.
-    public static func notTrained(_ workouts: [Workout], firstWorkout: Date?, days: Int = 10, now: Date = Date(),
-                                  calendar: Calendar = Stats.calendar) -> [BodyPart] {
+    /// Main body parts this user trains (a counted set in the `usualDays` before the window) with no counted set in the
+    /// last `days` days (today included), in `ProfileStats.mainBodyParts` order. A part never in their routine (his:
+    /// core) is not listed, or the line would show every day. Empty until the first workout is at least `days` days
+    /// old, so a new user is not nagged.
+    public static func notTrained(_ workouts: [Workout], firstWorkout: Date?, days: Int = 10, usualDays: Int = 84,
+                                  now: Date = Date(), calendar: Calendar = Stats.calendar) -> [BodyPart] {
         guard let windowStart = calendar.date(byAdding: .day, value: -(days - 1), to: calendar.startOfDay(for: now)),
+              let usualStart = calendar.date(byAdding: .day, value: -usualDays, to: windowStart),
               let firstWorkout, firstWorkout < windowStart else { return [] }
-        var trained = Set<BodyPart>()
-        for w in workouts where w.endedAt != nil && w.startedAt >= windowStart {
+        var trained = Set<BodyPart>(), usual = Set<BodyPart>()
+        for w in workouts where w.endedAt != nil && w.startedAt >= usualStart {
             for entry in w.entries where entry.sets.contains(where: Stats.counts) {
-                trained.insert(entry.exercise?.bodyPart ?? .other)
+                let part = entry.exercise?.bodyPart ?? .other
+                if w.startedAt >= windowStart { trained.insert(part) } else { usual.insert(part) }
             }
         }
-        return ProfileStats.mainBodyParts.filter { !trained.contains($0) }
+        return ProfileStats.mainBodyParts.filter { usual.contains($0) && !trained.contains($0) }
     }
 
     /// "Not trained in 10+ days: chest, back", "Nothing trained in 10+ days" for all of them; nil when there is nothing

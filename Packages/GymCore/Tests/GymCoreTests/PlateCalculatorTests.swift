@@ -25,6 +25,12 @@ import Testing
         #expect(k.perSide == [] && k.total == 20 && k.missing == 1)
     }
 
+    /// Twenty 9s crashed (Int overflow) and 99999999 drew 1,111,111 plates per side.
+    @Test func absurdTargetsGiveNoPlates() {
+        #expect(PlateCalculator.load(target: 99_999_999_999_999_999_999, kilograms: false).perSide.isEmpty)
+        #expect(PlateCalculator.load(target: 99_999_999, kilograms: true).perSide.isEmpty)
+    }
+
     @Test func atOrBelowTheBar() {
         #expect(PlateCalculator.load(target: 45, kilograms: false) == .init(bar: 45, perSide: [], missing: 0))
         #expect(PlateCalculator.load(target: 30, kilograms: false).missing == -15)

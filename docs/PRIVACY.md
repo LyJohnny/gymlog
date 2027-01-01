@@ -16,8 +16,8 @@ There are no GymLog accounts and no GymLog servers. We never receive your data.
 
 ## Apple Health
 
-If you allow it, GymLog saves finished workouts to Apple Health and reads your workouts and heart rate to show them
-in your recaps. Health data stays in Apple Health on your devices. GymLog never uses it for advertising, never sells
+If you allow it, GymLog saves finished workouts to Apple Health. During a workout recorded on Apple Watch, it reads
+your heart rate and active energy for that workout. Health data stays in Apple Health on your devices. GymLog never uses it for advertising, never sells
 it and never sends it anywhere. You can change access at any time in the Health app: your picture > Apps > GymLog.
 
 ## Exercise videos

@@ -202,7 +202,8 @@ private struct MeasureEntrySheet: View {
     /// Stored units (lb, %, in); typed in the chosen ones.
     private var value: Double? {
         if text == untouched.text, let v = untouched.value { return v }
-        return ValueLimits.parseWeight(text).flatMap { $0 > 0 ? kind.stored($0, .current, .current) : nil }
+        // Same 2,000 cap as set weights: "82,500" read as 82500 kg can't be saved by mistake.
+        return ValueLimits.parseWeight(text).flatMap { $0 > 0 ? ValueLimits.valid(kind.stored($0, .current, .current), ValueLimits.weight) : nil }
     }
 
     var body: some View {

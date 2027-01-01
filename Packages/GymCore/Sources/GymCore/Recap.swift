@@ -131,8 +131,9 @@ public struct PeriodSummary: Equatable, Sendable {
     public var gains: [LiftChange] = []
     /// The weekday with the most gym days, 1 = Sunday ... 7 = Saturday (as `Calendar`); ties go to the one nearer Monday.
     public var busiestWeekday: Int?
-    /// 0-23.
+    /// 0-23, on the clock of `usualStartZone`.
     public var usualStartHour: Int?
+    public var usualStartZone: TimeZone?
     /// Most weeks in a row with a gym day.
     public var longestWeekRun = 0
     /// Most days off in a row between two gym days of the period (time before the first and after the last is not a break).
@@ -195,6 +196,7 @@ public enum RecapStats {
         s.gains = gains(list, kind: period.kind)
         s.busiestWeekday = busiestWeekday(s.trainedDays, calendar: cal)
         s.usualStartHour = ProfileStats.usualStartHour(list, calendar: cal)
+        s.usualStartZone = ProfileStats.usualStartZone(list, calendar: cal)
         s.longestWeekRun = ProfileStats.longestWeekStreak(list, calendar: cal)
         s.longestBreakDays = zip(s.trainedDays, s.trainedDays.dropFirst())
             .map { (cal.dateComponents([.day], from: $0, to: $1).day ?? 1) - 1 }.max() ?? 0

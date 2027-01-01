@@ -157,7 +157,10 @@ struct RecapYearStory: View {
             title("Your rhythm")
             VStack(alignment: .leading, spacing: 24) {
                 if let day = s.busiestWeekday { fact("Busiest day", ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"][day - 1]) }
-                if let hour = s.usualStartHour { fact("Usual time", ProfileView.hourRange(hour)) }
+                if let hour = s.usualStartHour {
+                    // "5–6 PM ET": the hour is read where each workout was done, so say which clock.
+                    fact("Usual time", ProfileView.hourRange(hour) + (s.usualStartZone.map { " " + ProfileStats.zoneLabel($0) } ?? ""))
+                }
                 fact("Longest run", s.longestWeekRun == 1 ? "1 week" : "\(s.longestWeekRun) weeks in a row")
                 if s.longestBreakDays > 0 { fact("Longest break", HistoryFmt.plural(s.longestBreakDays, "day")) }
             }

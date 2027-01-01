@@ -24,7 +24,8 @@ public enum PlateCalculator {
         let plates = kilograms ? kilogramPlates : poundPlates
         // Hundredths as whole numbers, so 2.5 and 1.25 add up exactly.
         func cents(_ x: Double) -> Int { Int((x * 100).rounded()) }
-        guard target.isFinite, target > bar else { return Load(bar: bar, perSide: [], missing: target.isFinite ? target - bar : 0) }
+        // Past any real bar (2,000 lb): no plates, so a mistyped huge number can't overflow or hang.
+        guard target.isFinite, target > bar, target <= 2_000 else { return Load(bar: bar, perSide: [], missing: target.isFinite ? target - bar : 0) }
         var side = cents((target - bar) / 2)
         var perSide: [Double] = []
         for plate in plates {
