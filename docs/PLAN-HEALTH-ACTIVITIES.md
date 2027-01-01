@@ -70,8 +70,17 @@ Input: Health workouts and GymLog gym visits (a day's workouts, first start to l
 
 ### First launch and existing users
 
-- Welcome step 3 becomes "Bring your history?" with two optional rows: **Connect Apple Health** and **Import a CSV
-  file**, plus "Start empty" (`App/Features/Welcome/WelcomeView.swift:102`).
+- The welcome grows from 3 steps to 4, one question per screen (`App/Features/Welcome/WelcomeView.swift`): units,
+  weekly goal, **Apple Health**, then **file import / Start logging**. Johnny said the layout is good (2026-12-31); the
+  visual style (colours, buttons) is open, see "Design direction" below.
+  - **The ask:** GymLog's icon linked to the Health heart (soft pulse), "Already wear an Apple Watch?", a two-row
+    preview of what you get, "GymLog only reads it. Your data stays in Apple Health.", Connect Apple Health, Not now.
+  - **The payoff:** right after the permission sheet, a count ("214 workouts found, going back to March 2021"), chips
+    per activity type, and the latest three sliding in one by one. With nothing found: how to allow GymLog in the
+    Health app. Reduced motion: no pulse, no stagger.
+  - References studied in the open-ui library (learned from, nothing copied): Yazio 1405705674 (icon-link-heart hero,
+    progress bar, one bottom button), Thru 1303534044 (one question, "Connect Apple Health" wording), Run Receipt
+    1187720920 (staggered list after connecting; from its notes only).
 - Existing users (Johnny): a one-time card at the top of History, "See your Apple Watch workouts here · Connect", and
   the same switch in Settings.
 
@@ -82,6 +91,17 @@ Input: Health workouts and GymLog gym visits (a day's workouts, first start to l
   Health workout, so nothing is ended or duplicated. Existing installs keep their current behaviour (on = GymLog,
   off = None) until changed.
 - "Show Apple Health workouts" on/off.
+- Johnny wants the Settings menu redesigned at some point. Not part of this build.
+
+## Design direction (open, 2026-12-31)
+
+Johnny is unsure about the large blue buttons and the primary/secondary button pattern and wants a new colour palette
+and overall look. Three directions were mocked up in chat; no decision yet:
+1. **Iron** (recommended): graphite and chalk, no brand colour; colour only carries meaning (green done, red heart,
+   gold record); small chalk-white pill plus a text link in place of full-width buttons; narrow system numerals.
+2. **Glass:** today's dark look with iOS 26 glass capsule buttons and teal in place of blue. Smallest change.
+3. **Logbook:** light paper, ruled lines, ink, highlighter for records. Largest change (the app is dark-only today).
+A restyle touches every screen, so it is its own build, before or after the Health work.
 
 ## Build packages (Opus builders; one heavy agent at a time on this Mac)
 
