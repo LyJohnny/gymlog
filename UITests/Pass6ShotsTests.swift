@@ -121,13 +121,13 @@ final class Pass6ShotsTests: XCTestCase {
             }
         }
 
-        // Profile: "This week" and the stats grid.
+        // Profile: "This week" and the weekly chart with the goal line.
         open("start")
         tapTab("profile", "Profile")
         XCTAssert(app.staticTexts["This week"].firstMatch.waitForExistence(timeout: 30))
         bringUp(app.staticTexts["This week"].firstMatch)
         shot("profile-week")
-        bringUp(app.staticTexts["Most weeks in a row"].firstMatch)
+        bringUp(app.descendants(matching: .any)["goalConsistency"])
         shot("profile-stats")
 
         // Workout states.
