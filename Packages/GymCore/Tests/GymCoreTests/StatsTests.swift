@@ -215,3 +215,71 @@ private func workout(_ ctx: ModelContext, _ exercise: Exercise, _ start: String,
         #expect(Fmt.ordinal(101) == "101st")
     }
 }
+
+/// Records start from an exercise's second session: on the first, every set "beats" nothing, so nothing is celebrated.
+@Suite struct FirstSessionRecordTests {
+    @Test func firstSessionHasNoRecordsSecondDoes() throws {
+        let ctx = try makeContext()
+        let ex = Exercise(name: "Chest Press (Machine)", category: .machine, bodyPart: .chest)
+        ctx.insert(ex)
+        let a = workout(ctx, ex, "2026-01-01 10:00:00", [(80, 8), (90, 5)])
+        let b = workout(ctx, ex, "2026-01-03 10:00:00", [(95, 5)])
+        try ctx.save()
+        try Stats.recomputePRs(in: ctx)
+        // The flags (history's record computation) are unchanged; only what counts as a record to show.
+        #expect(a.sortedEntries[0].sortedSets.allSatisfy { $0.isPR })
+        #expect(Stats.isFirstSession(a.sortedEntries[0]))
+        #expect(Stats.recordSets(a.sortedEntries[0]).isEmpty)
+        #expect(Stats.prCount(a) == 0)
+        #expect(!Stats.isFirstSession(b.sortedEntries[0]))
+        #expect(Stats.recordSets(b.sortedEntries[0]).count == 1)
+        #expect(Stats.prCount(b) == 1)
+    }
+
+    @Test func sessionWithOnlyWarmupsOrUnfinishedIsNotAFirstSession() throws {
+        let ctx = try makeContext()
+        let ex = Exercise(name: "Leg Press", category: .machine, bodyPart: .legs)
+        ctx.insert(ex)
+        workout(ctx, ex, "2026-01-01 10:00:00", [(50, 10)], types: [.warmup])
+        let open = Workout(name: "Open", startedAt: date("2026-01-02 10:00:00")) // not finished
+        ctx.insert(open)
+        let oe = WorkoutExercise(order: 0, exercise: ex)
+        open.entries.append(oe)
+        oe.sets.append(SetEntry(order: 0, weight: 100, reps: 10, completedAt: open.startedAt))
+        let real = workout(ctx, ex, "2026-01-03 10:00:00", [(100, 10)])
+        let later = workout(ctx, ex, "2026-01-05 10:00:00", [(110, 10)])
+        try ctx.save()
+        try Stats.recomputePRs(in: ctx)
+        #expect(Stats.isFirstSession(real.sortedEntries[0]))
+        #expect(Stats.prCount(real) == 0)
+        #expect(Stats.prCount(later) == 1)
+    }
+
+    @Test func sameExerciseTwiceInOneWorkoutCountsTheEarlierEntry() throws {
+        let ctx = try makeContext()
+        let ex = Exercise(name: "Curl (Dumbbell)", category: .dumbbell, bodyPart: .arms)
+        ctx.insert(ex)
+        let w = workout(ctx, ex, "2026-01-01 10:00:00", [(20, 10)])
+        let again = WorkoutExercise(order: 1, exercise: ex)
+        w.entries.append(again)
+        again.sets.append(SetEntry(order: 0, weight: 25, reps: 10, completedAt: w.startedAt))
+        try ctx.save()
+        try Stats.recomputePRs(in: ctx)
+        #expect(Stats.isFirstSession(w.sortedEntries[0]))
+        #expect(!Stats.isFirstSession(w.sortedEntries[1]))
+        #expect(Stats.prCount(w) == 1)
+    }
+}
+
+@Suite struct BlankSetTests {
+    @Test func blankOnlyWhenNothingTypedOrShown() {
+        #expect(WorkoutLogic.isBlank(SetEntry(order: 0), placeholder: (nil, nil)))
+        #expect(!WorkoutLogic.isBlank(SetEntry(order: 0, reps: 8), placeholder: (nil, nil)))
+        #expect(!WorkoutLogic.isBlank(SetEntry(order: 0, weight: 40), placeholder: (nil, nil)))
+        #expect(!WorkoutLogic.isBlank(SetEntry(order: 0, seconds: 30), placeholder: (nil, nil)))
+        #expect(!WorkoutLogic.isBlank(SetEntry(order: 0, distance: 1), placeholder: (nil, nil)))
+        // Last time's or the template's numbers show in the pills: that set has numbers.
+        #expect(!WorkoutLogic.isBlank(SetEntry(order: 0), placeholder: (90, nil)))
+        #expect(!WorkoutLogic.isBlank(SetEntry(order: 0), placeholder: (nil, 10)))
+    }
+}
