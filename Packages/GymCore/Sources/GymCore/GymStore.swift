@@ -64,6 +64,8 @@ public struct AppSettings {
         public static let weeklyGoal = "weeklyGoal"
         public static let sound = "timerSound"
         public static let haptics = "timerHaptics"
+        public static let weightUnit = "weightUnit"
+        public static let heightUnit = "heightUnit"
     }
 
     public static let defaultValues: [String: Any] = [

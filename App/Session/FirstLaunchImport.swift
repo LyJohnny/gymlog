@@ -2,7 +2,9 @@ import GymCore
 import SwiftData
 import SwiftUI
 
-/// First launch: look for a backup in iCloud and offer it first (`FirstLaunchView`), else import the bundled Strong CSV and seed the exercise library (the importer already ran the PR pass).
+/// First launch: look for a backup in iCloud and offer it first (`FirstLaunchView`), else start empty (the exercise
+/// library only) and show the welcome (`WelcomeView`). The bundled Strong CSV (the owner's history) is imported only in
+/// UI-test stores (`offersBundledHistory`); a Release build does not even carry the file.
 /// `BundledImport` sets its flag only once the import finished, and re-runs the idempotent import on every launch
 /// until then, so a kill mid-import is completed next launch (without asking again: `BundledImport.isStarted`). Once
 /// set (also by a restore or "Continue Without Importing"), "Delete all data" does not bring it back.
@@ -31,11 +33,29 @@ final class FirstLaunchImport {
     private func item(_ entry: BackupEntry) -> BackupCenter.Item? { items.first { $0.entry == entry } }
     private var checking: Task<Void, Never>?
     private let defaults: UserDefaults
+    /// The welcome is up: a new install was settled empty and its three questions were not answered or skipped yet.
+    private(set) var showsWelcome: Bool
+    static let welcomeKey = "welcomePending"
+
+    /// Whether the bundled history may be imported or offered: only in UI-test stores (`-gymlogTestStore`), which are
+    /// built on it. Everyone else starts empty, and an app update never adds it.
+    static var offersBundledHistory: Bool {
+        #if DEBUG
+        return TestStore.isActive
+        #else
+        return false
+        #endif
+    }
 
     init(defaults: UserDefaults = AppStore.importDefaults) {
         self.defaults = defaults
         // From the first frame, so the tabs never flash up before the question.
         isChecking = Self.asks(defaults)
+        showsWelcome = defaults.bool(forKey: Self.welcomeKey)
+        #if DEBUG
+        // `-gymlogWelcome YES`: the welcome over whatever store is open (screenshots, UI tests).
+        if UserDefaults.standard.bool(forKey: "gymlogWelcome") { showsWelcome = true }
+        #endif
     }
 
     private static func asks(_ defaults: UserDefaults) -> Bool {
@@ -46,7 +66,7 @@ final class FirstLaunchImport {
     }
 
     /// Asks iCloud for backups; gives up after 15 s ("Check Again" starts over).
-    func check() {
+    func check(container: ModelContainer) {
         checking?.cancel()
         isChecking = true
         isChoosing = false
@@ -57,29 +77,49 @@ final class FirstLaunchImport {
             items = found
             isChecking = false
             isChoosing = true
+            settleIfNothingToOffer(container: container)
         }
     }
 
-    func stopChecking() {
+    func stopChecking(container: ModelContainer) {
         checking?.cancel()
         stoppedEarly = true
         isChecking = false
         isChoosing = true
+        settleIfNothingToOffer(container: container)
     }
 
-    /// "Continue Without Importing": the app opens with the exercise list only, now and on every later launch.
+    /// No backup to restore and no bundled history to offer: nothing to ask, so start empty with the welcome.
+    private func settleIfNothingToOffer(container: ModelContainer) {
+        guard !Self.offersBundledHistory, offer == nil else { return }
+        skip(container: container)
+    }
+
+    /// "Continue Without Importing": the app opens with the exercise list only, now and on every later launch. Outside
+    /// UI-test stores the welcome comes next (once).
     func skip(container: ModelContainer) {
         _ = try? ExerciseLibrary.seed(into: container.mainContext)
+        if !Self.offersBundledHistory {
+            defaults.set(true, forKey: Self.welcomeKey)
+            showsWelcome = true
+        }
         BundledImport.markDone(defaults)
         error = nil
         isChoosing = false
+    }
+
+    /// The welcome was finished or skipped: never shown again.
+    func finishWelcome() {
+        defaults.removeObject(forKey: Self.welcomeKey)
+        showsWelcome = false
     }
 
     func runIfNeeded(container: ModelContainer) async {
         guard !isRunning else { return }
         guard !BundledImport.isDone(defaults) else {
             _ = try? ExerciseLibrary.seed(into: container.mainContext)
-            Task { await addNewWorkouts(container: container) }
+            // Only where the bundled history belongs: it must never reach a tester's phone with an update.
+            if Self.offersBundledHistory { Task { await addNewWorkouts(container: container) } }
             return
         }
         guard Self.asks(defaults) else { return await importHistory(container: container) }
@@ -87,9 +127,10 @@ final class FirstLaunchImport {
             // A build without iCloud has nothing to wait for: import right away unless this phone has a backup.
             if !BackupPlaces.buildHasCloud, await BackupCenter.shared.items(patience: .zero).isEmpty {
                 isChecking = false
+                guard Self.offersBundledHistory else { return skip(container: container) }
                 return await importHistory(container: container)
             }
-            check()
+            check(container: container)
         } else {
             // A restore was saved and the app killed right after it: settled.
             isChecking = false
