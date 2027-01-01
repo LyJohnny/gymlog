@@ -243,7 +243,7 @@ private struct RecapPeriodContent: View {
             RecapGroup(title: "Totals") {
                 VStack(spacing: 8) {
                     RecapRow(title: "Volume",
-                             sub: previous.map { "\(RecapText.change(s.totals.volume - $0.totals.volume, "lb")) \(versus)" },
+                             sub: previous.map { "\(RecapText.change(WeightUnit.current.display(s.totals.volume - $0.totals.volume), WeightUnit.current.label)) \(versus)" },
                              value: RecapText.pounds(s.totals.volume))
                     RecapRow(title: "Sets", value: Fmt.weight(Double(s.totals.sets)))
                     RecapRow(title: "Time trained", value: Fmt.duration(s.activeTime))

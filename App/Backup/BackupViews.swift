@@ -192,12 +192,14 @@ struct BackupListView: View {
     static func count(_ n: Int) -> String { "\(Fmt.weight(Double(n))) \(n == 1 ? "workout" : "workouts")" }
 }
 
-/// First launch: restore a backup (the default when there is one), import the bundled history, or start empty.
+/// First launch: restore a backup (the default when there is one), or start empty (UI-test stores can also import the
+/// bundled history).
 struct FirstLaunchView: View {
     let importer: FirstLaunchImport
     let importHistory: () -> Void
     let startEmpty: () -> Void
 
+    @Environment(\.modelContext) private var context
     @State private var center = BackupCenter.shared
     @State private var error: String?
     /// Which of the two offered backups is chosen (the newest at first).
@@ -222,7 +224,7 @@ struct FirstLaunchView: View {
                 ProgressView().controlSize(.large)
                 Text(BackupPlaces.buildHasCloud ? "Checking iCloud…" : "Looking for backups…").appFont(22, .bold).foregroundStyle(Theme.text)
                 Text("Looking for a backup of your workouts.").appFont(15).foregroundStyle(Theme.textDim)
-                Button("Don't Wait") { importer.stopChecking() }
+                Button("Don't Wait") { importer.stopChecking(container: context.container) }
                     .buttonStyle(.primary(.tint, fullWidth: false))
                     .padding(.top, 8)
                     .accessibilityIdentifier("firstRunDontWait")
@@ -265,9 +267,11 @@ struct FirstLaunchView: View {
                         .buttonStyle(.primary(.tint))
                         .accessibilityIdentifier("firstRunOther")
                 }
-                Button("Import Built-in History Instead", action: importHistory)
-                    .buttonStyle(.primary(.tint))
-                    .accessibilityIdentifier("firstRunImport")
+                if FirstLaunchImport.offersBundledHistory {
+                    Button("Import Built-in History Instead", action: importHistory)
+                        .buttonStyle(.primary(.tint))
+                        .accessibilityIdentifier("firstRunImport")
+                }
                 emptyButton
             }
             .padding(24)
@@ -281,10 +285,12 @@ struct FirstLaunchView: View {
                      : "If you had GymLog on another iPhone, its backup can take a minute to show up here.")
                     .appFont(15).foregroundStyle(Theme.textDim).multilineTextAlignment(.center)
                     .padding(.bottom, 8)
-                Button("Import Built-in History", action: importHistory)
-                    .buttonStyle(.primary(.accent))
-                    .accessibilityIdentifier("firstRunImport")
-                Button("Check Again") { importer.check() }
+                if FirstLaunchImport.offersBundledHistory {
+                    Button("Import Built-in History", action: importHistory)
+                        .buttonStyle(.primary(.accent))
+                        .accessibilityIdentifier("firstRunImport")
+                }
+                Button("Check Again") { importer.check(container: context.container) }
                     .buttonStyle(.primary(.tint))
                     .accessibilityIdentifier("firstRunCheckAgain")
                 emptyButton

@@ -172,6 +172,8 @@ final class WatchStore: NSObject {
     private func receive(_ snap: WatchSnapshot) {
         guard snap.generatedAt >= phoneSnapshot.generatedAt else { return } // an older message arriving late
         phoneSnapshot = snap
+        // The phone's kg/lb choice, so `WeightUnit.current` (set texts, the crown) follows it here too.
+        GymStore.sharedDefaults.set((snap.weightUnit ?? .lb).rawValue, forKey: AppSettings.Key.weightUnit)
         log.info("snapshot: \(snap.templates.count) templates, active=\(snap.active?.name ?? "none", privacy: .public)")
         let processed = Set(snap.processedCommandIDs)
         pending.removeAll { processed.contains($0.id) }

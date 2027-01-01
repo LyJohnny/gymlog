@@ -77,16 +77,20 @@ public enum StrongCSVImporter {
 
     /// Imports off the main thread. A few new workouts are added as `addSafely` does; a whole history (a first import)
     /// is written by a background context. `progress` (0...1) is called off the main thread.
+    /// `weightUnit`: what the file's Weight column is in. Strong writes the app's unit with no unit column, so a kg user's
+    /// export holds kg; stored weights are always lb.
     public static func importCSV(_ text: String, into container: ModelContainer, timeZone: TimeZone = .current,
+                                 weightUnit: WeightUnit = .lb,
                                  progress: @escaping @Sendable (Double) -> Void = { _ in }) async throws -> ImportSummary {
         try await oneAtATime {
-            if let summary = try await addSafely(text, into: container, timeZone: timeZone, limit: smallImport, progress: progress) {
+            if let summary = try await addSafely(text, into: container, timeZone: timeZone, weightUnit: weightUnit,
+                                                 limit: smallImport, progress: progress) {
                 return summary
             }
             return try await Task.detached(priority: .userInitiated) {
                 let context = ModelContext(container)
                 context.autosaveEnabled = false
-                return try run(text, context: context, timeZone: timeZone, progress: progress)
+                return try run(text, context: context, timeZone: timeZone, weightUnit: weightUnit, progress: progress)
             }.value
         }
     }
@@ -112,12 +116,13 @@ public enum StrongCSVImporter {
     /// rehearsed in the background; the result (new rows, changed PR flags) is then written in one short save by the
     /// main context, where all his edits happen, and only if nothing was saved or changed since the rehearsal began.
     /// Otherwise it is rehearsed again. Nil when more than `limit` workouts are new (nothing was written).
-    static func addSafely(_ text: String, into container: ModelContainer, timeZone: TimeZone, update: Update? = nil,
-                          limit: Int = .max, progress: @escaping @Sendable (Double) -> Void = { _ in }) async throws -> ImportSummary? {
+    static func addSafely(_ text: String, into container: ModelContainer, timeZone: TimeZone, weightUnit: WeightUnit = .lb,
+                          update: Update? = nil, limit: Int = .max, progress: @escaping @Sendable (Double) -> Void = { _ in }) async throws -> ImportSummary? {
         for _ in 0..<10 {
             let watch = SaveWatch(container)
             let plan = try await Task.detached(priority: .userInitiated) {
-                try rehearse(text, container: container, timeZone: timeZone, update: update, limit: limit, progress: progress)
+                try rehearse(text, container: container, timeZone: timeZone, weightUnit: weightUnit, update: update, limit: limit,
+                             progress: progress)
             }.value
             guard plan.summary.workouts <= limit else { return nil }
             if plan.summary.workouts == 0 { return plan.summary }
@@ -185,11 +190,13 @@ public enum StrongCSVImporter {
 
     /// The whole import in a context that is thrown away unsaved, on a copy of the store: he can delete anything
     /// meanwhile.
-    private static func rehearse(_ text: String, container: ModelContainer, timeZone: TimeZone, update: Update?, limit: Int,
+    private static func rehearse(_ text: String, container: ModelContainer, timeZone: TimeZone, weightUnit: WeightUnit,
+                                 update: Update?, limit: Int,
                                  progress: (Double) -> Void) throws -> Plan {
         try BackupExport.withCopy(of: container) { context in
             context.autosaveEnabled = false
-            var plan = Plan(summary: try run(text, context: context, timeZone: timeZone, update: update, rehearsalLimit: limit, progress: progress))
+            var plan = Plan(summary: try run(text, context: context, timeZone: timeZone, weightUnit: weightUnit, update: update,
+                                                  rehearsalLimit: limit, progress: progress))
             guard (1...limit).contains(plan.summary.workouts) else { return plan }
             for model in context.insertedModelsArray {
                 if let e = model as? Exercise { plan.added.exercises.append(BackupExport.item(e)) }
@@ -247,22 +254,24 @@ public enum StrongCSVImporter {
     }
 
     /// Synchronous import into `context` (used by `importCSV` and tests). Saves in batches, then runs the PR pass.
-    public static func run(_ text: String, context: ModelContext, timeZone: TimeZone = .current,
+    public static func run(_ text: String, context: ModelContext, timeZone: TimeZone = .current, weightUnit: WeightUnit = .lb,
                            progress: (Double) -> Void = { _ in }) throws -> ImportSummary {
-        try run(text, context: context, timeZone: timeZone, interruptAfter: nil, progress: progress)
+        try run(text, context: context, timeZone: timeZone, weightUnit: weightUnit, interruptAfter: nil, progress: progress)
     }
 
     /// `interruptAfter` (tests only) saves and throws `CancellationError` once that many workouts were added,
     /// standing in for the app being killed mid-import. With `rehearsalLimit` nothing is saved, and with more new
     /// workouts than that they are only counted.
-    static func run(_ text: String, context: ModelContext, timeZone: TimeZone, interruptAfter: Int? = nil,
-                    update: Update? = nil, rehearsalLimit: Int? = nil, progress: (Double) -> Void = { _ in }) throws -> ImportSummary {
-        let rows = CSV.parse(text.hasPrefix("\u{FEFF}") ? String(text.dropFirst()) : text)
+    static func run(_ text: String, context: ModelContext, timeZone: TimeZone, weightUnit: WeightUnit = .lb,
+                    interruptAfter: Int? = nil, update: Update? = nil, rehearsalLimit: Int? = nil,
+                    progress: (Double) -> Void = { _ in }) throws -> ImportSummary {
+        let body = text.hasPrefix("\u{FEFF}") ? String(text.dropFirst()) : text
+        var rows = CSV.parse(body)
+        // Phones set to a decimal comma export with semicolons ("Weight" 92,5): same columns, comma as the decimal point.
+        let semicolons = rows.first.map { $0.count == 1 && $0[0].contains(";") } ?? false
+        if semicolons { rows = CSV.parse(body, separator: ";") }
         guard let header = rows.first?.map({ $0.trimmingCharacters(in: .whitespaces) }) else {
             throw StrongCSVError.unsupportedLayout("the file is empty")
-        }
-        if header.count == 1, header[0].contains(";") {
-            throw StrongCSVError.unsupportedLayout("semicolon-separated (metric) exports are not supported")
         }
         if let odd = header.first(where: { $0.hasPrefix("Weight ") || $0.hasPrefix("Distance ") }) {
             throw StrongCSVError.unsupportedLayout("column \"\(odd)\" (unit columns) is not supported")
@@ -276,7 +285,11 @@ public enum StrongCSVImporter {
             guard let i = index[column], i < row.fields.count else { return "" }
             return row.fields[i].trimmingCharacters(in: .whitespaces)
         }
-        func number(_ row: Row, _ column: String) -> Double? { Double(value(row, column)) }
+        func number(_ row: Row, _ column: String) -> Double? {
+            let text = value(row, column)
+            guard let n = Double(semicolons ? text.replacingOccurrences(of: ",", with: ".") : text) else { return nil }
+            return column == "Weight" ? weightUnit.pounds(n) : n // stored in lb
+        }
 
         func duration(_ g: Group) -> TimeInterval {
             ValueLimits.valid(Fmt.parseStrongDuration(value(g.blocks[0].rows[0], "Duration")), ValueLimits.duration) ?? 0

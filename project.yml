@@ -35,6 +35,7 @@ targets:
         excludes: ["*.md", "LICENSE"]
       # Live Activity attributes, lock-screen intents and widget faces, shared with GymLogWidgets.
       - Widgets/Shared
+      # The owner's history: imported only by UI-test stores (Debug); left out of Release (EXCLUDED_SOURCE_FILE_NAMES).
       - path: data/strong_workouts.csv
         buildPhase: resources
       # Exercise drawings + how-to steps + CREDITS.md, copied as one folder ("exercise-media/" in the bundle).
@@ -75,6 +76,9 @@ targets:
         TARGETED_DEVICE_FAMILY: "1"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+      configs:
+        Release:
+          EXCLUDED_SOURCE_FILE_NAMES: strong_workouts.csv
   GymLogWidgets:
     type: app-extension
     platform: iOS

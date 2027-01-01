@@ -237,8 +237,8 @@ struct LiftTrendRow: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(lift.name)
-        .accessibilityValue("From \(lift.from.reps) reps at \(Fmt.weight(lift.from.weight)) pounds to \(lift.to.reps) reps at "
-                            + "\(Fmt.weight(lift.to.weight)) pounds. \(note)")
+        .accessibilityValue("From \(lift.from.reps) reps at \(Fmt.weight(lb: lift.from.weight)) \(WeightUnit.current.spoken) to \(lift.to.reps) reps at "
+                            + "\(Fmt.weight(lb: lift.to.weight)) \(WeightUnit.current.spoken). \(note)")
         .accessibilityIdentifier("liftTrend")
     }
 

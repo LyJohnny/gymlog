@@ -46,7 +46,7 @@ struct LastDayView: View {
                 if let day = snapshot.lastDay {
                     Text(day.date, format: .dateTime.weekday(.abbreviated).month(.abbreviated).day())
                         .font(.headline).foregroundStyle(WidgetColors.text)
-                    Text("\(Fmt.duration(day.duration)) · \(Fmt.weight(day.volume)) lb")
+                    Text("\(Fmt.duration(day.duration)) · \(Fmt.mass(day.volume))")
                         .font(.caption).foregroundStyle(WidgetColors.textDim)
                     ForEach(day.workoutNames.prefix(3), id: \.self) { name in
                         Text(name).font(.caption).foregroundStyle(WidgetColors.accent).lineLimit(1)

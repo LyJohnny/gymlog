@@ -48,7 +48,7 @@ public struct WatchSnapshot: Codable, Equatable, Sendable {
 
     public struct Exercise: Codable, Equatable, Sendable {
         public var name: String
-        /// Digital Crown step: 2.5 for dumbbells, 5 otherwise (the exercise's own increment if set).
+        /// Digital Crown step in the snapshot's `weightUnit`: 2.5 lb / 1.25 kg for dumbbells, 5 lb / 2.5 kg otherwise.
         public var weightStep: Double
         public var sets: [SetItem]
 
@@ -131,10 +131,13 @@ public struct WatchSnapshot: Codable, Equatable, Sendable {
     public var paused: [PausedWorkout]?
     /// The last few workouts that were finished or discarded, newest last (nil from phones before this existed).
     public var ended: [EndedWorkout]?
+    /// The phone's Settings choice; weights in the snapshot stay lb (nil from phones before units existed: lb).
+    public var weightUnit: WeightUnit?
 
     public init(templates: [Template] = [], active: ActiveWorkout? = nil, rest: RestTimerState? = nil,
                 processedCommandIDs: [UUID] = [], generatedAt: Date = Date(), paused: [PausedWorkout]? = nil,
-                ended: [EndedWorkout]? = nil) {
+                ended: [EndedWorkout]? = nil, weightUnit: WeightUnit? = nil) {
+        self.weightUnit = weightUnit
         self.paused = paused
         self.ended = ended
         self.templates = templates

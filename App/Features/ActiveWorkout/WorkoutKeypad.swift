@@ -45,7 +45,7 @@ struct WorkoutKeypad: View {
             GridRow { digit(7); digit(8); digit(9); stepper }
             GridRow {
                 if screen.focus?.kind == .weight {
-                    Button { edit { $0.typeDot() } } label: { keyLabel(".", size: 28, weight: .semibold) }
+                    Button { edit { $0.typeDot() } } label: { keyLabel(Locale.current.decimalSeparator ?? ".", size: 28, weight: .semibold) }
                         .accessibilityLabel("Decimal point")
                         .accessibilityIdentifier("key-dot")
                 } else { Color.clear.frame(height: keyHeight) }
@@ -153,7 +153,7 @@ struct WorkoutKeypad: View {
         let p = session.placeholder(for: set)
         switch kind {
         case .weight:
-            let inc = set.workoutExercise?.exercise?.effectiveWeightIncrement ?? 5
+            let inc = (screen.editor?.unit ?? .current).step(for: set.workoutExercise?.exercise)
             edit { $0.step(by: direction * inc, fallback: p.weight) }
         case .reps:
             edit { $0.step(by: direction, fallback: p.reps.map(Double.init)) }
@@ -166,14 +166,22 @@ struct WorkoutKeypad: View {
         screen.showsRPE = false
     }
 
+    /// Next on a set's reps ticks it and starts its rest, like the check button, when reps were entered (not just last
+    /// time's shown in grey, so stepping through fields to adjust later weights ticks nothing); then focus moves on to
+    /// the next set's weight as before. A set with no entered reps, or already ticked, is only moved past.
     private func next() {
-        Haptics.next()
+        if screen.focus?.kind == .reps, let set = focusedSet, !set.isCompleted, (set.reps ?? 0) > 0 {
+            Haptics.check()
+            session.toggleSetDone(set, haptics: false, saveAfterAnimation: true)
+        } else {
+            Haptics.next()
+        }
         let ids = orderedSets.map(\.id)
         guard let next = screen.focus?.next(in: ids), let set = orderedSets.first(where: { $0.id == next.setID }) else {
             screen.focus = nil
             return
         }
-        screen.editor = KeypadEditor(kind: next.kind, weight: set.weight, reps: set.reps)
+        screen.editor = KeypadEditor(kind: next.kind, weight: set.weight, reps: set.reps, unit: .current)
         screen.focus = next
     }
 }

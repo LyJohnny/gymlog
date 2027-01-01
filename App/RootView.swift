@@ -24,6 +24,8 @@ struct RootView: View {
                 ImportFailedView(message: error, retry: {
                     Task { await importer.importHistory(container: context.container) }
                 }, skip: importer.canSkip ? { importer.skip(container: context.container) } : nil)
+            } else if importer.showsWelcome {
+                WelcomeView(done: importer.finishWelcome)
             } else {
                 RootTabs(tab: $tab, showsMiniBar: session.activeWorkout != nil && session.presentedSummary == nil)
                 .sheet(isPresented: sheetBinding) {

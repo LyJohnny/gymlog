@@ -159,6 +159,37 @@ let header = "Date,Workout Name,Duration,Exercise Name,Set Order,Weight,Reps,Dis
         #expect(w2.sortedEntries[0].sortedSets.map(\.restSeconds) == [60, 0, 135])
     }
 
+    /// Strong writes the app's unit with no unit column: a kg user's file holds kg, stored as lb.
+    @Test func kilogramFilesAreStoredInPounds() throws {
+        let context = try makeContext()
+        _ = try StrongCSVImporter.run(header + "2026-01-01 10:00:00,A,8m,Bench Press,1,100,5,0,0,,,\n", context: context,
+                                      timeZone: newYork, weightUnit: .kg)
+        let w = try #require(try context.fetch(FetchDescriptor<Workout>()).first)
+        #expect(abs((w.sortedEntries[0].sortedSets[0].weight ?? 0) - 220.462) < 0.001)
+    }
+
+    /// Phones with a decimal comma export with semicolons ("92,5").
+    @Test func semicolonFilesWithDecimalCommas() throws {
+        let context = try makeContext()
+        let text = header.replacingOccurrences(of: ",", with: ";") + "2026-01-01 10:00:00;A;8m;Bench Press;1;92,5;5;0;0;;;\n"
+        _ = try StrongCSVImporter.run(text, context: context, timeZone: newYork, weightUnit: .kg)
+        let set = try #require(try context.fetch(FetchDescriptor<Workout>()).first?.sortedEntries[0].sortedSets[0])
+        #expect(abs((set.weight ?? 0) - 92.5 / WeightUnit.kgPerLb) < 0.001 && set.reps == 5)
+    }
+
+    /// Export in kg, import in kg into an empty store: the same weights (to 0.01 lb), and the file is stable.
+    @Test func kilogramExportRoundTrips() throws {
+        let context = try makeContext()
+        _ = try StrongCSVImporter.run(header + "2026-01-01 10:00:00,A,8m,Bench Press,1,100,5,0,0,,,\n", context: context, timeZone: newYork)
+        let file = try StrongCSVExporter.export(context: context, timeZone: newYork, weightUnit: .kg)
+        #expect(file.contains(",45.359,"))
+        let other = try makeContext()
+        _ = try StrongCSVImporter.run(file, context: other, timeZone: newYork, weightUnit: .kg)
+        let back = try #require(try other.fetch(FetchDescriptor<Workout>()).first?.sortedEntries[0].sortedSets[0].weight)
+        #expect(abs(back - 100) < 0.01)
+        #expect(try StrongCSVExporter.export(context: other, timeZone: newYork, weightUnit: .kg) == file)
+    }
+
     @Test func rejectsOtherLayouts() throws {
         let context = try makeContext()
         let semicolon = "Date;Workout Name;Exercise Name;Set Order;Weight (kg);Reps\n2026-01-01 10:00:00;A;B;1;50;5\n"

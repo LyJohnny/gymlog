@@ -94,12 +94,13 @@ import Testing
             // What ExerciseHistoryList computed in its body.
             let old = Stats.history(for: exercise).map { entry -> String in
                 let sets = entry.sortedSets
+                let first = Stats.isFirstSession(entry) // no records shown on an exercise's first session
                 let lines = sets.enumerated().map { i, set -> String in
                     if set.type == .warmup { warmupsSeen = true }
                     let one = Stats.oneRepMax(weight: set.weight ?? 0, reps: set.reps ?? 0)
                         .flatMap { $0 > 0 && set.type != .warmup ? "1RM \(Fmt.weight($0.rounded()))" : nil } ?? ""
                     let n = sets[..<i].filter { $0.type != .warmup }.count + 1
-                    return "\(set.id) \(set.type) \(n) \(Fmt.set(weight: set.weight, reps: set.reps)) \(set.isPR) \(one)"
+                    return "\(set.id) \(set.type) \(n) \(Fmt.set(weight: set.weight, reps: set.reps)) \(set.isPR && !first) \(one)"
                 }
                 return "\(entry.workout!.name) \(entry.workout!.startedAt) \(lines)"
             }

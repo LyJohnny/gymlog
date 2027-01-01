@@ -32,14 +32,16 @@ final class WorkoutFlowTests: GymLogUITestCase {
         app.buttons["timer-skip"].tap()
         XCTAssert(waitGone(el("restBar")))
 
-        // Set 2 reps = 9 on the keypad, Next, check it.
+        // Set 2 reps = 7 on the keypad; Next ticks it and starts its rest, like the check.
         app.buttons["reps-0-1"].tap()
         wait(app.buttons["key-9"])
         app.buttons["key-7"].tap()
         XCTAssertEqual(value("reps-0-1"), "7")
         shot("a", "04-keypad")
         app.buttons["key-next"].tap()
-        app.buttons["check-0-1"].tap()
+        XCTAssertEqual(app.buttons["check-0-1"].label, "Uncheck set")
+        XCTAssert(app.buttons["key-dot"].waitForExistence(timeout: 2), "Next did not move on to set 3's weight")
+        app.buttons["key-hide"].tap()
         XCTAssertEqual(value("reps-0-1"), "7")
         let before = seconds(wait(el("restBar"), 3).value as? String ?? "")
         app.buttons["timer-plus15"].tap()
@@ -190,7 +192,8 @@ final class WorkoutFlowTests: GymLogUITestCase {
         // Field must stay visible above the keypad.
         XCTAssert(app.buttons["reps-0-1"].isHittable, "focused field hidden behind the keypad")
         app.buttons["key-hide"].tap()
-        app.buttons["check-0-0"].tap()
+        // Next after set 1's reps ticked it; set 2 (Next after its weight only) is ticked here.
+        XCTAssertEqual(app.buttons["check-0-0"].label, "Uncheck set")
         app.buttons["check-0-1"].tap()
         if app.buttons["timer-skip"].waitForExistence(timeout: 2) { app.buttons["timer-skip"].tap() }
         app.buttons["finishButton"].tap()
@@ -242,6 +245,7 @@ final class WorkoutFlowTests: GymLogUITestCase {
         XCTAssertEqual(app.buttons["key-next"].label, "Done")
         app.buttons["key-next"].tap()
         XCTAssert(waitGone(app.buttons["key-1"]))
+        XCTAssertEqual(app.buttons["check-0-0"].label, "Complete set", "Next ticked a set nothing was typed into")
         cancelActiveWorkoutViaUI()
     }
 }

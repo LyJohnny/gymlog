@@ -21,12 +21,12 @@ struct ExerciseRecordsView: View {
     private var content: some View {
         VStack(alignment: .leading, spacing: 14) {
             VStack(spacing: 10) {
-                recordRow("Estimated 1RM", records.bestOneRM.map { "\(Fmt.weight($0.rounded())) lb" })
-                recordRow("Max Weight", records.maxWeight.map { "\(Fmt.weight($0)) lb" })
-                recordRow("Max Volume (one set)", records.maxVolume.map { "\(Fmt.weight($0)) lb" })
+                recordRow("Estimated 1RM", records.bestOneRM.map { Fmt.mass($0, whole: true) })
+                recordRow("Max Weight", records.maxWeight.map { Fmt.mass($0) })
+                recordRow("Max Volume (one set)", records.maxVolume.map { Fmt.mass($0) })
                 Divider().overlay(Theme.cardBorder)
                 recordRow("Sessions", "\(sessions)")
-                recordRow("Total Volume", records.setCount == 0 ? nil : "\(Fmt.weight(records.totalVolume)) lb")
+                recordRow("Total Volume", records.setCount == 0 ? nil : Fmt.mass(records.totalVolume))
             }
             .cardStyle()
 
@@ -55,14 +55,14 @@ struct ExerciseRecordsView: View {
                         Text(stacked ? HistoryFmt.plural(row.reps, "rep") : "\(row.reps)")
                             .frame(width: stacked ? nil : 44, alignment: .leading).foregroundStyle(Theme.text)
                         VStack(alignment: .leading, spacing: 1) {
-                            Text(row.actualWeight.map { "\(Fmt.weight($0)) lb" } ?? "-")
+                            Text(row.actualWeight.map { Fmt.mass($0) } ?? "-")
                                 .foregroundStyle(row.actualWeight == nil ? Theme.textDim : Theme.text)
                             if let d = row.actualDate {
                                 Text(HistoryFmt.short(d)).appFont(12).foregroundStyle(Theme.textDim)
                             }
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        Text((stacked ? "Predicted " : "") + (row.predictedWeight.map { "\(Fmt.weight($0.rounded())) lb" } ?? "-"))
+                        Text((stacked ? "Predicted " : "") + (row.predictedWeight.map { Fmt.mass($0, whole: true) } ?? "-"))
                             .frame(width: stacked ? nil : 90, alignment: .trailing)
                             .foregroundStyle(Theme.textDim)
                     }

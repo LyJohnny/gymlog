@@ -55,7 +55,7 @@ struct ProfileView: View {
     @Environment(RootSheets.self) private var sheets
     @State private var path = NavigationPath()
     @State private var partsRange: StatsRange = .weeks4
-    @State private var topRange: StatsRange = .months3
+    @ScaledMetric(relativeTo: .subheadline) private var partLabelWidth: CGFloat = 84
 
     enum CountMode: String, CaseIterable { case gymDays = "Gym days", workouts = "Workouts" }
 
@@ -72,10 +72,9 @@ struct ProfileView: View {
                             } else {
                                 weekCompare(d)
                                 weekChart(d)
-                                statsGrid(d)
                                 recentPRs(d).id("prs")
                                 bodyParts(d).id("bodyParts")
-                                topExercises(d).id("top")
+                                lifts(d).id("top")
                                 MusclesSection(rows: d.muscles, scores: d.muscleScores).id("muscles")
                             }
                             measurementsRow.id("measurements")
@@ -200,6 +199,10 @@ struct ProfileView: View {
                     countPicker
                 }
             }
+            Text(ProfileInsights.consistency(d.goalWeeks, firstWorkout: d.firstWorkout, goal: weeklyGoal).text)
+                .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.text)
+                .padding(.bottom, 4)
+                .accessibilityIdentifier("goalConsistency")
             Chart {
                 ForEach(d.weeks) { week in
                     BarMark(x: .value("Week", week.weekStart, unit: .weekOfYear),
@@ -242,25 +245,6 @@ struct ProfileView: View {
 
     private var countPicker: some View {
         PillPicker(selection: $countMode, items: CountMode.allCases.map { ($0, $0.rawValue) })
-    }
-
-    private func statsGrid(_ d: ProfileDashboard) -> some View {
-        let time = StatTile(value: Self.hours(d.totals.duration), label: "Total time", icon: "clock")
-        return VStack(spacing: 10) {
-            LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
-                if d.weekStreak > 0 { StatTile(value: "\(d.weekStreak)", label: "Week streak", icon: "flame.fill") }
-                StatTile(value: "\(d.longestStreak)", label: "Most weeks in a row", icon: "trophy")
-                StatTile(value: Fmt.weight(Double(d.totals.gymDays)), label: "Gym days", icon: "figure.strengthtraining.traditional")
-                StatTile(value: Fmt.weight(Double(d.totals.workouts)), label: "Workouts", icon: "list.bullet")
-                StatTile(value: d.averageVisit.map(Fmt.duration) ?? "-", label: "Average visit", icon: "stopwatch")
-                StatTile(value: d.usualStartHour.map(Self.hourRange) ?? "-", label: "Usual start time", icon: "sun.max")
-                StatTile(value: "\(d.gymDaysThisMonth)", label: "Gym days this month", icon: "calendar")
-                StatTile(value: Fmt.weight(Double(d.totalSets)), label: "Total sets", icon: "square.stack.3d.up")
-                StatTile(value: Self.shortVolume(d.totals.volume), label: "Total volume", icon: "scalemass")
-                if d.weekStreak > 0 { time }
-            }
-            if d.weekStreak == 0 { time } // nine tiles: the last one takes the full width
-        }
     }
 
     private func recentPRs(_ d: ProfileDashboard) -> some View {
@@ -306,79 +290,83 @@ struct ProfileView: View {
         return VStack(alignment: .leading, spacing: 10) {
             Text("Sets per body part").sectionTitle()
             rangePicker($partsRange)
-            Chart(rows) { row in
-                BarMark(x: .value("Sets", row.sets), y: .value("Body part", row.bodyPart.displayName))
-                    .foregroundStyle(row.sets == 0 ? Theme.textFaint : Theme.accent)
-                    .cornerRadius(3)
-                    .annotation(position: .trailing) {
-                        Text("\(row.sets)").font(.caption.monospacedDigit()).foregroundStyle(row.sets == 0 ? Theme.textDim : Theme.text)
+            // Plain rows, not a chart: on iOS 27 the chart's axis labels were drawn over the bars.
+            let scale = Double(max(1, rows.map(\.sets).max() ?? 1))
+            VStack(alignment: .leading, spacing: 10) {
+                ForEach(rows) { row in
+                    let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+                                                              : AnyLayout(HStackLayout(spacing: 10))
+                    layout {
+                        Text(row.bodyPart.displayName).font(.subheadline).foregroundStyle(Theme.text)
+                            .frame(minWidth: typeSize.isAccessibilitySize ? nil : partLabelWidth, alignment: .leading)
+                        HStack(spacing: 8) {
+                            MeterBar(fraction: Double(row.sets) / scale, color: Theme.accent, height: 10)
+                            Text("\(row.sets)").font(.subheadline.monospacedDigit())
+                                .foregroundStyle(row.sets == 0 ? Theme.textDim : Theme.text)
+                                .frame(minWidth: 30, alignment: .trailing)
+                        }
                     }
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(row.bodyPart.displayName)
+                    .accessibilityValue(HistoryFmt.plural(row.sets, "set"))
+                }
             }
-            .chartXAxis(.hidden)
-            .chartYAxis {
-                AxisMarks { _ in AxisValueLabel().foregroundStyle(Theme.text).font(.subheadline) }
-            }
-            .chartXScale(domain: 0...max(1, Double(rows.map(\.sets).max() ?? 1) * 1.15))
-            .frame(height: CGFloat(max(rows.count, 1)) * 30)
-            .dynamicTypeSize(...DynamicTypeSize.xxLarge) // axis labels collide above this
             Text("Working sets, warm-ups not counted. 0 = not trained in this range.")
                 .font(.caption).foregroundStyle(Theme.textDim)
         }
         .cardStyle()
     }
 
-    private func topExercises(_ d: ProfileDashboard) -> some View {
-        let rows = d.topBySets[topRange] ?? []
-        return VStack(alignment: .leading, spacing: 0) {
-            Text("Top exercises").sectionTitle().padding(.bottom, 10)
-            rangePicker($topRange).padding(.bottom, 6)
-            if rows.isEmpty {
-                Text("No sets in this range.").foregroundStyle(Theme.textDim).padding(.vertical, 8)
+    /// One plain line per lift: going up, flat, slipping or stuck, with the real sets behind it.
+    private func lifts(_ d: ProfileDashboard) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text("Your lifts").sectionTitle().padding(.bottom, 2)
+            Text("Last 3 months, first sessions vs the latest.").font(.caption).foregroundStyle(Theme.textDim)
+                .padding(.bottom, 4)
+            if d.liftTrends.isEmpty {
+                Text("Log a lift 3 times to see which way it's going.").foregroundStyle(Theme.textDim).padding(.vertical, 8)
             }
-            ForEach(Array(rows.enumerated()), id: \.element.id) { i, item in
-                // Accessibility text sizes: the 1RM and arrow move under the name, which then gets the full width.
-                let stacked = typeSize.isAccessibilitySize
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text("\(i + 1)").font(.subheadline.monospacedDigit()).foregroundStyle(Theme.textDim)
-                        .frame(minWidth: 20, alignment: .leading)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(item.name).rowTitle().foregroundStyle(Theme.text)
-                        Text("\(Fmt.weight(Double(item.sets))) sets · \(HistoryFmt.plural(item.sessions, "session"))")
-                            .font(.caption).foregroundStyle(Theme.textDim)
-                        if stacked { oneRM(item) }
-                    }
-                    if !stacked {
+            ForEach(Array(d.liftTrends.enumerated()), id: \.element.id) { i, lift in
+                Button { openRecords(lift.name) } label: {
+                    HStack(spacing: 10) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(lift.name).rowTitle().foregroundStyle(Theme.text)
+                            Text(Self.verdict(lift)).font(.subheadline.weight(.semibold))
+                                .foregroundStyle(lift.stuck == nil && lift.direction == .up ? Theme.good : Theme.text)
+                            Text(Self.liftSets(lift)).font(.caption).foregroundStyle(Theme.textDim)
+                        }
+                        .multilineTextAlignment(.leading)
                         Spacer(minLength: 8)
-                        oneRM(item)
+                        RowChevron()
                     }
+                    .frame(minHeight: 44)
+                    .padding(.vertical, 8)
+                    .contentShape(Rectangle())
                 }
-                .padding(.vertical, 8)
+                .buttonStyle(.pressable)
                 .accessibilityElement(children: .combine)
-                .accessibilityValue(item.trend.map { "est. 1RM trend \($0.rawValue)" } ?? "")
-                if i < rows.count - 1 { Divider().overlay(Theme.cardBorder) }
+                .accessibilityIdentifier("profileLiftTrend") // not "liftTrend": the Recap sheet over Profile uses that one
+                if i < d.liftTrends.count - 1 { Divider().overlay(Theme.cardBorder) }
             }
-            Text("Best estimated 1RM in the range; the arrow compares its second half with its first.")
-                .font(.caption).foregroundStyle(Theme.textDim).padding(.top, 6)
         }
         .cardStyle()
     }
 
-    private func oneRM(_ item: TopExercise) -> some View {
-        HStack(spacing: 8) {
-            if let e = item.bestOneRM {
-                Text("1RM \(Fmt.weight(e.rounded()))").font(.subheadline.monospacedDigit())
-            }
-            trendIcon(item.trend)
+    static func verdict(_ lift: LiftTrend) -> String {
+        if let stuck = lift.stuck { return "Stuck for \(stuck) sessions" }
+        switch lift.direction {
+        case .up: return "Going up"
+        case .flat: return "Flat"
+        case .slipping: return "Slipping"
         }
     }
 
-    @ViewBuilder private func trendIcon(_ trend: Trend?) -> some View {
-        switch trend {
-        case .up: Image(systemName: "arrow.up.right").foregroundStyle(Theme.good)
-        case .down: Image(systemName: "arrow.down.right").foregroundStyle(Theme.danger)
-        case .flat: Image(systemName: "arrow.right").foregroundStyle(Theme.textDim)
-        case nil: Image(systemName: "minus").foregroundStyle(Theme.textFaint)
-        }
+    /// "85 lb × 10 → 100 lb × 8 since Oct 2"; stuck: "100 lb × 8 each time".
+    static func liftSets(_ lift: LiftTrend) -> String {
+        func set(_ s: LiftSet) -> String { Fmt.set(weight: s.weight, reps: s.reps).timesSign }
+        if lift.stuck != nil { return "\(set(lift.to)) each time" }
+        let sameYear = Stats.calendar.isDate(lift.since, equalTo: RecapClock.now(), toGranularity: .year)
+        return "\(set(lift.from)) → \(set(lift.to)) since \(RecapText.format(lift.since, sameYear ? "MMM d" : "MMM d, yyyy"))"
     }
 
     private var measurementsRow: some View {
@@ -415,16 +403,12 @@ struct ProfileView: View {
         .accessibilityLabel("Loading stats")
     }
 
-    /// 1,234,567 -> "1.23M lb", 98,000 -> "98k lb", 950 -> "950 lb".
-    static func shortVolume(_ v: Double) -> String {
-        if v >= 1_000_000 { return String(format: "%.2fM lb", v / 1_000_000) }
-        if v >= 10_000 { return "\(Fmt.weight((v / 1000).rounded()))k lb" }
-        return "\(Fmt.weight(v.rounded())) lb"
-    }
-
-    /// Whole hours ("231 h"), or minutes under an hour.
-    static func hours(_ seconds: TimeInterval) -> String {
-        seconds >= 3600 ? "\(Fmt.weight((seconds / 3600).rounded())) h" : Fmt.duration(seconds)
+    /// Stored lb 1,234,567 -> "1.23M lb", 98,000 -> "98k lb", 950 -> "950 lb" (or the same in kg).
+    static func shortVolume(_ lb: Double) -> String {
+        let unit = WeightUnit.current, v = unit.display(lb)
+        if v >= 1_000_000 { return "\(Fmt.weight((v / 10_000).rounded() / 100))M \(unit.label)" }
+        if v >= 10_000 { return "\(Fmt.weight((v / 1000).rounded()))k \(unit.label)" }
+        return "\(Fmt.weight(v.rounded())) \(unit.label)"
     }
 
     /// 18 -> "6-7 PM", 11 -> "11 AM-12 PM".
@@ -467,19 +451,19 @@ private struct CompareCell: View {
     }
 }
 
-private struct StatTile: View {
-    let value: String
-    let label: String
-    let icon: String
-
+/// A rounded bar filled to `fraction` of its width.
+private struct MeterBar: View {
+    let fraction: Double
+    let color: Color
+    let height: CGFloat
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Image(systemName: icon).appFont(13, .semibold).foregroundStyle(Theme.textDim).frame(height: 16)
-            Text(value).bigNumber()
-            Overline(label).lineLimit(1).minimumScaleFactor(0.8)
+        GeometryReader { geo in
+            ZStack(alignment: .leading) {
+                Capsule().fill(Theme.field)
+                Capsule().fill(color).frame(width: max(fraction > 0 ? height : 0, geo.size.width * min(1, fraction)))
+            }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .cardStyle()
+        .frame(height: height)
     }
 }
 
@@ -508,8 +492,8 @@ private struct MusclesSection: View {
                             Text("avg \(Self.avg(row.average))").font(.caption.monospacedDigit()).foregroundStyle(Theme.textDim)
                                 .frame(minWidth: 52, alignment: .trailing)
                         }
-                        Bar(fraction: Double(row.thisWeek) / scale, color: Theme.accent, height: 10)
-                        Bar(fraction: row.average / scale, color: Theme.chartSecondary, height: 4)
+                        MeterBar(fraction: Double(row.thisWeek) / scale, color: Theme.accent, height: 10)
+                        MeterBar(fraction: row.average / scale, color: Theme.chartSecondary, height: 4)
                     }
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel("\(row.bodyPart.displayName): \(row.thisWeek) sets this week, 4-week average \(Self.avg(row.average))")
@@ -525,21 +509,6 @@ private struct MusclesSection: View {
     }
 
     static func avg(_ v: Double) -> String { Fmt.weight((v * 10).rounded() / 10) }
-
-    private struct Bar: View {
-        let fraction: Double
-        let color: Color
-        let height: CGFloat
-        var body: some View {
-            GeometryReader { geo in
-                ZStack(alignment: .leading) {
-                    Capsule().fill(Theme.field)
-                    Capsule().fill(color).frame(width: max(fraction > 0 ? height : 0, geo.size.width * min(1, fraction)))
-                }
-            }
-            .frame(height: height)
-        }
-    }
 
     private struct Legend: View {
         let color: Color
@@ -616,7 +585,7 @@ private struct BodyCard: View {
         let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 10)) : AnyLayout(HStackLayout(spacing: 10))
         layout {
             Button { editingHeight = true } label: {
-                cell("Height", value: height.map { BodyHeight.text($0.value) }, empty: "Add height", icon: "ruler")
+                cell("Height", value: height.map { HeightUnit.current.heightText($0.value) }, empty: "Add height", icon: "ruler")
             }
             .buttonStyle(.pressable)
             .accessibilityIdentifier("bodyHeight")
@@ -646,22 +615,30 @@ private struct BodyCard: View {
     }
 }
 
-/// Feet + inches wheels. Saving updates the one height entry (or adds it).
+/// Feet + inches wheels, or one cm wheel (Settings > Units). Saving updates the one height entry (or adds it).
 struct HeightSheet: View {
     let current: BodyMeasurement?
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var context
     @State private var feet = 5
     @State private var inches = 9
+    @State private var cm = 175
+    private let unit = HeightUnit.current
 
     var body: some View {
         NavigationStack {
             HStack(spacing: 0) {
-                Picker("Feet", selection: $feet) {
-                    ForEach(3...8, id: \.self) { Text("\($0) ft").tag($0) }
-                }
-                Picker("Inches", selection: $inches) {
-                    ForEach(0...11, id: \.self) { Text("\($0) in").tag($0) }
+                if unit == .cm {
+                    Picker("Centimeters", selection: $cm) {
+                        ForEach(90...250, id: \.self) { Text("\($0) cm").tag($0) }
+                    }
+                } else {
+                    Picker("Feet", selection: $feet) {
+                        ForEach(3...8, id: \.self) { Text("\($0) ft").tag($0) }
+                    }
+                    Picker("Inches", selection: $inches) {
+                        ForEach(0...11, id: \.self) { Text("\($0) in").tag($0) }
+                    }
                 }
             }
             .pickerStyle(.wheel)
@@ -678,12 +655,15 @@ struct HeightSheet: View {
         .presentationDetents([.medium])
         .presentationBackground(Theme.bg)
         .onAppear {
-            if let current { (feet, inches) = BodyHeight.parts(current.value) }
+            if let current {
+                (feet, inches) = BodyHeight.parts(current.value)
+                cm = Int((current.value * HeightUnit.cmPerInch).rounded())
+            }
         }
     }
 
     private func save() {
-        let value = BodyHeight.inches(feet: feet, inches: inches)
+        let value = unit == .cm ? Double(cm) / HeightUnit.cmPerInch : BodyHeight.inches(feet: feet, inches: inches)
         if let current {
             current.value = value
             current.date = Date()

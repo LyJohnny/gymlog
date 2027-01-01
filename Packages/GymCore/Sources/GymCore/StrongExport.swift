@@ -7,12 +7,14 @@ import SwiftData
 /// written the way it comes back: names and notes trimmed, implausible values (`ValueLimits`) left out, workouts in the
 /// order of their written start. A workout without sets has no rows in this format and is left out.
 public enum StrongCSVExporter {
-    public static func export(context: ModelContext, timeZone: TimeZone = .current) throws -> String {
-        export(try finished(context), timeZone: timeZone)
+    /// `weightUnit`: the Weight column's unit. Strong writes the app's unit with no unit column, and the importer reads
+    /// it back the same way.
+    public static func export(context: ModelContext, timeZone: TimeZone = .current, weightUnit: WeightUnit = .lb) throws -> String {
+        export(try finished(context), timeZone: timeZone, weightUnit: weightUnit)
     }
 
-    public static func export(_ workouts: [Workout], timeZone: TimeZone = .current) -> String {
-        header + inFileOrder(workouts, timeZone).map { rows($0.workout, date: $0.date) }.joined()
+    public static func export(_ workouts: [Workout], timeZone: TimeZone = .current, weightUnit: WeightUnit = .lb) -> String {
+        header + inFileOrder(workouts, timeZone).map { rows($0.workout, date: $0.date, weightUnit) }.joined()
     }
 
     public struct FileResult: Equatable, Sendable {
@@ -23,6 +25,7 @@ public enum StrongCSVExporter {
     /// Writes every finished workout to `url`, workout by workout, off the main thread. The file appears there only when
     /// it is complete. `progress` (0...1) is called off the main thread.
     public static func write(_ container: ModelContainer, to url: URL, timeZone: TimeZone = .current,
+                             weightUnit: WeightUnit = .lb,
                              progress: @escaping @Sendable (Double) -> Void = { _ in }) async throws -> FileResult {
         try await Task.detached(priority: .userInitiated) {
             let fm = FileManager.default
@@ -36,7 +39,7 @@ public enum StrongCSVExporter {
             try file.seekToEnd()
             var written = 0
             for (i, item) in workouts.enumerated() {
-                let text = rows(item.workout, date: item.date)
+                let text = rows(item.workout, date: item.date, weightUnit)
                 if !text.isEmpty { written += 1 }
                 try file.write(contentsOf: Data(text.utf8))
                 if i % 25 == 0 { progress(Double(i) / Double(workouts.count)) }
@@ -112,7 +115,9 @@ public enum StrongCSVExporter {
     }
 
     /// All lines of one workout, each ending in a newline; empty without sets.
-    private static func rows(_ workout: Workout, date: String) -> String {
+    private static func rows(_ workout: Workout, date: String, _ unit: WeightUnit) -> String {
+        // kg to 3 decimals: 100 lb -> 45.359, which reads back as 99.9994 lb and writes 45.359 again.
+        func fileWeight(_ lb: Double) -> Double { unit == .lb ? lb : (lb * WeightUnit.kgPerLb * 1000).rounded() / 1000 }
         let duration = Fmt.duration(ValueLimits.valid(workout.duration(), ValueLimits.duration) ?? 0)
         let start = "\(date),\(quoted(name(workout))),\(duration),"
         var workoutNotes = quoted(noteText(workout.notes))
@@ -125,7 +130,7 @@ public enum StrongCSVExporter {
             for set in block.sets {
                 if set.type == .normal { number += 1 }
                 let order = set.type.letter ?? String(number)
-                text += row + "\(order),\(decimal(set.weight)),\(decimal(set.reps.map(Double.init))),"
+                text += row + "\(order),\(decimal(set.weight.map(fileWeight))),\(decimal(set.reps.map(Double.init))),"
                     + "\(set.distance.map { String($0) } ?? "0"),\(decimal(set.seconds ?? 0)),\(notes),\(workoutNotes),\(decimal(set.rpe))\n"
                 notes = ""
                 workoutNotes = ""

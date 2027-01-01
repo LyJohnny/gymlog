@@ -39,10 +39,10 @@ enum FocusMetric: String, CaseIterable {
     case totalVolume, volumeIncrease, totalReps, weightPerRep
     var title: String {
         switch self {
-        case .totalVolume: "Total Volume"
-        case .volumeIncrease: "Volume Increase"
-        case .totalReps: "Total Reps"
-        case .weightPerRep: "Weight/Rep"
+        case .totalVolume: "Total volume"
+        case .volumeIncrease: "Change from last time"
+        case .totalReps: "Total reps"
+        case .weightPerRep: "Average weight per rep"
         }
     }
 }
@@ -56,7 +56,6 @@ struct ExerciseSection: View {
     let screen: WorkoutScreenState
 
     @AppStorage("focusMetric") private var focusMetricRaw = ""
-    @State private var showsMetrics = false
     @State private var editingNote = false
     @State private var replacing = false
     @State private var settingRestForAll = false
@@ -64,6 +63,7 @@ struct ExerciseSection: View {
     @State private var restTarget: SetEntry?
     @State private var showsDetail = false
     @State private var showsHowTo = false
+    @State private var showsPlates = false
     @State private var editingSettings = false
     @State private var settingsDraft = ""
     @Environment(\.modelContext) private var context
@@ -91,6 +91,12 @@ struct ExerciseSection: View {
                     Button("Cancel", role: .cancel) {}
                 } message: {
                     Text("Shown under the exercise name every time you do it.")
+                }
+                .sheet(isPresented: $showsPlates) {
+                    // The next set to do (typed weight, else its placeholder).
+                    let next = sets.firstIndex { !$0.isCompleted } ?? 0
+                    PlateCalculatorSheet(pounds: sets.indices.contains(next)
+                        ? sets[next].weight ?? (next < placeholders.count ? placeholders[next].weight : nil) : nil)
                 }
                 .sheet(isPresented: $replacing) {
                     ExercisePickerView(title: "Replace Exercise", multiple: false) { picked in
@@ -192,14 +198,19 @@ struct ExerciseSection: View {
                     }
                 }
                 Spacer()
-                Button { showsMetrics = true } label: { FocusMetricChip().frame(width: 44, height: 44).contentShape(Rectangle()) }
-                    .accessibilityLabel("Focus metric")
-                    .popover(isPresented: $showsMetrics) {
-                        FocusMetricPopover(values: values, selected: $focusMetricRaw)
-                            .presentationCompactAdaptation(.popover)
-                    }
                 Menu {
                     Button(entry.notes.isEmpty ? "Add Note" : "Edit Note", systemImage: "note.text") { Motion.perform(reduceMotion) { editingNote = true } }
+                    // Was an unlabelled chain icon beside the menu ("focus metric"); as a named choice here it says
+                    // what it does. One line under every exercise's name, with today's value next to each choice.
+                    Picker(selection: $focusMetricRaw) {
+                        Text("Nothing").tag("")
+                        ForEach(FocusMetric.allCases, id: \.self) { metric in
+                            Text("\(metric.title): \(values[metric] ?? "-")").tag(metric.rawValue)
+                        }
+                    } label: {
+                        Label("Show under name", systemImage: "chart.line.uptrend.xyaxis")
+                    }
+                    .pickerStyle(.menu)
                     if entry.exercise != nil {
                         Button("How To", systemImage: "questionmark.circle") { screen.focus = nil; showsHowTo = true }
                         Button("Watch Video", systemImage: "play.rectangle") { if let e = entry.exercise { ExerciseVideoLinks.watch(e) } }
@@ -207,6 +218,9 @@ struct ExerciseSection: View {
                             settingsDraft = entry.exercise?.pinnedNote ?? ""
                             editingSettings = true
                         }
+                    }
+                    if entry.exercise?.category == .barbell {
+                        Button("Plate Calculator", systemImage: "circle.grid.2x1") { screen.focus = nil; showsPlates = true }
                     }
                     Button("Replace Exercise", systemImage: "arrow.triangle.2.circlepath") { replacing = true }
                     Button("Set Rest Timer for All Sets", systemImage: "timer") { settingRestForAll = true }
@@ -230,7 +244,7 @@ struct ExerciseSection: View {
         HStack(spacing: SetColumns.spacing) {
             Overline("Set").frame(width: SetColumns.set)
             Overline("Previous").frame(maxWidth: .infinity)
-            Overline("lbs").frame(width: SetColumns.pill)
+            Overline(WeightUnit.current == .lb ? "lbs" : "kg").frame(width: SetColumns.pill)
             Overline("Reps").frame(width: SetColumns.pill)
             Image(systemName: "checkmark").appFont(11, .bold).foregroundStyle(Theme.textDim).frame(width: SetColumns.check)
         }
@@ -251,10 +265,10 @@ struct ExerciseSection: View {
         let last = Stats.volume(previous)
         let increase = last > 0 ? (volume - last) / last * 100 : 0
         return [
-            .totalVolume: "\(Fmt.weight(volume)) lb",
+            .totalVolume: Fmt.mass(volume),
             .volumeIncrease: "\(Fmt.weight(increase.rounded()))%",
             .totalReps: "\(reps) reps",
-            .weightPerRep: reps > 0 ? "\(Fmt.weight((volume / Double(reps)).rounded())) lb" : "-",
+            .weightPerRep: reps > 0 ? Fmt.mass(volume / Double(reps), whole: true) : "-",
         ]
     }
 }
@@ -270,38 +284,6 @@ private struct ExerciseDetailSheet: View {
                 .toolbar { SheetCloseItem(placement: .topBarLeading) { dismiss() } }
         }
         .presentationBackground(Theme.bg)
-    }
-}
-
-private struct FocusMetricPopover: View {
-    let values: [FocusMetric: String]
-    @Binding var selected: String
-    @Environment(\.dismiss) private var dismiss
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Text("Set a Focus Metric").appFont(15, .semibold).frame(maxWidth: .infinity).padding(.vertical, 10)
-            ForEach(FocusMetric.allCases, id: \.self) { metric in
-                Button {
-                    selected = selected == metric.rawValue ? "" : metric.rawValue
-                    dismiss()
-                } label: {
-                    HStack {
-                        Text(metric.title).appFont(15, .semibold)
-                        Spacer()
-                        Text(values[metric] ?? "-").foregroundStyle(Theme.textDim)
-                        Image(systemName: "checkmark").opacity(selected == metric.rawValue ? 1 : 0).foregroundStyle(Theme.accent)
-                    }
-                    .foregroundStyle(Theme.text)
-                    .padding(.horizontal, 14)
-                    .frame(minHeight: 44)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-            }
-        }
-        .frame(width: 260)
-        .padding(.bottom, 6)
     }
 }
 
@@ -341,7 +323,8 @@ struct SetRow: View {
                 .disabled(previous == nil)
                 .accessibilityLabel(previous == nil ? "No previous set" : "Copy previous set")
                 .accessibilityValue(previous.map { Fmt.set(weight: $0.weight, reps: $0.reps) } ?? "")
-                pill(.weight, text: set.weight.map(Fmt.plain), placeholder: placeholder.weight.map(Fmt.plain))
+                pill(.weight, text: set.weight.map { Fmt.plain(WeightUnit.current.display($0)) },
+                     placeholder: placeholder.weight.map { Fmt.plain(WeightUnit.current.display($0)) })
                 pill(.reps, text: set.reps.map(String.init), placeholder: placeholder.reps.map(String.init), rpe: set.rpe)
                 checkButton
             }
@@ -427,11 +410,11 @@ struct SetRow: View {
         let shown: String? = focused ? (screen.editor?.text).flatMap { $0.isEmpty ? nil : $0 } : text
         return Button {
             screen.showsRPE = false
-            screen.editor = KeypadEditor(kind: kind, weight: set.weight, reps: set.reps)
+            screen.editor = KeypadEditor(kind: kind, weight: set.weight, reps: set.reps, unit: .current)
             screen.focus = field
         } label: {
             ZStack(alignment: .topTrailing) {
-                Text(shown ?? placeholder ?? "")
+                Text(Fmt.localDecimal(shown ?? placeholder ?? ""))
                     .appFont(17, .semibold)
                     .monospacedDigit()
                     // Strong shows template/previous values in white too: a pre-filled set looks ready to check.
@@ -603,27 +586,5 @@ struct RestPickerSheet: View {
         }
         .presentationDetents([.height(300)])
         .presentationBackground(Theme.bg)
-    }
-}
-
-/// Strong's focus-metric chip: three linked rings rising to the right (no SF Symbol matches it).
-private struct FocusMetricChip: View {
-    var body: some View {
-        Canvas { ctx, size in
-            let pts = [CGPoint(x: 0.22, y: 0.78), CGPoint(x: 0.52, y: 0.55), CGPoint(x: 0.8, y: 0.24)].map {
-                CGPoint(x: $0.x * size.width, y: $0.y * size.height)
-            }
-            var link = Path()
-            link.addLines(pts)
-            ctx.stroke(link, with: .color(Theme.textDim), lineWidth: 2)
-            for p in pts {
-                let r: CGFloat = 3.2
-                let ring = Path(ellipseIn: CGRect(x: p.x - r, y: p.y - r, width: 2 * r, height: 2 * r))
-                ctx.fill(ring, with: .color(Theme.card))
-                ctx.stroke(ring, with: .color(Theme.textDim), lineWidth: 2.2)
-            }
-        }
-        .frame(width: 18, height: 16)
-        .frame(width: 34, height: 26)
     }
 }

@@ -771,3 +771,53 @@ Fixed 2026-12-30 (with Health 1):
   ("still on the summary" right after the share sheet closed). It passed 3/3 alone and in the earlier Recap-only run, and
   it doesn't touch this change. Treated as a flake; watch it.
 - `scripts/testflight.sh 13`: "checks OK: build 13", EXPORT SUCCEEDED, "Uploaded GymLog".
+
+## Build 14: launch pass for outside testers (Claude, 2026-12-31)
+
+Johnny asked for a review as if a few hundred testers got the app tomorrow (`docs/REVIEW-LAUNCH.md`, Fable), then
+"launch multi agents to handle all of this". Five Opus builders worked in parallel on `launch-firstrun`,
+`launch-units`, `launch-workout`, `launch-profile` and `launch-extras`, each followed by a verifier. All were
+combined on `launch`, with the verifiers' fixes, plus `launch-kg`.
+
+- **First run:** new installs start empty. The bundled history is imported only in UI-test stores and is left out of
+  Release builds (`project.yml`). There's a 3-step welcome (unit, weekly goal, start empty or import a Strong/Hevy CSV),
+  a "Create template" button plus 3 starter templates on an empty Start, and one line explaining rest alerts before
+  iOS asks. Existing installs (Johnny's) keep everything and see no welcome.
+- **Units:** a kg/lb setting and a cm/ft-in setting (`weightUnit`, `heightUnit` in the App Group defaults). Storage stays
+  lb; display and input convert everywhere (set table, keypad, history, charts, Profile, Recap, widgets, watch).
+  Decimal comma works. Strong CSV import and export follow the setting (Strong has no unit column), and semicolon
+  files with decimal commas import.
+- **Logging:**
+  - Next after typed reps ticks the set and starts the rest.
+  - "Save as Template" on the finish screen.
+  - Blank sets are dropped at Finish; with nothing ticked, the usual prompt still asks.
+  - No records on an exercise's first session (History, Profile, exercise History).
+  - Muscle figure collapsed by default; Deadlift muscles fixed; focus metric moved into the "…" menu.
+- **Profile:**
+  - "Sets per body part" labels fixed.
+  - The lifetime tiles are replaced by "3 of 3 this week · 9 of the last 12 weeks on goal".
+  - Lifts show as going up / flat / slipping / stuck, with real sets.
+  - "Not trained in 10+ days" on Start lists only parts you normally train.
+  - Words under the tab icons; Settings is titled "Settings".
+- **Extras:**
+  - Plate calculator (from a barbell exercise's "…" menu).
+  - Hevy CSV import.
+  - Privacy manifest files; draft policy at `docs/PRIVACY.md` for Johnny to host.
+  - Neutral default exercise video search. Johnny may want to set his channel again in Settings.
+- **Time zone:** the year recap's "Usual time" shows the zone ("5–6 PM ET").
+- **Checks:**
+  - GymCore "Test run with 378 tests in 55 suites passed".
+  - Full UI run: "Executed 179 tests, with 18 tests skipped and 6 failures" in 3 tests. All 3 came from branch clashes:
+    tab words counted as page content (test fix), and Profile's lift rows reused the Recap's `liftTrend` identifier
+    (renamed `profileLiftTrend`).
+  - Rerun on the final branch (Pass6ShotsTests, RecapTests, SettingsUITests, BackupUITests): "Executed 30 tests, with 0
+    failures", TEST SUCCEEDED. GymCore on the final branch: "Test run with 378 tests in 55 suites passed".
+- **Not done, needs Johnny:**
+  - Supersets (changes how workouts are stored).
+  - iCloud backups (his step in the developer portal).
+  - Hosting the privacy policy.
+  - The App Store Connect app name ("GymLog Personal").
+- **Known P3s:**
+  - Changing kg/lb during an open workout shows the old unit until reopened.
+  - The Hevy importer can put a warm-up on the wrong block when an exercise repeats back to back.
+  - The rest alert card can be skipped if Start is tapped within moments of the welcome.

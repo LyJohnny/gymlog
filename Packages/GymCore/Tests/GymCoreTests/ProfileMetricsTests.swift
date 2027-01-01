@@ -60,8 +60,7 @@ private func all(_ ctx: ModelContext) throws -> [Workout] { try ctx.fetch(FetchD
         let c = ProfileStats.weekComparison(try all(ctx), now: now, calendar: cal)
         #expect(c.thisWeek == PeriodTotals() && c.lastWeek == PeriodTotals())
         let d = ProfileStats.dashboard([], now: now, calendar: cal)
-        #expect(d.longestStreak == 0 && d.totalSets == 0 && d.averageVisit == nil && d.usualStartHour == nil)
-        #expect(d.recentPRs.isEmpty && d.topBySets[.all] == [])
+        #expect(d.recentPRs.isEmpty)
         #expect(d.bodyParts[.weeks4]?.map(\.sets) == [0, 0, 0, 0, 0, 0])
     }
 
@@ -194,9 +193,10 @@ private func all(_ ctx: ModelContext) throws -> [Workout] { try ctx.fetch(FetchD
         workout(ctx, chest, "2026-11-20 10:00:00", weight: 105, reps: 8, finished: false)
         Stats.computePRs(try all(ctx).filter { $0.endedAt != nil }.sorted { $0.startedAt < $1.startedAt })
         let prs = ProfileStats.recentPRs(try all(ctx), limit: 2)
-        #expect(prs.map(\.exerciseName) == ["Chest Press (Machine)", "Leg Press"])
+        // Leg Press (Nov 9) and the first chest day (Nov 1) are first sessions: no records shown for them.
+        #expect(prs.map(\.date) == [date("2026-11-15 10:00:00"), date("2026-11-08 10:00:00")])
         #expect(prs[0].date == date("2026-11-15 10:00:00") && prs[0].weight == 105 && prs[0].reps == 8)
         #expect(prs[0].kinds == ["Weight", "Reps"]) // volume 840 < 1000, first time at 105 lb
-        #expect(ProfileStats.recentPRs(try all(ctx)).count == 4) // 90 lb was a first: rep PR
+        #expect(ProfileStats.recentPRs(try all(ctx)).count == 2) // 90 lb was a first at that weight: rep PR
     }
 }

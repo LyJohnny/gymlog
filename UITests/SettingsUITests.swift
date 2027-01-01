@@ -85,7 +85,7 @@ final class SettingsUITests: GymLogUITestCase {
         launch()
         tab("Profile")
         app.buttons["settingsButton"].tap()
-        wait(app.navigationBars["Account"])
+        wait(app.navigationBars["Settings"])
         let shown = wait(el("profileName"))
         let before = shown.label
 

@@ -64,7 +64,7 @@ struct WorkoutCard: View {
             stats {
                 Text(Fmt.duration(workout.duration()))
                     .frame(maxWidth: .infinity, alignment: .leading)
-                Text("\(Fmt.weight(Stats.volume(workout))) lb")
+                Text(Fmt.mass(Stats.volume(workout)))
                     .frame(maxWidth: .infinity, alignment: .leading)
                 let prs = Stats.prCount(workout)
                 // No records: say nothing. The empty third keeps duration and volume in the same columns on every card.

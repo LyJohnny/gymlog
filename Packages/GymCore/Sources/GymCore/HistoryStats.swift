@@ -103,14 +103,15 @@ public enum HistoryStats {
     public static func sessions(for exercise: Exercise) -> [ExerciseSession] {
         Stats.history(for: exercise).map { entry in
             var working = 0
+            let records = Set(Stats.recordSets(entry).map(\.id))
             let lines = entry.sortedSets.map { set in
                 let number = working + 1
                 let warmup = set.type == .warmup
                 if !warmup { working += 1 }
                 let estimate = warmup ? nil : Stats.oneRepMax(weight: set.weight ?? 0, reps: set.reps ?? 0)
                 return ExerciseSession.SetLine(id: set.id, type: set.type, number: number,
-                                               text: Fmt.set(weight: set.weight, reps: set.reps), isPR: set.isPR,
-                                               oneRM: estimate.flatMap { $0 > 0 ? "1RM \(Fmt.weight($0.rounded()))" : nil })
+                                               text: Fmt.set(weight: set.weight, reps: set.reps), isPR: records.contains(set.id),
+                                               oneRM: estimate.flatMap { $0 > 0 ? "1RM \(Fmt.weight(lb: $0, whole: true))" : nil })
             }
             return ExerciseSession(id: entry.persistentModelID, workoutName: entry.workout?.name ?? "",
                                    date: entry.workout?.startedAt ?? .distantPast,

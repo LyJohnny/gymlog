@@ -139,6 +139,24 @@ extension ProfileStats {
         return counts.max { a, b in a.value != b.value ? a.value < b.value : a.key > b.key }?.key
     }
 
+    /// The zone most gym days' first workout was done in, to label `usualStartHour` ("5-6 PM ET"); ties go to the
+    /// zone of the most recent day.
+    public static func usualStartZone(_ workouts: [Workout], calendar: Calendar = Stats.calendar) -> TimeZone? {
+        var counts: [String: (n: Int, last: Date)] = [:]
+        for day in Stats.gymDays(workouts.filter { $0.endedAt != nil }, calendar: calendar) {
+            guard let first = day.workouts.first else { continue }
+            let id = first.timeZone.identifier, old = counts[id]
+            counts[id] = ((old?.n ?? 0) + 1, max(old?.last ?? .distantPast, first.startedAt))
+        }
+        return counts.max { a, b in a.value.n != b.value.n ? a.value.n < b.value.n : a.value.last < b.value.last }
+            .flatMap { TimeZone(identifier: $0.key) }
+    }
+
+    /// "ET", "PT" (the zone's short generic name; "GMT+1" style where a region has none).
+    public static func zoneLabel(_ zone: TimeZone, locale: Locale = Locale(identifier: "en_US")) -> String {
+        zone.localizedName(for: .shortGeneric, locale: locale) ?? zone.abbreviation() ?? zone.identifier
+    }
+
     /// Body parts every program trains: always listed (0 shows what is being skipped).
     public static let mainBodyParts: [BodyPart] = [.chest, .back, .shoulders, .arms, .legs, .core]
 
@@ -199,7 +217,7 @@ extension ProfileStats {
         var result: [RecentPR] = []
         for w in workouts.filter({ $0.endedAt != nil }).sorted(by: { $0.startedAt > $1.startedAt }) {
             for entry in w.sortedEntries {
-                let prs = entry.sets.filter { $0.isPR && Stats.counts($0) }
+                let prs = Stats.recordSets(entry).filter(Stats.counts) // none on an exercise's first session
                 guard !prs.isEmpty, let name = entry.exercise?.name else { continue }
                 let best = Stats.bestSet(prs)
                 var kinds: [String] = []

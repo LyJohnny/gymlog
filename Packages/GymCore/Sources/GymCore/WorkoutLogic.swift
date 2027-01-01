@@ -24,19 +24,22 @@ public struct SetField: Hashable, Sendable {
 }
 
 /// The text being typed on the custom keypad for one field. Focusing a field selects its value, so the first key
-/// replaces it (like a selected text field); later keys append.
+/// replaces it (like a selected text field); later keys append. Weight text is in `unit`; `weight` and the step
+/// fallback are stored lb.
 public struct KeypadEditor: Equatable, Sendable {
     public var kind: SetFieldKind
+    public let unit: WeightUnit
     public private(set) var text: String
     /// True right after focusing: the next digit replaces the text instead of appending.
     public private(set) var replacesOnType: Bool
 
     static let maxLength = 6
 
-    public init(kind: SetFieldKind, weight: Double? = nil, reps: Int? = nil) {
+    public init(kind: SetFieldKind, weight: Double? = nil, reps: Int? = nil, unit: WeightUnit = .lb) {
         self.kind = kind
+        self.unit = unit
         switch kind {
-        case .weight: text = weight.map(Fmt.plain) ?? ""
+        case .weight: text = weight.map { Fmt.plain(unit.display($0)) } ?? ""
         case .reps: text = reps.map(String.init) ?? ""
         }
         replacesOnType = true
@@ -64,9 +67,10 @@ public struct KeypadEditor: Equatable, Sendable {
         if !text.isEmpty { text.removeLast() }
     }
 
-    /// -/+ stepper: steps from the typed value, else from `fallback` (the placeholder). Never below 0.
+    /// -/+ stepper: steps from the typed value, else from `fallback` (the placeholder, stored lb for weight). `delta` is
+    /// in `unit`. Never below 0.
     public mutating func step(by delta: Double, fallback: Double?) {
-        let base = value ?? fallback ?? 0
+        let base = value ?? fallback.map { kind == .weight ? unit.display($0) : $0 } ?? 0
         let next = max(0, base + delta)
         switch kind {
         case .weight: text = Fmt.plain(next)
@@ -77,7 +81,8 @@ public struct KeypadEditor: Equatable, Sendable {
 
     /// The typed number, nil when empty.
     public var value: Double? { text.isEmpty ? nil : Double(text.hasSuffix(".") ? String(text.dropLast()) : text) }
-    public var weight: Double? { kind == .weight ? value : nil }
+    /// Stored lb.
+    public var weight: Double? { kind == .weight ? value.map(unit.pounds) : nil }
     public var reps: Int? { kind == .reps ? value.map { Int($0) } : nil }
 }
 
@@ -122,6 +127,13 @@ public enum WorkoutLogic {
             }
         }
         return false
+    }
+
+    /// A set with nothing to log: no weight, reps, time or distance, and no template or last-time numbers shown in its
+    /// pills. Finishing drops these without asking.
+    public static func isBlank(_ set: SetEntry, placeholder: (weight: Double?, reps: Int?)) -> Bool {
+        set.weight == nil && set.reps == nil && set.seconds == nil && set.distance == nil
+            && placeholder.weight == nil && placeholder.reps == nil
     }
 
     /// Rest durations offered by the rest picker: off, then 5 s steps up to 5:00.

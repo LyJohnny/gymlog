@@ -37,8 +37,28 @@ public enum Stats {
         }
     }
 
+    /// Records shown for a workout: its record sets (`recordSets`) across all exercises.
     public static func prCount(_ workout: Workout) -> Int {
-        workout.entries.reduce(0) { $0 + $1.sets.filter(\.isPR).count }
+        workout.entries.reduce(0) { $0 + recordSets($1).count }
+    }
+
+    /// The record-flagged sets of one exercise entry that count as records to show. None on the exercise's first
+    /// session: there every set beats nothing, so records start from the second session. The flags themselves
+    /// (`computePRs`) are left as they are.
+    public static func recordSets(_ entry: WorkoutExercise) -> [SetEntry] {
+        let prs = entry.sortedSets.filter(\.isPR)
+        return prs.isEmpty || isFirstSession(entry) ? [] : prs
+    }
+
+    /// No earlier finished session of the same exercise has a set that counts (completed, not warm-up, with reps). An
+    /// earlier entry of the same exercise in the same workout is an earlier session.
+    public static func isFirstSession(_ entry: WorkoutExercise) -> Bool {
+        guard let exercise = entry.exercise, let workout = entry.workout else { return true }
+        return !exercise.workoutEntries.contains { other in
+            guard other !== entry, let w = other.workout, w.endedAt != nil else { return false }
+            let earlier = w === workout ? other.order < entry.order : w.startedAt < workout.startedAt
+            return earlier && other.sets.contains(where: counts)
+        }
     }
 
     // MARK: PRs

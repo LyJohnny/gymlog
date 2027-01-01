@@ -78,6 +78,7 @@ final class Pass6ShotsTests: XCTestCase {
         XCTAssert(bar.exists, "\(id): bar gone after scrolling")
         XCTAssertEqual(bar.buttons.count, 4, "\(id): bar lost buttons after scrolling")
         let barTop = bar.frame.minY
+        let tabWords: Set<String> = ["Profile", "History", "Start", "Exercises"]
         XCTAssertGreaterThan(barTop, app.frame.height - 120, "\(id): bar moved")
         for t in ["profile", "history", "start", "exercises"] { XCTAssert(app.buttons["tab-\(t)"].isHittable, "\(id): tab-\(t)") }
         let search = app.textFields["historySearch"]
@@ -99,6 +100,8 @@ final class Pass6ShotsTests: XCTestCase {
         }
         let content = (app.staticTexts.allElementsBoundByIndex + app.buttons.allElementsBoundByIndex)
             .filter { !$0.identifier.hasPrefix("tab-") && $0.identifier != "frameStatsReset" && $0.identifier != "frameStats" }
+            // The tabs' own words ("Profile" under its icon) sit inside the bar; they are not page content.
+            .filter { !(tabWords.contains($0.label) && bar.frame.contains($0.frame)) }
             .map(\.frame).filter { !$0.isEmpty && $0.minY < app.frame.height && $0.minY > 0 }
         let lowest = content.map(\.maxY).max() ?? 0
         XCTAssertLessThanOrEqual(lowest, barTop + 1, "\(id): content ends under the bar (\(lowest) > \(barTop))")
@@ -121,13 +124,13 @@ final class Pass6ShotsTests: XCTestCase {
             }
         }
 
-        // Profile: "This week" and the stats grid.
+        // Profile: "This week" and the weekly chart with the goal line.
         open("start")
         tapTab("profile", "Profile")
         XCTAssert(app.staticTexts["This week"].firstMatch.waitForExistence(timeout: 30))
         bringUp(app.staticTexts["This week"].firstMatch)
         shot("profile-week")
-        bringUp(app.staticTexts["Most weeks in a row"].firstMatch)
+        bringUp(app.descendants(matching: .any)["goalConsistency"])
         shot("profile-stats")
 
         // Workout states.
