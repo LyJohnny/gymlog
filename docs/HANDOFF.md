@@ -859,3 +859,18 @@ on a branch and rejected. What shipped is colour and depth only. Decision record
     72, also on master). It is opt-in and not part of the normal run.
 - **Next:** Apple Health workouts (`docs/PLAN-HEALTH-ACTIVITIES.md`): core logic is on `health-core` (`ea8364f`), the
   reader and Settings choice are being built on `health`. Not merged.
+
+## Lesson: three simulators for the UI test run did not work (Claude, 2027-01-01)
+
+Johnny asked for a faster way than the 2-hour full UI run and said yes to trying three simulators side by side
+(`xcodebuild test -parallel-testing-enabled YES -parallel-testing-worker-count 3`, on the tested commit `e7fd10b`).
+
+- **What happened:** booting the three clones took the load average to about 450 and swap from 8.5 GB to 15 GB in
+  five minutes. Tests then ran about twice as fast for 15 minutes (45 passed, none failed). After that the simulator
+  service hung: no test finished for two hours and the load went back over 200. Stopped by hand.
+- **Not found:** why the simulator service hung. It was not a failing test.
+- **Rules from it:** one simulator for the full run. A long unattended run needs a watchdog that stops it when no test
+  has passed for 10 minutes. Parallel clones are in their own device set (`xcrun simctl --set testing ...`); the normal
+  `simctl list` shows none of them.
+- **Other ways to shorten the run, not tried:** run the picture-taking tests (about a quarter of the time) nightly
+  instead of before every build; run only the classes a small change touches.
