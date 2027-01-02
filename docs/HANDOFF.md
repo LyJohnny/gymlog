@@ -860,17 +860,26 @@ on a branch and rejected. What shipped is colour and depth only. Decision record
 - **Next:** Apple Health workouts (`docs/PLAN-HEALTH-ACTIVITIES.md`): core logic is on `health-core` (`ea8364f`), the
   reader and Settings choice are being built on `health`. Not merged.
 
-## Lesson: three simulators for the UI test run did not work (Claude, 2027-01-01)
+## Lesson: the three-simulator test trial was cut off by the lid closing (Claude, 2027-01-01, corrected the same day)
 
 Johnny asked for a faster way than the 2-hour full UI run and said yes to trying three simulators side by side
 (`xcodebuild test -parallel-testing-enabled YES -parallel-testing-worker-count 3`, on the tested commit `e7fd10b`).
 
-- **What happened:** booting the three clones took the load average to about 450 and swap from 8.5 GB to 15 GB in
-  five minutes. Tests then ran about twice as fast for 15 minutes (45 passed, none failed). After that the simulator
-  service hung: no test finished for two hours and the load went back over 200. Stopped by hand.
-- **Not found:** why the simulator service hung. It was not a failing test.
-- **Rules from it:** one simulator for the full run. A long unattended run needs a watchdog that stops it when no test
-  has passed for 10 minutes. Parallel clones are in their own device set (`xcrun simctl --set testing ...`); the normal
-  `simctl list` shows none of them.
+- **What really happened** (`pmset -g log`): the trial started at 5:22 AM ET. At 5:39 AM ET the Mac went onto battery
+  and at 5:41 AM ET it entered "Clamshell Sleep": the lid was closed. From then on it woke for under a minute every
+  15 minutes, all day. `caffeinate` cannot hold a closed MacBook awake on battery.
+- **What the 19 minutes showed:** booting the three clones took the load average to about 450 and swap from 8.5 GB to
+  15 GB in the first five minutes. After that 45 tests passed and none failed, about twice the speed of one simulator.
+- **My wrong first reading:** I told Johnny the simulator service had hung for two hours. It had not; the Mac was
+  asleep. The load numbers of 200+ I quoted were taken during the short wake-ups. I concluded before looking at the
+  power log.
+- **So the trial is unfinished, not failed.** The open cost is the start-up spike (6.5 GB more swap). A fair retry
+  needs the Mac on power with the lid open, and Johnny's yes.
+- **Rules from it:**
+  - Before any run longer than a few minutes, check `pmset -g batt`; during a "hang", check
+    `pmset -g log | grep -E "Entering Sleep|Wake from"` before blaming the code or the simulator.
+  - A long unattended run needs a watchdog that stops it when no test has passed for 10 minutes.
+  - Parallel clones are in their own device set (`xcrun simctl --set testing ...`); the normal `simctl list` shows
+    none of them.
 - **Other ways to shorten the run, not tried:** run the picture-taking tests (about a quarter of the time) nightly
   instead of before every build; run only the classes a small change touches.
